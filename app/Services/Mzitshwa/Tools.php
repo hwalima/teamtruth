@@ -86,7 +86,7 @@ class Tools
         } catch (\Throwable $e) {
             report($e);
 
-            return ['error' => 'The look-up failed: ' . class_basename($e)];
+            return ['error' => 'The look-up failed: '.class_basename($e)];
         }
     }
 
@@ -166,7 +166,7 @@ class Tools
             ], fn (array $a) => $this->findCustomers($a));
         }
         if ($this->erp->allows('erp.banking.view')) {
-            $this->add('bank_balances', 'Balances of the active company\'s bank accounts and how many statement lines are not yet reconciled.', [], fn () => $this->bankBalances());
+            $this->add('bank_balances', 'Balances of the active company\'s bank accounts.', [], fn () => $this->bankBalances());
         }
         if ($this->erp->allows('erp.inventory.view', 'erp.stock.manage')) {
             $this->add('stock_on_hand', 'Quantity on hand per product (internal locations).', [
@@ -237,7 +237,7 @@ class Tools
 
     private function like(string $value): string
     {
-        return '%' . addcslashes($value, '%_\\') . '%';
+        return '%'.addcslashes($value, '%_\\').'%';
     }
 
     // ── Workspace ───────────────────────────────────────────────────────────
@@ -406,12 +406,11 @@ class Tools
     private function bankBalances(): array
     {
         return BankAccount::query()->where('company_id', $this->erp->company()->id)->where('status', '!=', 'closed')
-            ->with('bank:id,name')->withCount(['transactions as unreconciled_lines' => fn ($q) => $q->whereNull('reconciled_at')])
+            ->with('bank:id,name')
             ->orderBy('account_name')->get()
             ->map(fn ($acc) => [
                 'account' => $acc->account_name, 'bank' => $acc->bank?->name, 'number' => $acc->account_number,
                 'currency' => $acc->currency, 'balance' => Money::format($acc->balanceCents()),
-                'unreconciled_lines' => $acc->unreconciled_lines,
             ])->all();
     }
 
@@ -546,7 +545,7 @@ class Tools
             ->latest('submitted_at')->limit(100)->get()
             ->filter(fn ($r) => $service->canAct($r, $this->user))->take(self::LIMIT)
             ->map(fn ($r) => [
-                'what' => class_basename($r->approvable_type) . ' #' . $r->approvable_id,
+                'what' => class_basename($r->approvable_type).' #'.$r->approvable_id,
                 'workflow' => $r->workflow?->name, 'requested_by' => $r->requester?->name,
                 'amount' => $r->amount !== null ? $this->money($r->amount) : null, 'currency' => $r->currency_code,
                 'submitted' => $r->submitted_at ? Carbon::parse($r->submitted_at)->toDateString() : null,

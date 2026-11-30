@@ -290,7 +290,6 @@ class StatementImportService
                 'opened_by_import' => (int) $account->import_id === (int) $import->id,
                 'balance' => $this->closingAfterImport($account, $import),
                 'imported_lines' => $account->transactions()->where('import_id', $import->id)->count(),
-                'reconciled_lines' => $account->transactions()->where('import_id', $import->id)->whereNotNull('reconciled_at')->count(),
                 'other_lines' => $this->otherLines($account, $import)->count(),
             ])->all();
     }
@@ -366,7 +365,7 @@ class StatementImportService
                 }
             }
 
-            // Reconciliation matches on these lines go with them (cascade), freeing the payments.
+            // Older reconciliation matches on these lines go with them (cascade).
             BankTransaction::query()->where('import_id', $import->id)->delete();
             if (! $keep) {
                 BankAccount::query()->whereIn('id', $accounts->where('import_id', $import->id)->pluck('id'))->delete();

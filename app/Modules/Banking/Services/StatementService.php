@@ -10,15 +10,18 @@ use Carbon\CarbonImmutable;
 /**
  * A bank statement for any period: the balance brought forward, every line in
  * order with its running balance, the totals, and the closing balance. Lines
- * whose source printed a different balance are listed for reconciliation.
+ * whose source printed a different balance are listed in a note.
  */
 class StatementService
 {
     /** @return array<string, mixed> */
     public function statement(BankAccount $account, ?string $from = null, ?string $to = null): array
     {
-        $first = $account->opening_date?->toDateString()
-            ?? $account->transactions()->min('transaction_date');
+        // From the opening date, or an earlier line if one was dated before it, so no line is hidden in the brought-forward balance.
+        $earliest = $account->transactions()->min('transaction_date');
+        $earliest = $earliest ? CarbonImmutable::parse($earliest)->toDateString() : null;
+        $opens = $account->opening_date?->toDateString();
+        $first = $opens && $earliest ? min($opens, $earliest) : ($opens ?? $earliest);
         $last = $account->transactions()->max('transaction_date');
         $from = $from ?: ($first ? CarbonImmutable::parse($first)->toDateString() : now()->toDateString());
         // Up to today by default; later only when lines are dated in the future.
@@ -76,7 +79,6 @@ class StatementService
                         'description' => $line->transfer->description,
                         'reference' => $line->transfer->reference,
                     ] : null,
-                    'reconciled' => $line->reconciled_at !== null,
                 ];
 
                 // Only lines whose balance the source printed differently. Once a

@@ -4,7 +4,7 @@ import { ActionButton } from '@/components/erp/record-actions';
 import { Card, Field, Page, Select, TextArea, TextInput, dangerButton, primaryButton, secondaryButton } from '@/components/hrm/ui';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { router, useForm } from '@inertiajs/react';
-import { ArrowLeftRight, CheckCheck, FileDown, FileSpreadsheet, History, Lock, Pencil, Plus, Trash2, TriangleAlert } from 'lucide-react';
+import { ArrowLeftRight, FileDown, FileSpreadsheet, History, Pencil, Plus, Trash2, TriangleAlert } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { route } from 'ziggy-js';
 
@@ -21,7 +21,6 @@ type Line = {
     source: string | null;
     kind: 'imported' | 'manual' | 'transfer';
     transfer: { id: number; date: string; amount: number; description: string | null; reference: string | null } | null;
-    reconciled: boolean;
     edits: number;
     last_edit: { by: string; at: string } | null;
 };
@@ -119,9 +118,6 @@ export default function BankStatement({ account, statement, filters, canManage, 
                 <>
                     <a href={route('erp.banking.index')} className={secondaryButton}>
                         All accounts
-                    </a>
-                    <a href={route('erp.banking.reconcile.show', account.id)} className={secondaryButton}>
-                        <CheckCheck className="mr-1.5 size-4" /> Reconcile
                     </a>
                     <div className="inline-flex overflow-hidden rounded-xl border shadow-sm" role="group" aria-label="Download statement">
                         <a
@@ -242,14 +238,6 @@ export default function BankStatement({ account, statement, filters, canManage, 
                                                 {line.last_edit && <span className="font-normal">· {line.last_edit.by}</span>}
                                             </span>
                                         )}
-                                        {line.reconciled && (
-                                            <span
-                                                className="ml-2 inline-flex items-center gap-1 rounded bg-sky-500/10 px-1.5 py-0.5 text-[11px] font-medium text-sky-700 dark:text-sky-300"
-                                                title="Reconciled: the date and amount are locked until the match is undone on the Reconcile page"
-                                            >
-                                                <Lock className="size-3" /> Reconciled
-                                            </span>
-                                        )}
                                     </td>
                                     <td className="px-3 py-2">{line.reference}</td>
                                     <td className="px-3 py-2 text-right tabular-nums">{line.debit !== 0 ? money(line.debit) : ''}</td>
@@ -274,7 +262,7 @@ export default function BankStatement({ account, statement, filters, canManage, 
                                                     tone="edit"
                                                     onClick={() => setEditing(line)}
                                                 />
-                                                {line.kind !== 'transfer' && !line.reconciled && (
+                                                {line.kind !== 'transfer' && (
                                                     <ActionButton icon={Trash2} label="Delete" tone="delete" onClick={() => setDeleting(line)} />
                                                 )}
                                             </div>
@@ -301,7 +289,7 @@ export default function BankStatement({ account, statement, filters, canManage, 
                 <Card
                     title={
                         <span className="flex items-center gap-2">
-                            <TriangleAlert className="size-5 text-amber-500" /> Reconciliation note
+                            <TriangleAlert className="size-5 text-amber-500" /> Balance note
                         </span>
                     }
                 >
@@ -394,8 +382,10 @@ export default function BankStatement({ account, statement, filters, canManage, 
                 )}
             </Card>
 
-            {lineOpen && <LineDialog accountId={account.id} onClose={() => setLineOpen(false)} />}
-            {editing && editing.kind !== 'transfer' && <LineDialog accountId={account.id} line={editing} onClose={() => setEditing(null)} />}
+            {lineOpen && <LineDialog accountId={account.id} openingDate={account.opening_date} onClose={() => setLineOpen(false)} />}
+            {editing && editing.kind !== 'transfer' && (
+                <LineDialog accountId={account.id} openingDate={account.opening_date} line={editing} onClose={() => setEditing(null)} />
+            )}
             {editing && editing.kind === 'transfer' && editing.transfer && (
                 <TransferEditDialog transfer={editing.transfer} onClose={() => setEditing(null)} />
             )}
@@ -434,17 +424,17 @@ function ReasonField({ value, onChange, error }: { value: string; onChange: (val
     );
 }
 
-function LineDialog({ accountId, line, onClose }: { accountId: number; line?: Line; onClose: () => void }) {
+function LineDialog({ accountId, openingDate, line, onClose }: { accountId: number; openingDate: string | null; line?: Line; onClose: () => void }) {
     const form = useForm({
         direction: line ? (line.credit > 0 ? 'credit' : 'debit') : 'credit',
-        transaction_date: line?.date ?? new Date().toISOString().slice(0, 10),
+        // A new line defaults to today, or the opening date for an account that has not opened yet.
+        transaction_date: line?.date ?? [new Date().toISOString().slice(0, 10), openingDate ?? ''].sort().at(-1)!,
         amount: line ? decimal(line.credit || line.debit) : '',
         type: line?.type ?? '',
         description: line?.description ?? '',
         reference: line?.reference ?? '',
         reason: '',
     });
-    const locked = line?.reconciled ?? false;
 
     const submit = (event: FormEvent) => {
         event.preventDefault();
@@ -463,17 +453,16 @@ function LineDialog({ accountId, line, onClose }: { accountId: number; line?: Li
                         <DialogTitle>{line ? 'Edit this line' : 'Record a transaction'}</DialogTitle>
                         <DialogDescription>
                             {line
-                                ? locked
-                                    ? 'This line is reconciled, so its date and amount are locked. Undo the match on the Reconcile page to change them.'
-                                    : 'Your name, the time, the old and new values and your reason go on the account’s history.'
-                                : 'A deposit is a credit on the statement; a withdrawal is a debit.'}
+                                ? 'Your name, the time, the old and new values and your reason go on the account’s history.'
+                                : 'A deposit is a credit on the statement; a withdrawal is a debit. A withdrawal cannot take the balance below zero.'}
                         </DialogDescription>
                     </DialogHeader>
-                    {form.errors.amount && locked && <p className="text-sm text-rose-600">{form.errors.amount}</p>}
+                    {(form.errors as Record<string, string>).transaction && (
+                        <p className="text-sm text-rose-600">{(form.errors as Record<string, string>).transaction}</p>
+                    )}
                     <div className="grid gap-3 sm:grid-cols-2">
                         <Field label="Kind" error={form.errors.direction}>
                             <Select
-                                disabled={locked}
                                 value={form.data.direction}
                                 onChange={(v) => form.setData('direction', v)}
                                 options={{ credit: 'Deposit (credit)', debit: 'Withdrawal (debit)' }}
@@ -485,7 +474,6 @@ function LineDialog({ accountId, line, onClose }: { accountId: number; line?: Li
                                 value={form.data.transaction_date}
                                 onChange={(v) => form.setData('transaction_date', v)}
                                 required
-                                disabled={locked}
                             />
                         </Field>
                         <Field label="Amount" error={form.errors.amount}>
@@ -496,7 +484,6 @@ function LineDialog({ accountId, line, onClose }: { accountId: number; line?: Li
                                 value={form.data.amount}
                                 onChange={(v) => form.setData('amount', v)}
                                 required
-                                disabled={locked}
                             />
                         </Field>
                         <Field label="Txn type" error={form.errors.type}>
@@ -574,6 +561,9 @@ function TransferEditDialog({ transfer, onClose }: { transfer: NonNullable<Line[
                         </Field>
                     </div>
                     <ReasonField value={form.data.reason} onChange={(v) => form.setData('reason', v)} error={form.errors.reason} />
+                    {(form.errors as Record<string, string>).transfer && (
+                        <p className="text-sm text-rose-600">{(form.errors as Record<string, string>).transfer}</p>
+                    )}
                     <DialogFooter className="gap-2">
                         <button type="button" className={secondaryButton} onClick={onClose} disabled={form.processing}>
                             Cancel

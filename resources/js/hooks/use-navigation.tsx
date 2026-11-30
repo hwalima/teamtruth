@@ -1,25 +1,30 @@
-import { useMemo } from 'react';
-import { usePage } from '@inertiajs/react';
-import { useTranslation } from 'react-i18next';
-import { route } from 'ziggy-js';
-import { hasPermission } from '@/utils/authorization';
 import { type NavItem } from '@/types';
+import { hasPermission } from '@/utils/authorization';
+import { usePage } from '@inertiajs/react';
 import {
     Activity,
+    Banknote,
     BarChart,
     Bell,
     Boxes,
+    Briefcase,
     Building2,
     Calendar,
+    CalendarDays,
     CheckSquare,
+    ClipboardCheck,
     ClipboardList,
     Clock,
     CreditCard,
     DollarSign,
+    FileCheck,
     FileIcon,
+    FileSignature,
     FileText,
+    FileUp,
     FolderOpen,
     Gift,
+    HeartHandshake,
     HelpCircle,
     Home,
     Image,
@@ -28,27 +33,18 @@ import {
     ListTodo,
     Mail,
     Receipt,
-    Search,
     Settings,
     ShieldCheck,
     ShoppingCart,
     Ticket,
     TrendingUp,
+    UserCheck,
     Users,
     Video,
-    FileCheck,
-    FileMinus,
-    Repeat,
-    Users as UsersIcon,
-    Briefcase,
-    UserCheck,
-    FileSignature,
-    CalendarDays,
-    ClipboardCheck,
-    HeartHandshake,
-    FileUp,
-    Banknote,
 } from 'lucide-react';
+import { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
+import { route } from 'ziggy-js';
 
 export function useNavigation() {
     const { t, i18n } = useTranslation();
@@ -80,7 +76,8 @@ export function useNavigation() {
                 items.push({ title: t('Media Library'), href: route('media-library'), icon: Image, group: t('Management') });
             }
             if (
-                hasPermission(permissions, 'plan_view_any') || hasPermission(permissions, 'plan_view') ||
+                hasPermission(permissions, 'plan_view_any') ||
+                hasPermission(permissions, 'plan_view') ||
                 hasPermission(permissions, 'plan_manage_requests') ||
                 hasPermission(permissions, 'plan_manage_orders')
             ) {
@@ -88,7 +85,8 @@ export function useNavigation() {
                 if (hasPermission(permissions, 'plan_view_any')) planChildren.push({ title: t('Plan'), href: route('plans.index') });
                 if (hasPermission(permissions, 'plan_manage_requests'))
                     planChildren.push({ title: t('Plan Requests'), href: route('plan-requests.index') });
-                if (hasPermission(permissions, 'plan_manage_orders')) planChildren.push({ title: t('Plan Orders'), href: route('plan-orders.index') });
+                if (hasPermission(permissions, 'plan_manage_orders'))
+                    planChildren.push({ title: t('Plan Orders'), href: route('plan-orders.index') });
                 items.push({ title: t('Plans'), icon: CreditCard, group: t('Management'), children: planChildren });
             }
             if (hasPermission(permissions, 'coupon_view_any') || hasPermission(permissions, 'coupon_view')) {
@@ -132,10 +130,11 @@ export function useNavigation() {
             }
 
             // Project Management - show if user has any project/workspace permission
-            const hasProjectAccess = hasPermission(permissions, 'workspace_view_any') ||
-                                     hasPermission(permissions, 'workspace_view') ||
-                                     hasPermission(permissions, 'project_view_any') ||
-                                     hasPermission(permissions, 'project_view');
+            const hasProjectAccess =
+                hasPermission(permissions, 'workspace_view_any') ||
+                hasPermission(permissions, 'workspace_view') ||
+                hasPermission(permissions, 'project_view_any') ||
+                hasPermission(permissions, 'project_view');
             if (hasProjectAccess) {
                 if (hasPermission(permissions, 'workspace_view_any') || hasPermission(permissions, 'workspace_view')) {
                     items.push({ title: t('Workspaces'), href: route('workspaces.index'), icon: Building2, group: t('Project Management') });
@@ -146,7 +145,8 @@ export function useNavigation() {
             }
             if (hasPermission(permissions, 'task_view_any') || hasPermission(permissions, 'task_view')) {
                 const taskChildren = [{ title: t('All Tasks'), href: route('tasks.index') }];
-                if (hasPermission(permissions, 'task_manage_stages')) taskChildren.push({ title: t('Task Stages'), href: route('task-stages.index') });
+                if (hasPermission(permissions, 'task_manage_stages'))
+                    taskChildren.push({ title: t('Task Stages'), href: route('task-stages.index') });
                 items.push({ title: t('Tasks'), icon: CheckSquare, group: t('Project Management'), children: taskChildren });
             }
 
@@ -156,7 +156,12 @@ export function useNavigation() {
 
             if (hasPermission(permissions, 'project_report_view_any') || hasPermission(permissions, 'project_report_view')) {
                 items.push({ title: t('Project Reports'), href: route('project-reports.index'), icon: TrendingUp, group: t('Project Management') });
-                items.push({ title: t('Milestone Report'), href: route('project-reports.milestone'), icon: BarChart, group: t('Project Management') });
+                items.push({
+                    title: t('Milestone Report'),
+                    href: route('project-reports.milestone'),
+                    icon: BarChart,
+                    group: t('Project Management'),
+                });
             }
 
             if (hasPermission(permissions, 'task_view_any') || hasPermission(permissions, 'task_view')) {
@@ -183,13 +188,19 @@ export function useNavigation() {
             if (hasPermission(permissions, 'invoice_view_any') || hasPermission(permissions, 'invoice_view')) {
                 items.push({ title: t('Invoices'), href: route('invoices.index'), icon: FileText, group: t('Finance') });
             }
-            if (hasPermission(permissions, 'budget_view_any') || hasPermission(permissions, 'budget_view') ||
-                hasPermission(permissions, 'expense_view_any') || hasPermission(permissions, 'expense_view')) {
+            if (
+                hasPermission(permissions, 'budget_view_any') ||
+                hasPermission(permissions, 'budget_view') ||
+                hasPermission(permissions, 'expense_view_any') ||
+                hasPermission(permissions, 'expense_view')
+            ) {
                 const budgetChildren = [];
                 if (hasPermission(permissions, 'budget_dashboard_view'))
                     budgetChildren.push({ title: t('Budget Dashboard'), href: route('budgets.dashboard') });
-                if (hasPermission(permissions, 'budget_view_any') || hasPermission(permissions, 'budget_view')) budgetChildren.push({ title: t('Budgets'), href: route('budgets.index') });
-                if (hasPermission(permissions, 'expense_view_any') || hasPermission(permissions, 'expense_view')) budgetChildren.push({ title: t('Expenses'), href: route('expenses.index') });
+                if (hasPermission(permissions, 'budget_view_any') || hasPermission(permissions, 'budget_view'))
+                    budgetChildren.push({ title: t('Budgets'), href: route('budgets.index') });
+                if (hasPermission(permissions, 'expense_view_any') || hasPermission(permissions, 'expense_view'))
+                    budgetChildren.push({ title: t('Expenses'), href: route('expenses.index') });
                 if (hasPermission(permissions, 'expense_approval_approve'))
                     budgetChildren.push({ title: t('Expense Approvals'), href: route('expense-approvals.index') });
                 items.push({
@@ -235,14 +246,18 @@ export function useNavigation() {
 
             if (isSaasMode) {
                 if (hasPermission(permissions, 'notification_template_view_any')) {
-                    items.push({ title: t('Notification Templates'), href: route('notification-templates.index'), icon: Bell, group: t('System Control') });
+                    items.push({
+                        title: t('Notification Templates'),
+                        href: route('notification-templates.index'),
+                        icon: Bell,
+                        group: t('System Control'),
+                    });
                 }
                 if (hasPermission(permissions, 'settings_view')) {
                     items.push({ title: t('Settings'), href: route('settings'), icon: Settings, group: t('System Control') });
                 }
                 return items;
             }
-
 
             // System Control
             if (hasPermission(permissions, 'currency_view_any') || hasPermission(permissions, 'currency_view')) {
@@ -252,9 +267,18 @@ export function useNavigation() {
                 items.push({ title: t('Email Templates'), href: route('email-templates.index'), icon: Mail, group: t('System Control') });
             }
             if (hasPermission(permissions, 'notification_template_view_any') || hasPermission(permissions, 'notification_template_view')) {
-                items.push({ title: t('Notification Templates'), href: route('notification-templates.index'), icon: Bell, group: t('System Control') });
+                items.push({
+                    title: t('Notification Templates'),
+                    href: route('notification-templates.index'),
+                    icon: Bell,
+                    group: t('System Control'),
+                });
             }
-            if (hasPermission(permissions, 'settings_view') || hasPermission(permissions, 'settings_update') || hasPermission(permissions, 'settings_brand')) {
+            if (
+                hasPermission(permissions, 'settings_view') ||
+                hasPermission(permissions, 'settings_update') ||
+                hasPermission(permissions, 'settings_brand')
+            ) {
                 items.push({ title: t('Settings'), href: route('settings'), icon: Settings, group: t('System Control') });
             }
 
@@ -267,10 +291,12 @@ export function useNavigation() {
 
             // Subscription & Billing
             const planChildren = [];
-            if (hasPermission(permissions, 'plan_view_any') || hasPermission(permissions, 'plan_view')) planChildren.push({ title: t('Plans'), href: route('plans.index') });
+            if (hasPermission(permissions, 'plan_view_any') || hasPermission(permissions, 'plan_view'))
+                planChildren.push({ title: t('Plans'), href: route('plans.index') });
             if (hasPermission(permissions, 'plan_view_my_requests'))
                 planChildren.push({ title: t('My Plan Requests'), href: route('my-plan-requests.index') });
-            if (hasPermission(permissions, 'plan_view_my_orders')) planChildren.push({ title: t('My Plan Orders'), href: route('my-plan-orders.index') });
+            if (hasPermission(permissions, 'plan_view_my_orders'))
+                planChildren.push({ title: t('My Plan Orders'), href: route('my-plan-orders.index') });
             if (planChildren.length > 0) {
                 items.push({
                     title: t('Plans'),
@@ -382,7 +408,6 @@ export function useNavigation() {
                         { title: t('Dashboard'), href: route('erp.banking.dashboard') },
                         { title: t('Accounts & Statements'), href: route('erp.banking.index') },
                         { title: t('Fund Requests'), href: route('erp.banking.fund-requests.index') },
-                        { title: t('Reconcile'), href: route('erp.banking.reconcile.start') },
                         ...(canUseErp('erp.banking.manage') ? [{ title: t('Import Statements'), href: route('erp.banking.imports.index') }] : []),
                     ],
                 });
@@ -473,9 +498,18 @@ export function useNavigation() {
                 items.push({ title: t('Members'), href: route('erp.companies.members.index'), icon: Users, group: t('Company Settings') });
             }
             if (canUseErp('erp.roles.manage')) {
-                items.push({ title: t('Roles & Permissions'), href: route('erp.settings.roles.index'), icon: ShieldCheck, group: t('Company Settings') });
+                items.push({
+                    title: t('Roles & Permissions'),
+                    href: route('erp.settings.roles.index'),
+                    icon: ShieldCheck,
+                    group: t('Company Settings'),
+                });
             }
-            if (['erp.inventory.manage', 'erp.purchase.manage', 'erp.invoicing.manage', 'erp.hrm.employee.manage'].some((permission) => canUseErp(permission))) {
+            if (
+                ['erp.inventory.manage', 'erp.purchase.manage', 'erp.invoicing.manage', 'erp.hrm.employee.manage'].some((permission) =>
+                    canUseErp(permission),
+                )
+            ) {
                 items.push({ title: t('Data Import (Odoo)'), href: route('erp.data-import.index'), icon: FileUp, group: t('Company Settings') });
             }
             if (canUseErp('erp.settings.view')) {

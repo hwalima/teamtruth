@@ -9,6 +9,7 @@ use App\Modules\Banking\Models\BankTransaction;
 use App\Modules\Banking\Models\BankTransfer;
 use App\Modules\Banking\Models\FundRequest;
 use App\Modules\Banking\Models\Money;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -92,8 +93,9 @@ class BankingService
             throw ValidationException::withMessages(['amount' => 'Enter an amount above zero.']);
         }
         $isCredit = $data['direction'] === 'credit';
+        $this->assertOpen($account, (string) $data['transaction_date'], 'transaction_date');
 
-        return DB::transaction(function () use ($user, $account, $data, $isCredit, $amount) {
+        return DB::transaction(fn () => $this->withinFunds([$account], function () use ($user, $account, $data, $isCredit, $amount) {
             $line = BankTransaction::query()->create([
                 'account_id' => $account->id,
                 'transaction_date' => $data['transaction_date'],
@@ -108,14 +110,13 @@ class BankingService
             $this->trail->line('banking.line.created', $line, $user);
 
             return $line;
-        });
+        }));
     }
 
     /**
      * Changes a hand-entered or imported line. Transfer lines change through
-     * their transfer so both sides stay equal; a reconciled line keeps its
-     * amount and date until the reconciliation is undone. The reason and every
-     * changed value go on the account's paper trail.
+     * their transfer so both sides stay equal. The reason and every changed
+     * value go on the account's paper trail.
      */
     public function updateTransaction(User $user, BankTransaction $line, array $data): BankTransaction
     {
@@ -141,14 +142,12 @@ class BankingService
         if ($changes === []) {
             throw ValidationException::withMessages(['transaction' => 'Nothing was changed.']);
         }
-        if ($line->reconciled_at !== null && array_intersect(array_keys($changes), ['transaction_date', 'debit', 'credit']) !== []) {
-            throw ValidationException::withMessages(['amount' => 'This line is reconciled, so its date and amount are locked. Undo the reconciliation first.']);
-        }
+        $this->assertOpen($line->account, $after['transaction_date'], 'transaction_date');
 
-        DB::transaction(function () use ($user, $line, $after, $changes, $data): void {
+        DB::transaction(fn () => $this->withinFunds([$line->account], function () use ($user, $line, $after, $changes, $data): void {
             $line->update($after);
             $this->trail->line('banking.line.updated', $line, $user, $changes, $data['reason'] ?? null);
-        });
+        }));
 
         return $line->refresh();
     }
@@ -160,13 +159,10 @@ class BankingService
         if ($line->transfer_id) {
             throw ValidationException::withMessages(['transaction' => 'This line is part of a transfer. Delete the transfer to remove both sides.']);
         }
-        if ($line->reconciled_at !== null) {
-            throw ValidationException::withMessages(['transaction' => 'This line is reconciled. Undo the reconciliation before deleting it.']);
-        }
-        DB::transaction(function () use ($user, $line, $reason): void {
+        DB::transaction(fn () => $this->withinFunds([$line->account], function () use ($user, $line, $reason): void {
             $this->trail->line('banking.line.deleted', $line, $user, BankingAudit::diff(BankingAudit::lineValues($line), array_fill_keys(array_keys(BankingAudit::LINE_FIELDS), null)), $reason);
             $line->delete();
-        });
+        }));
     }
 
     /**
@@ -192,8 +188,10 @@ class BankingService
         if ($amount <= 0) {
             throw ValidationException::withMessages(['amount' => 'Enter an amount above zero.']);
         }
+        $this->assertOpen($from, (string) $data['transfer_date'], 'transfer_date');
+        $this->assertOpen($to, (string) $data['transfer_date'], 'transfer_date');
 
-        return DB::transaction(function () use ($user, $data, $from, $to, $amount) {
+        return DB::transaction(fn () => $this->withinFunds([$from, $to], function () use ($user, $data, $from, $to, $amount) {
             $transfer = BankTransfer::query()->create([
                 'from_account_id' => $from->id,
                 'to_account_id' => $to->id,
@@ -222,7 +220,7 @@ class BankingService
             $this->trail->transfer('banking.transfer.created', $transfer, $user);
 
             return $transfer;
-        });
+        }));
     }
 
     /**
@@ -260,7 +258,10 @@ class BankingService
             throw ValidationException::withMessages(['amount' => 'This transfer paid an approved fund request, so its amount cannot change. Delete the transfer and pay the request again instead.']);
         }
 
-        DB::transaction(function () use ($user, $transfer, $after, $changes, $amount, $data): void {
+        $this->assertOpen($transfer->fromAccount, $after['transfer_date'], 'transfer_date');
+        $this->assertOpen($transfer->toAccount, $after['transfer_date'], 'transfer_date');
+
+        DB::transaction(fn () => $this->withinFunds([$transfer->fromAccount, $transfer->toAccount], function () use ($user, $transfer, $after, $changes, $amount, $data): void {
             $transfer->update($after);
             $note = filled($after['description']) ? ' · '.$after['description'] : '';
             foreach ($transfer->transactions()->get() as $line) {
@@ -275,7 +276,7 @@ class BankingService
                 ]);
             }
             $this->trail->transfer('banking.transfer.updated', $transfer, $user, $changes, $data['reason'] ?? null);
-        });
+        }));
 
         return $transfer->refresh();
     }
@@ -284,7 +285,7 @@ class BankingService
     {
         $this->access->authorize($user, $transfer->fromAccount, 'erp.banking.manage');
         $this->access->authorize($user, $transfer->toAccount, 'erp.banking.manage');
-        DB::transaction(function () use ($transfer, $user): void {
+        DB::transaction(fn () => $this->withinFunds([$transfer->fromAccount, $transfer->toAccount], function () use ($transfer, $user): void {
             $this->trail->transfer('banking.transfer.deleted', $transfer, $user);
             // An approved request whose transfer is removed goes back to waiting for its transfer.
             FundRequest::query()->where('transfer_id', $transfer->id)->update([
@@ -292,7 +293,71 @@ class BankingService
             ]);
             $transfer->transactions()->delete();
             $transfer->delete();
-        });
+        }));
+    }
+
+    /**
+     * Runs a change to these accounts' lines, then undoes it if any account
+     * would end a day below zero: money can only be spent once it is there.
+     * An account already below zero from earlier records may not go lower.
+     *
+     * @param  list<BankAccount>  $accounts
+     */
+    private function withinFunds(array $accounts, callable $change): mixed
+    {
+        $before = array_map(fn (BankAccount $account) => $this->lowestBalance($account)[0], $accounts);
+        $result = $change();
+        foreach ($accounts as $i => $account) {
+            [$lowest, $day] = $this->lowestBalance($account);
+            if ($lowest < 0 && $lowest < $before[$i]) {
+                throw ValidationException::withMessages(['amount' => sprintf(
+                    'Account %s does not have the money for this: its balance would fall to %s on %s. Record the money coming in first.',
+                    $account->account_number,
+                    Money::format($lowest),
+                    CarbonImmutable::parse($day)->format('j M Y'),
+                )]);
+            }
+        }
+
+        return $result;
+    }
+
+    /**
+     * The lowest end-of-day balance the account reaches, and the first day it is reached.
+     *
+     * @return array{0: int, 1: ?string}
+     */
+    private function lowestBalance(BankAccount $account): array
+    {
+        $balance = Money::cents($account->opening_balance);
+        $lowest = $balance;
+        $day = null;
+        $account->transactions()->reorder()
+            ->selectRaw('DATE(transaction_date) AS day, COALESCE(SUM(credit), 0) AS credits, COALESCE(SUM(debit), 0) AS debits')
+            ->groupByRaw('DATE(transaction_date)')
+            ->orderBy('day')
+            ->get()
+            ->each(function ($row) use (&$balance, &$lowest, &$day): void {
+                $balance += Money::cents($row->credits) - Money::cents($row->debits);
+                if ($balance < $lowest) {
+                    $lowest = $balance;
+                    $day = (string) $row->day;
+                }
+            });
+
+        return [$lowest, $day];
+    }
+
+    /** A line cannot be dated before the account opens: the statement starts there. */
+    private function assertOpen(BankAccount $account, string $date, string $field): void
+    {
+        if ($account->opening_date && substr($date, 0, 10) < $account->opening_date->toDateString()) {
+            throw ValidationException::withMessages([$field => sprintf(
+                'Account %s opens on %s, so nothing can be dated before that.',
+                $account->account_number,
+                $account->opening_date->format('j M Y'),
+            )]);
+        }
     }
 
     public function nextAccountNumber(): string

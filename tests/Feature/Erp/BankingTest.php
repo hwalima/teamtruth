@@ -12,6 +12,7 @@ use App\Modules\Core\Services\CompanyContext;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\View;
+use Illuminate\Validation\ValidationException;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
@@ -237,9 +238,13 @@ test('money moves between companies by transfer, and hand-entered lines can be r
     // Between companies a transfer needs an approved fund request first.
     $this->post(route('erp.banking.transfers.store'), $transfer)->assertSessionHasErrors('to_account_id');
     expect(BankTransfer::query()->count())->toBe(0);
+    // Gamma is already overdrawn from its statement, so it cannot send money until some comes in.
+    expect(fn () => app(BankingService::class)->transfer($this->user, $transfer, approved: true))
+        ->toThrow(ValidationException::class, 'does not have the money');
+    app(BankingService::class)->recordTransaction($this->user, $gamma, ['direction' => 'credit', 'transaction_date' => '2026-10-19', 'amount' => '2000']);
     app(BankingService::class)->transfer($this->user, $transfer, approved: true);
 
-    expect($gamma->balanceCents())->toBe(-50000 - 12040)
+    expect($gamma->balanceCents())->toBe(-50000 + 200000 - 12040)
         ->and($alpha->balanceCents())->toBe(-2975 + 12040)
         ->and($alpha->transactions()->whereNotNull('transfer_id')->value('description'))->toContain('Transfer from Sample Mining (200203)');
 
@@ -256,7 +261,7 @@ test('money moves between companies by transfer, and hand-entered lines can be r
     $this->delete(route('erp.banking.transfers.destroy', BankTransfer::query()->sole()))->assertSessionHasNoErrors();
     expect(BankTransfer::query()->count())->toBe(0)
         ->and($alpha->balanceCents())->toBe(-2975)
-        ->and($gamma->balanceCents())->toBe(-50000);
+        ->and($gamma->balanceCents())->toBe(-50000 + 200000);
 });
 
 test('accounts of companies without banking access stay hidden', function () {
@@ -304,7 +309,7 @@ test('undoing an import can keep the accounts and start them afresh from a date'
 test('keeping the accounts is refused while other lines sit before the new start date', function () {
     $import = importStatements();
     $alpha = BankAccount::query()->where('account_number', '200201')->sole();
-    app(BankingService::class)->recordTransaction($this->user, $alpha, ['direction' => 'debit', 'transaction_date' => '2026-11-15', 'amount' => '10']);
+    app(BankingService::class)->recordTransaction($this->user, $alpha, ['direction' => 'credit', 'transaction_date' => '2026-11-15', 'amount' => '10']);
 
     $this->post(route('erp.banking.imports.undo', $import), ['keep_accounts' => true, 'opening_date' => '2026-12-01'])
         ->assertSessionHas('error', fn ($message) => str_contains($message, 'dated before 1 Dec 2026'));
@@ -366,21 +371,53 @@ test('a line can be edited with a reason, and the change is on the account histo
         ->where('history.0.summary', 'Gold sales · credit 26,950.50 on 3 Dec 2026'));
 });
 
-test('imported lines can be edited and deleted, but a reconciled line keeps its amount', function () {
+test('imported lines can be edited and deleted, but never to spend more than is there', function () {
     importStatements();
     $alpha = BankAccount::query()->where('account_number', '200201')->sole();
     $line = $alpha->transactions()->where('description', 'Fuel')->sole();
-    $line->forceFill(['reconcile_kind' => 'explained', 'reconcile_note' => 'Fuel', 'reconciled_at' => now(), 'reconciled_by' => $this->user->id])->save();
 
+    // Alpha's statement already ends overdrawn (-29.75); a bigger withdrawal would take it lower.
     $base = ['direction' => 'debit', 'transaction_date' => '2026-10-02', 'type' => 'Cash Wdl', 'description' => 'Fuel', 'reference' => null, 'reason' => 'Typo'];
     $this->put(route('erp.banking.transactions.update', $line), [...$base, 'amount' => '81'])->assertSessionHasErrors('amount');
     $this->put(route('erp.banking.transactions.update', $line), [...$base, 'amount' => '80.25', 'description' => 'Fuel for drill rig'])->assertSessionHasNoErrors();
-    $this->delete(route('erp.banking.transactions.destroy', $line))->assertSessionHas('error');
     expect($line->refresh()->description)->toBe('Fuel for drill rig');
+
+    $takings = $alpha->transactions()->where('description', 'Takings')->sole();
+    $this->delete(route('erp.banking.transactions.destroy', $takings))->assertSessionHas('error', fn ($m) => str_contains($m, 'does not have the money'));
 
     $wages = $alpha->transactions()->where('description', 'Wages')->sole();
     $this->delete(route('erp.banking.transactions.destroy', $wages))->assertSessionHas('success');
     expect($alpha->balanceCents())->toBe(-2975 + 30000);
+});
+
+test('an account cannot be overdrawn, nor have lines before it opens', function () {
+    $account = app(BankingService::class)->createAccount($this->user, [
+        'company_id' => $this->company->id, 'bank_name' => 'Sample Bank', 'account_name' => 'Sample Academy', 'currency' => 'USD', 'opening_balance' => 0, 'opening_date' => '2026-12-01',
+    ]);
+    $line = fn (array $data) => $this->post(route('erp.banking.transactions.store', $account), [...$data, 'description' => 'Test']);
+
+    // Nothing is there to spend, and nothing can go in before the account opens.
+    $line(['direction' => 'debit', 'transaction_date' => '2026-12-01', 'amount' => '100'])->assertSessionHasErrors('amount');
+    $line(['direction' => 'credit', 'transaction_date' => '2026-11-30', 'amount' => '100'])->assertSessionHasErrors('transaction_date');
+
+    // Spending up to what came in that day or before is fine; a cent more is not.
+    $line(['direction' => 'credit', 'transaction_date' => '2026-12-02', 'amount' => '50'])->assertSessionHasNoErrors();
+    $line(['direction' => 'debit', 'transaction_date' => '2026-12-01', 'amount' => '50'])->assertSessionHasErrors('amount');
+    $line(['direction' => 'debit', 'transaction_date' => '2026-12-02', 'amount' => '50.01'])->assertSessionHasErrors('amount');
+    $line(['direction' => 'debit', 'transaction_date' => '2026-12-02', 'amount' => '50'])->assertSessionHasNoErrors();
+    expect($account->balanceCents())->toBe(0)
+        ->and(BankTransaction::query()->where('account_id', $account->id)->count())->toBe(2);
+
+    // A negative opening balance is refused too.
+    $this->post(route('erp.banking.accounts.store'), [
+        'company_id' => $this->company->id, 'bank_name' => 'Sample Bank', 'account_name' => 'Overdrawn', 'currency' => 'USD', 'opening_balance' => '-100', 'opening_date' => '2026-12-01',
+    ])->assertSessionHasErrors('opening_balance');
+
+    // A line already dated before the opening date shows on the statement, so it can be found and removed.
+    $early = BankTransaction::query()->create(['account_id' => $account->id, 'transaction_date' => '2026-11-30', 'sequence' => 9, 'type' => 'Cash Dep', 'description' => 'Too early', 'debit' => 0, 'credit' => 5, 'created_by' => $this->user->id]);
+    $this->get(route('erp.banking.accounts.show', $account))->assertOk()->assertInertia(fn ($page) => $page
+        ->where('statement.from', '2026-11-30')
+        ->where('statement.lines.0.id', $early->id));
 });
 
 test('a transfer is edited on both statements and both accounts keep the trail', function () {

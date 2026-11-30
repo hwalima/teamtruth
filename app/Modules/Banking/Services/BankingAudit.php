@@ -106,8 +106,8 @@ class BankingAudit
     }
 
     /**
-     * The account's trail, newest first: its own events plus reconciliation
-     * events on its lines (those were recorded before account ids were stored).
+     * The account's trail, newest first: its own events plus older events on
+     * its lines (recorded before account ids were stored).
      *
      * @param  list<int>  $lineIds
      * @return list<array<string, mixed>>

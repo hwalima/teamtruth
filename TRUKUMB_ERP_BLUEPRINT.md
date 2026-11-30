@@ -517,7 +517,7 @@ For each subsidiary, collect before go-live:
 
 ## 14. Progress Tracker
 
-_Last reviewed: 30 November 2026. 296 automated tests pass._
+_Last reviewed: 30 November 2026. 293 automated tests pass._
 
 Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not started
 
@@ -560,7 +560,7 @@ Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not 
     - [ ] A credit note against a posted order invoice does not yet change the order's invoiced quantities
   - [x] Balance sheet, aged receivables and aged payables (Financial Reports page, CSV and branded PDF)
   - [ ] Cash flow statement
-  - [x] Bank reconciliation (match statement lines to customer receipts and vendor payments, explain bank charges, auto-match)
+  - [ ] Bank reconciliation (built 22 Nov 2026, removed from banking 30 Nov 2026 at the owner's request; its tables remain)
   - [ ] Tax table with effective dates, and a VAT report (confirm ZIMRA rules first)
   - [ ] Fixed assets and depreciation
   - [ ] Group consolidation with inter-company eliminations
@@ -585,7 +585,7 @@ Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not 
 These are ordered so each step builds on the one before it and finishes work that is already half there.
 
 1. ~~**Close Phase 4 accounting reports.**~~ Balance sheet, aged receivables and aged payables are done (22 Nov 2026). Cash flow is still to do.
-2. ~~**Bank reconciliation.**~~ Done (22 Nov 2026): Banking → Reconcile suggests the recorded payment for each statement line, matches several payments to one line, explains bank charges and interest, and auto-matches the certain ones. Next step for it: link each bank account to its ledger account so the books balance can be compared with the statement balance.
+2. **Bank reconciliation.** Removed from banking on 30 Nov 2026 at the owner's request (tables kept). It was built on 22 Nov 2026: Banking → Reconcile suggests the recorded payment for each statement line, matches several payments to one line, explains bank charges and interest, and auto-matches the certain ones. Next step for it: link each bank account to its ledger account so the books balance can be compared with the statement balance.
 3. **Sales screen rebuild.** Bring Sales up to the standard of Invoicing and Purchase: list pages with search, multi-line quotations, a quotation PDF, send to customer, and order → delivery → invoice.
    - ~~Part 1: quotations.~~ Done (22 Nov 2026): Sales → Quotations lists every quotation with search and status tabs; New quotation takes any number of lines (product, description, quantity, price, discount, tax) with live totals, notes and terms; each quotation has its own page with Submit for approval, Create sales order, View PDF and Email to customer.
    - ~~Quotation actions.~~ Done (22 Nov 2026): Edit (drafts only), Duplicate (a new draft with the same lines), Cancel (also withdraws an approval that is still waiting) and Delete (only quotations with no approval or order history; the rest are cancelled and kept). Buttons on every list row and on the quotation page.
@@ -643,6 +643,7 @@ Found while reviewing the code on 22 November 2026, most valuable first.
 
 ## 18. Change log
 
+- **30 Nov 2026:** Banking can't spend money that isn't there, fund requests belong to a company, and bank reconciliation is gone. A withdrawal, an edit, a deletion or a transfer is refused when it would take any account's end-of-day balance below zero (an account already overdrawn from an imported statement may not go lower), with a message naming the account, the balance and the day; paying a fund request follows the same rule. Nothing can be dated before an account's opening date, the Record transaction dialog defaults to the opening date for an account that hasn't opened yet, opening balances can't be negative, and a statement starts at any line dated earlier than the opening date so such a line can be found and removed. The fund request register, its awaiting count and the banking dashboard's request figures show only requests from or to the company being worked in. Reconciliation is removed from banking: the Reconcile page, menu item, routes and the home tile of lines to match, and statement lines no longer lock. The old tables stay untouched, so no migration.
 - **30 Nov 2026:** Banking lines can be edited and deleted, with a paper trail. Every line on an account statement (entered by hand or imported) now has Edit and Delete; a transfer line has Edit, which changes the transfer on both accounts' statements. An edit needs a reason. A reconciled line keeps its date and amount until the match is undone, and a reconciled or transfer line can't be deleted from the statement. Each change is written to the audit log under the account's company with who made it, when, the old and new values, and the reason, and that holds for adding lines, making, editing and deleting transfers, editing an account and resetting it by undoing an import. The statement marks edited lines ("Edited ×2 · name") and has a History panel listing the account's trail, including lines that have since been deleted. No migration.
 - **30 Nov 2026:** Direct ERP links after signing in. Opening an ERP page straight from a bookmark or an emailed link used to show a bare 403 ("Select an active company…") until the person went through the home page. It now carries on in the company they last worked in; with several companies and none remembered, it sends them to the company chooser and, once they pick one, on to the page they asked for. Banking statements for an account whose opening date is still ahead (set up before it starts) now show from that date instead of a period that begins the day before.
 - **30 Nov 2026:** Banking: undo an import and start afresh. *Undo import* on a statement import now opens a panel with two choices. **Remove the lines, keep the accounts** deletes every line the import brought in but keeps each account (number, bank, settings and any later lines) and sets its opening balance and opening date to what you enter. The date defaults to the first of next month and each balance to the account's balance at the end of the imported statement. It is refused while an account has hand-entered lines or transfers dated before the new start date, so nothing is counted twice. **Remove the lines and the accounts it opened** is the old undo; it now explains, rather than failing, when an account it would delete is on a fund request. Undo now also checks banking-manage rights in every company whose account it touches. Reconciliation matches on removed lines go with them and their payments return to unreconciled.

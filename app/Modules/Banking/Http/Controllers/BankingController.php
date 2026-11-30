@@ -146,7 +146,7 @@ class BankingController extends Controller
             'account_name' => ['required', 'string', 'max:255'],
             'account_number' => ['nullable', 'string', 'max:32', Rule::unique('banking_accounts', 'account_number')],
             'currency' => ['required', 'string', 'size:3'],
-            'opening_balance' => ['nullable', 'numeric'],
+            'opening_balance' => ['nullable', 'numeric', 'min:0'],
             'opening_date' => ['required', 'date'],
             'notes' => ['nullable', 'string', 'max:2000'],
         ]);
@@ -161,7 +161,7 @@ class BankingController extends Controller
             'account_name' => ['required', 'string', 'max:255'],
             'currency' => ['required', 'string', 'size:3'],
             'status' => ['required', Rule::in(['active', 'closed'])],
-            'opening_balance' => ['nullable', 'numeric'],
+            'opening_balance' => ['nullable', 'numeric', 'min:0'],
             'opening_date' => ['nullable', 'date'],
             'notes' => ['nullable', 'string', 'max:2000'],
         ]);

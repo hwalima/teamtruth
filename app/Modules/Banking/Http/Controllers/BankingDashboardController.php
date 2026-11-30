@@ -9,6 +9,7 @@ use App\Modules\Banking\Models\BankTransfer;
 use App\Modules\Banking\Models\FundRequest;
 use App\Modules\Banking\Models\Money;
 use App\Modules\Banking\Services\BankingAccess;
+use App\Modules\Core\Services\CompanyContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -157,10 +158,16 @@ class BankingDashboardController extends Controller
             ->filter(fn ($f) => $f['from_company_id'] !== $f['to_company_id'])
             ->values();
 
+        // Fund requests are the active company's own: asked by it or of it.
+        $activeId = app(CompanyContext::class)->activeCompany()?->getKey();
         $visibleRequests = FundRequest::query()->where(fn ($q) => $q->where('requested_by', $user->id)
             ->orWhereIn('from_company_id', $companyIds)
-            ->orWhereIn('to_company_id', $companyIds));
+            ->orWhereIn('to_company_id', $companyIds))
+            ->when($activeId, fn ($q) => $q->where(fn ($w) => $w->where('from_company_id', $activeId)->orWhere('to_company_id', $activeId)));
         $approveIds = $access->companyIds($user, 'erp.banking.approve');
+        if ($activeId) {
+            $approveIds = array_values(array_intersect($approveIds, [$activeId]));
+        }
 
         return Inertia::render('Erp/Banking/Dashboard', [
             'companies' => $companies->map->only(['id', 'code', 'name'])->values(),

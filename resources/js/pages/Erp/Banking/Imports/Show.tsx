@@ -55,7 +55,6 @@ type UndoAccount = {
     opened_by_import: boolean;
     balance: number;
     imported_lines: number;
-    reconciled_lines: number;
     other_lines: number;
 };
 
@@ -92,7 +91,6 @@ export default function StatementImportShow({ import: item, plan, undoAccounts =
         Object.fromEntries(undoAccounts.map((a) => [a.id, (a.balance / 100).toFixed(2)])),
     );
     const importedLines = undoAccounts.reduce((sum, a) => sum + a.imported_lines, 0);
-    const reconciledLines = undoAccounts.reduce((sum, a) => sum + a.reconciled_lines, 0);
     const undo = () => {
         const message = keepAccounts
             ? `Remove ${importedLines.toLocaleString()} imported line(s) and start ${undoAccounts.length} account(s) afresh from ${shortDate(openingDate)}? This cannot be undone.`
@@ -133,7 +131,7 @@ export default function StatementImportShow({ import: item, plan, undoAccounts =
                     <p>
                         Nothing is saved yet. Every amount, type and description is brought in exactly as the sheet has it. Statements show the
                         running balance worked out from the opening balance; any line where the sheet printed a different balance is listed below and
-                        on the statement’s reconciliation note.
+                        on the statement’s balance note.
                     </p>
                 </div>
             ) : (
@@ -219,13 +217,6 @@ export default function StatementImportShow({ import: item, plan, undoAccounts =
                                 balance at the end of this statement.
                             </p>
                         </>
-                    )}
-
-                    {reconciledLines > 0 && (
-                        <p className="flex gap-2 text-sm text-amber-800 dark:text-amber-300">
-                            <TriangleAlert className="mt-0.5 size-4 shrink-0" /> {reconciledLines} of these line(s) were reconciled. Their matches are
-                            removed and the payments go back to unreconciled.
-                        </p>
                     )}
 
                     <div className="flex flex-wrap gap-2">
@@ -389,7 +380,9 @@ export default function StatementImportShow({ import: item, plan, undoAccounts =
 
 function Choice({ checked, onSelect, title, text }: { checked: boolean; onSelect: () => void; title: string; text: string }) {
     return (
-        <label className={`flex cursor-pointer gap-3 rounded-xl border p-3 transition-colors ${checked ? 'border-primary bg-primary/5' : 'hover:bg-muted/40'}`}>
+        <label
+            className={`flex cursor-pointer gap-3 rounded-xl border p-3 transition-colors ${checked ? 'border-primary bg-primary/5' : 'hover:bg-muted/40'}`}
+        >
             <input type="radio" name="undo-mode" className="mt-1" checked={checked} onChange={onSelect} />
             <span>
                 <span className="block font-medium">{title}</span>

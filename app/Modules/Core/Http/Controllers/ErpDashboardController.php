@@ -80,7 +80,7 @@ class ErpDashboardController extends Controller
             [
                 'key' => 'banking',
                 'name' => __('Banking'),
-                'description' => __('Bank accounts, statements, transfers and reconciliation.'),
+                'description' => __('Bank accounts, statements, transfers and fund requests.'),
                 'href' => route('erp.banking.dashboard'),
                 'permission' => 'erp.banking.view',
                 'available' => true,

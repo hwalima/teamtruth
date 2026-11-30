@@ -199,6 +199,7 @@ class FundRequestController extends Controller
         $query = FundRequest::query()->where(fn (Builder $q) => $q->where('requested_by', $user->id)
             ->orWhereIn('from_company_id', $viewIds)
             ->orWhereIn('to_company_id', $viewIds));
+        $this->forActiveCompany($query);
 
         match ($filters['view'] ?? 'all') {
             'awaiting' => $query->whereIn('id', $this->awaitingQuery($user)->select('id')),
@@ -218,13 +219,26 @@ class FundRequestController extends Controller
                 ->orWhere('approver_name', 'like', "%{$v}%")));
     }
 
-    /** Pending requests out of companies where this user approves, that they did not raise. */
+    /** Pending requests out of the company being worked in, where this user approves, that they did not raise. */
     private function awaitingQuery(User $user): Builder
     {
+        $company = app(CompanyContext::class)->activeCompany();
+
         return FundRequest::query()
             ->where('status', FundRequest::PENDING)
             ->whereIn('from_company_id', $this->access->companyIds($user, 'erp.banking.approve'))
+            ->when($company, fn (Builder $q) => $q->where('from_company_id', $company->getKey()))
             ->where('requested_by', '!=', $user->id);
+    }
+
+    /** Each company sees its own requests: those it asked for and those asked of it. */
+    private function forActiveCompany(Builder $query): Builder
+    {
+        $company = app(CompanyContext::class)->activeCompany();
+
+        return $query->when($company, fn (Builder $q) => $q->where(fn (Builder $w) => $w
+            ->where('from_company_id', $company->getKey())
+            ->orWhere('to_company_id', $company->getKey())));
     }
 
     private function row(User $user, FundRequest $fr): array

@@ -219,3 +219,23 @@ test('the banking dashboard sums balances and flows per company and month', func
 
     $this->get(route('erp.banking.dashboard', ['preset' => 'custom', 'from' => '2026-11-10', 'to' => '2026-11-01']))->assertSessionHasErrors('to');
 });
+
+test('each company sees only its own fund requests', function () {
+    $park = Company::create(['code' => 'SPK', 'name' => 'Sample Park']);
+    joinCompany($park, $this->finance, 'finance');
+    joinCompany($park, $this->manager, 'manager');
+    $parkAccount = bankAccount($park, '300303', '800.00');
+
+    requestFunds(['purpose' => 'Academy float']);
+    $this->withSession(['active_erp_company_id' => $park->id]);
+    app(CompanyContext::class)->setActiveCompany($park);
+    requestFunds(['from_account_id' => $parkAccount->id, 'purpose' => 'Park float', 'amount' => '50']);
+
+    $purposes = fn (Company $company) => collect($this->withSession(['active_erp_company_id' => $company->id])
+        ->get(route('erp.banking.fund-requests.index'))->assertOk()->viewData('page')['props']['requests']['data'])->pluck('purpose')->all();
+
+    expect($purposes($this->payer))->toBe(['Academy float'])
+        ->and($purposes($park))->toBe(['Park float'])
+        // The receiving company sees what was asked of it, from both.
+        ->and($purposes($this->receiver))->toEqualCanonicalizing(['Academy float', 'Park float']);
+});

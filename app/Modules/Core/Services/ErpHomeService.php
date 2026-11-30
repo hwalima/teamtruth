@@ -4,7 +4,6 @@ namespace App\Modules\Core\Services;
 
 use App\Models\User;
 use App\Modules\Banking\Models\BankAccount;
-use App\Modules\Banking\Models\BankTransaction;
 use App\Modules\Core\Models\ApprovalRequest;
 use App\Modules\Core\Models\Company;
 use App\Modules\Hrm\Enums\ContractStatus;
@@ -111,9 +110,6 @@ class ErpHomeService
                 ->map(fn ($group, $currency): string => $currency.' '.number_format($group->sum(fn (BankAccount $account): int => $account->balanceCents()) / 100, 2))
                 ->values()->all();
             $tiles[] = $this->tile('cash', 'Money', 'Cash in the bank', $balances === [] ? '—' : implode(' · ', $balances), $accounts->count().' active account'.($accounts->count() === 1 ? '' : 's'), route('erp.banking.dashboard'));
-
-            $unmatched = BankTransaction::query()->whereIn('account_id', $accounts->pluck('id'))->whereNull('reconciled_at')->count();
-            $tiles[] = $this->tile('bank-lines', 'Money', 'Bank lines to match', (string) $unmatched, null, route('erp.banking.index'), $unmatched > 0);
         }
 
         return $tiles;

@@ -1,235 +1,326 @@
 <?php
 
+use App\Http\Controllers\AamarpayPaymentController;
+use App\Http\Controllers\AuthorizeNetPaymentController;
+use App\Http\Controllers\BankPaymentController;
+use App\Http\Controllers\BenefitPaymentController;
+use App\Http\Controllers\BudgetCategoryController;
+use App\Http\Controllers\BudgetDashboardController;
+use App\Http\Controllers\BudgetRevisionController;
+use App\Http\Controllers\BugAttachmentController;
+use App\Http\Controllers\BugCommentController;
+use App\Http\Controllers\BugController;
+use App\Http\Controllers\BugStatusController;
+use App\Http\Controllers\CalendarController;
+use App\Http\Controllers\CashfreeController;
+use App\Http\Controllers\ChatGptController;
+use App\Http\Controllers\CinetPayPaymentController;
+use App\Http\Controllers\CoinGatePaymentController;
+use App\Http\Controllers\CompanyController;
+use App\Http\Controllers\ContactController;
+use App\Http\Controllers\ContractController;
+use App\Http\Controllers\ContractTypeController;
 use App\Http\Controllers\CookieConsentController;
+use App\Http\Controllers\CouponController;
+use App\Http\Controllers\CurrencyController;
+use App\Http\Controllers\CustomerReportController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\EasebuzzPaymentController;
+use App\Http\Controllers\EmailTemplateController;
+use App\Http\Controllers\ExpenseApprovalController;
+use App\Http\Controllers\ExpenseManagementController;
+use App\Http\Controllers\ExpenseReceiptController;
+use App\Http\Controllers\ExpenseReportController;
+use App\Http\Controllers\ExpenseWorkflowController;
+use App\Http\Controllers\ExportImportController;
+use App\Http\Controllers\FedaPayPaymentController;
+use App\Http\Controllers\FlutterwavePaymentController;
+use App\Http\Controllers\GoogleCalendarController;
+use App\Http\Controllers\GoogleMeetingController;
+use App\Http\Controllers\IctTicketController;
+use App\Http\Controllers\ImpersonateController;
+use App\Http\Controllers\InAppNotificationController;
+use App\Http\Controllers\InvoiceController;
+use App\Http\Controllers\InvoicePaymentController;
 use App\Http\Controllers\InvoicePreviewController;
+use App\Http\Controllers\IyzipayPaymentController;
+use App\Http\Controllers\KhaltiPaymentController;
+use App\Http\Controllers\LandingPage\CustomPageController;
+use App\Http\Controllers\LandingPageController;
+use App\Http\Controllers\LanguageController;
+use App\Http\Controllers\MercadoPagoController;
+use App\Http\Controllers\MidtransPaymentController;
+use App\Http\Controllers\MolliePaymentController;
+use App\Http\Controllers\MzitshwaController;
+use App\Http\Controllers\NepalstePaymentController;
+use App\Http\Controllers\NewsletterController;
+use App\Http\Controllers\NoteController;
 use App\Http\Controllers\NotificationTemplateController;
+use App\Http\Controllers\OzowPaymentController;
+use App\Http\Controllers\PaiementPaymentController;
+use App\Http\Controllers\PayfastPaymentController;
+use App\Http\Controllers\PayHerePaymentController;
+use App\Http\Controllers\PayPalPaymentController;
+use App\Http\Controllers\PaystackPaymentController;
+use App\Http\Controllers\PayTabsPaymentController;
+use App\Http\Controllers\PayTRPaymentController;
 use App\Http\Controllers\PermissionController;
 use App\Http\Controllers\PlanController;
 use App\Http\Controllers\PlanOrderController;
 use App\Http\Controllers\PlanRequestController;
-use App\Http\Controllers\RoleController;
-use App\Http\Controllers\SlackSettingsController;
-
+use App\Http\Controllers\ProjectAttachmentController;
+use App\Http\Controllers\ProjectBudgetController;
+use App\Http\Controllers\ProjectController;
+use App\Http\Controllers\ProjectExpenseController;
+use App\Http\Controllers\ProjectInvitationController;
+use App\Http\Controllers\ProjectMilestoneController;
+use App\Http\Controllers\ProjectNoteController;
+use App\Http\Controllers\ProjectReportController;
+use App\Http\Controllers\RazorpayController;
 use App\Http\Controllers\ReferralController;
+use App\Http\Controllers\RoleController;
+use App\Http\Controllers\Settings\GoogleMeetSettingsController;
+use App\Http\Controllers\Settings\ZoomSettingsController;
+use App\Http\Controllers\SkrillPaymentController;
+use App\Http\Controllers\StripePaymentController;
+use App\Http\Controllers\TapPaymentController;
+use App\Http\Controllers\TaskAttachmentController;
+use App\Http\Controllers\TaskChecklistController;
+use App\Http\Controllers\TaskCommentController;
+use App\Http\Controllers\TaskController;
+use App\Http\Controllers\TaskStageController;
+use App\Http\Controllers\TaxController;
+use App\Http\Controllers\TimerController;
+use App\Http\Controllers\TimesheetApprovalController;
+use App\Http\Controllers\TimesheetController;
+use App\Http\Controllers\TimesheetEntryController;
+use App\Http\Controllers\TimesheetReportController;
+use App\Http\Controllers\TodoAttachmentController;
+use App\Http\Controllers\TodoCommentController;
+use App\Http\Controllers\TodoController;
+use App\Http\Controllers\ToyyibPayPaymentController;
+use App\Http\Controllers\TranslationController;
 use App\Http\Controllers\UserController;
-use App\Http\Controllers\CompanyController;
+use App\Http\Controllers\WorkloadController;
 use App\Http\Controllers\WorkspaceController;
 use App\Http\Controllers\WorkspaceInvitationController;
-
-
-
-
-use App\Http\Controllers\CouponController;
-
-use App\Http\Controllers\CurrencyController;
-use App\Http\Controllers\ImpersonateController;
-use App\Http\Controllers\TranslationController;
-use App\Http\Controllers\LandingPageController;
-
-use App\Http\Controllers\LandingPage\CustomPageController;
-use App\Http\Controllers\LanguageController;
-use App\Http\Controllers\MediaController;
-use App\Http\Controllers\MediaFolderController;
-use App\Http\Controllers\RazorpayController;
-use App\Http\Controllers\MercadoPagoController;
-use App\Http\Controllers\StripePaymentController;
-use App\Http\Controllers\PayPalPaymentController;
-use App\Http\Controllers\BankPaymentController;
-use App\Http\Controllers\PaystackPaymentController;
-use App\Http\Controllers\FlutterwavePaymentController;
-use App\Http\Controllers\PayTabsPaymentController;
-use App\Http\Controllers\SkrillPaymentController;
-use App\Http\Controllers\CoinGatePaymentController;
-use App\Http\Controllers\PayfastPaymentController;
-use App\Http\Controllers\TapPaymentController;
 use App\Http\Controllers\XenditPaymentController;
-use App\Http\Controllers\PayTRPaymentController;
-use App\Http\Controllers\MolliePaymentController;
-use App\Http\Controllers\ToyyibPayPaymentController;
-use App\Http\Controllers\CashfreeController;
-use App\Http\Controllers\IyzipayPaymentController;
-use App\Http\Controllers\BenefitPaymentController;
-use App\Http\Controllers\OzowPaymentController;
-use App\Http\Controllers\EasebuzzPaymentController;
-use App\Http\Controllers\KhaltiPaymentController;
-use App\Http\Controllers\AuthorizeNetPaymentController;
-use App\Http\Controllers\FedaPayPaymentController;
-use App\Http\Controllers\PayHerePaymentController;
-use App\Http\Controllers\CinetPayPaymentController;
-use App\Http\Controllers\PaiementPaymentController;
-use App\Http\Controllers\NepalstePaymentController;
 use App\Http\Controllers\YooKassaPaymentController;
-use App\Http\Controllers\AamarpayPaymentController;
-use App\Http\Controllers\MidtransPaymentController;
-use App\Http\Controllers\InvoicePaymentController;
-use App\Http\Controllers\InvoiceController;
-use App\Http\Controllers\GoogleMeetingController;
-
-
-
+use App\Http\Controllers\ZoomMeetingController;
+use App\Http\Middleware\VerifyCsrfToken;
+use App\Modules\Accounting\Http\Controllers\AccountingController;
+use App\Modules\Accounting\Http\Controllers\AccountingReportExportController;
+use App\Modules\Accounting\Http\Controllers\FinancialReportController;
+use App\Modules\Banking\Http\Controllers\BankingController;
+use App\Modules\Banking\Http\Controllers\BankingDashboardController;
+use App\Modules\Banking\Http\Controllers\FundRequestController;
+use App\Modules\Banking\Http\Controllers\StatementExportController;
+use App\Modules\Banking\Http\Controllers\StatementImportController;
+use App\Modules\Core\Http\Controllers\ApprovalController;
+use App\Modules\Core\Http\Controllers\ApprovalWorkflowController;
+use App\Modules\Core\Http\Controllers\CompanyBrandingController;
+use App\Modules\Core\Http\Controllers\CompanyErpRoleController;
+use App\Modules\Core\Http\Controllers\CompanyMemberController;
+use App\Modules\Core\Http\Controllers\CompanySignatoryController;
+use App\Modules\Core\Http\Controllers\ErpDashboardController;
+use App\Modules\Core\Http\Controllers\ExchangeRateController;
+use App\Modules\Core\Http\Controllers\StartController;
+use App\Modules\DataImport\Http\Controllers\DataImportController;
+use App\Modules\Hrm\Http\Controllers\ContractTemplateController;
+use App\Modules\Hrm\Http\Controllers\CostCenterController;
+use App\Modules\Hrm\Http\Controllers\DepartmentController;
+use App\Modules\Hrm\Http\Controllers\DisciplinaryCaseController;
+use App\Modules\Hrm\Http\Controllers\EmployeeController;
+use App\Modules\Hrm\Http\Controllers\EmployeeExportController;
+use App\Modules\Hrm\Http\Controllers\GradeController;
+use App\Modules\Hrm\Http\Controllers\LeaveBalanceController;
+use App\Modules\Hrm\Http\Controllers\LeaveRequestController;
+use App\Modules\Hrm\Http\Controllers\LeaveTypeController;
+use App\Modules\Hrm\Http\Controllers\PositionController;
+use App\Modules\Hrm\Http\Controllers\PublicHolidayController;
+use App\Modules\Hrm\Http\Controllers\SelfServiceController;
+use App\Modules\Inventory\Http\Controllers\InventoryProductController;
+use App\Modules\Inventory\Http\Controllers\InventoryProductImportExportController;
+use App\Modules\Inventory\Http\Controllers\InventorySetupController;
+use App\Modules\Inventory\Http\Controllers\StockMovementController;
+use App\Modules\Inventory\Http\Controllers\StockReportExportController;
+use App\Modules\Invoicing\Http\Controllers\CreditNoteController;
+use App\Modules\Invoicing\Http\Controllers\CustomerController;
+use App\Modules\Invoicing\Http\Controllers\CustomerStatementController;
+use App\Modules\Invoicing\Http\Controllers\InvoicingController;
+use App\Modules\Invoicing\Http\Controllers\PaymentTermController;
+use App\Modules\Invoicing\Http\Controllers\RecurringInvoiceController;
+use App\Modules\Purchase\Http\Controllers\PurchaseController;
+use App\Modules\Purchase\Http\Controllers\PurchaseOrderDocumentController;
+use App\Modules\Purchase\Http\Controllers\VendorController;
+use App\Modules\Requisitions\Http\Controllers\RequisitionController;
+use App\Modules\Requisitions\Http\Controllers\RequisitionReportExportController;
+use App\Modules\Sales\Http\Controllers\LeadController;
+use App\Modules\Sales\Http\Controllers\OpportunityController;
+use App\Modules\Sales\Http\Controllers\QuotationController;
+use App\Modules\Sales\Http\Controllers\SalesController;
+use App\Modules\Sales\Http\Controllers\SalesOrderController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
-Route::middleware(['auth', 'verified'])->get('start', \App\Modules\Core\Http\Controllers\StartController::class)->name('start');
+Route::middleware(['auth', 'verified'])->get('start', StartController::class)->name('start');
 
 Route::middleware(['auth', 'verified'])->prefix('erp')->name('erp.')->group(function () {
-    Route::get('companies', [\App\Modules\Core\Http\Controllers\CompanyController::class, 'index'])
+    Route::get('companies', [App\Modules\Core\Http\Controllers\CompanyController::class, 'index'])
         ->name('companies.index');
-    Route::post('companies', [\App\Modules\Core\Http\Controllers\CompanyController::class, 'store'])
+    Route::post('companies', [App\Modules\Core\Http\Controllers\CompanyController::class, 'store'])
         ->middleware('permission:erp.company.create')
         ->name('companies.store');
-    Route::post('companies/{company}/switch', [\App\Modules\Core\Http\Controllers\CompanyController::class, 'switch'])
+    Route::post('companies/{company}/switch', [App\Modules\Core\Http\Controllers\CompanyController::class, 'switch'])
         ->name('companies.switch');
 
     Route::middleware('erp.company')->group(function () {
-        Route::get('companies/members', [\App\Modules\Core\Http\Controllers\CompanyMemberController::class, 'index'])
+        Route::get('companies/members', [CompanyMemberController::class, 'index'])
             ->middleware('erp.permission:erp.members.manage')
             ->name('companies.members.index');
-        Route::post('companies/members', [\App\Modules\Core\Http\Controllers\CompanyMemberController::class, 'store'])
+        Route::post('companies/members', [CompanyMemberController::class, 'store'])
             ->middleware('erp.permission:erp.members.manage')
             ->name('companies.members.store');
-        Route::patch('companies/members/{user}/role', [\App\Modules\Core\Http\Controllers\CompanyMemberController::class, 'updateRole'])
+        Route::patch('companies/members/{user}/role', [CompanyMemberController::class, 'updateRole'])
             ->middleware('erp.permission:erp.members.manage')
             ->name('companies.members.role.update');
-        Route::delete('companies/members/{user}', [\App\Modules\Core\Http\Controllers\CompanyMemberController::class, 'deactivate'])
+        Route::delete('companies/members/{user}', [CompanyMemberController::class, 'deactivate'])
             ->middleware('erp.permission:erp.members.manage')
             ->name('companies.members.deactivate');
-        Route::get('settings/roles', [\App\Modules\Core\Http\Controllers\CompanyErpRoleController::class, 'index'])
+        Route::get('settings/roles', [CompanyErpRoleController::class, 'index'])
             ->middleware('erp.permission:erp.roles.manage')
             ->name('settings.roles.index');
-        Route::post('settings/roles', [\App\Modules\Core\Http\Controllers\CompanyErpRoleController::class, 'store'])
+        Route::post('settings/roles', [CompanyErpRoleController::class, 'store'])
             ->middleware('erp.permission:erp.roles.manage')
             ->name('settings.roles.store');
-        Route::patch('settings/roles/{role}', [\App\Modules\Core\Http\Controllers\CompanyErpRoleController::class, 'update'])
+        Route::patch('settings/roles/{role}', [CompanyErpRoleController::class, 'update'])
             ->middleware('erp.permission:erp.roles.manage')
             ->name('settings.roles.update');
 
-        Route::get('requisitions', [\App\Modules\Requisitions\Http\Controllers\RequisitionController::class, 'index'])
+        Route::get('requisitions', [RequisitionController::class, 'index'])
             ->middleware('erp.permission:erp.requisitions.view')
             ->name('requisitions.index');
-        Route::get('requisitions/create', [\App\Modules\Requisitions\Http\Controllers\RequisitionController::class, 'create'])
+        Route::get('requisitions/create', [RequisitionController::class, 'create'])
             ->middleware('erp.permission:erp.requisitions.create')
             ->name('requisitions.create');
-        Route::post('requisitions', [\App\Modules\Requisitions\Http\Controllers\RequisitionController::class, 'store'])
+        Route::post('requisitions', [RequisitionController::class, 'store'])
             ->middleware('erp.permission:erp.requisitions.create')
             ->name('requisitions.store');
-        Route::get('requisitions/{requisition}/edit', [\App\Modules\Requisitions\Http\Controllers\RequisitionController::class, 'edit'])
+        Route::get('requisitions/{requisition}/edit', [RequisitionController::class, 'edit'])
             ->middleware('erp.permission:erp.requisitions.create')
             ->name('requisitions.edit');
-        Route::put('requisitions/{requisition}', [\App\Modules\Requisitions\Http\Controllers\RequisitionController::class, 'update'])
+        Route::put('requisitions/{requisition}', [RequisitionController::class, 'update'])
             ->middleware('erp.permission:erp.requisitions.create')
             ->name('requisitions.update');
-        Route::post('requisitions/{requisition}/submit', [\App\Modules\Requisitions\Http\Controllers\RequisitionController::class, 'submit'])
+        Route::post('requisitions/{requisition}/submit', [RequisitionController::class, 'submit'])
             ->middleware('erp.permission:erp.requisitions.create')
             ->name('requisitions.submit');
-        Route::post('requisitions/{requisition}/cancel', [\App\Modules\Requisitions\Http\Controllers\RequisitionController::class, 'cancel'])
+        Route::post('requisitions/{requisition}/cancel', [RequisitionController::class, 'cancel'])
             ->middleware('erp.permission:erp.requisitions.create')
             ->name('requisitions.cancel');
-        Route::post('requisitions/{requisition}/attachments', [\App\Modules\Requisitions\Http\Controllers\RequisitionController::class, 'upload'])
+        Route::post('requisitions/{requisition}/attachments', [RequisitionController::class, 'upload'])
             ->middleware('erp.permission:erp.requisitions.create')
             ->name('requisitions.attachments.store');
-        Route::get('requisitions/{requisition}/attachments/{attachment}', [\App\Modules\Requisitions\Http\Controllers\RequisitionController::class, 'download'])
+        Route::get('requisitions/{requisition}/attachments/{attachment}', [RequisitionController::class, 'download'])
             ->middleware('erp.permission:erp.requisitions.view')
             ->name('requisitions.attachments.download');
-        Route::get('requisitions/{requisition}/pdf', [\App\Modules\Requisitions\Http\Controllers\RequisitionController::class, 'downloadPdf'])
+        Route::get('requisitions/{requisition}/pdf', [RequisitionController::class, 'downloadPdf'])
             ->middleware('erp.permission:erp.requisitions.view')
             ->name('requisitions.pdf');
-        Route::get('requisitions/{requisition}', [\App\Modules\Requisitions\Http\Controllers\RequisitionController::class, 'show'])
+        Route::get('requisitions/{requisition}', [RequisitionController::class, 'show'])
             ->middleware('erp.permission:erp.requisitions.view')
             ->name('requisitions.show');
-        Route::get('requisitions/reports/{report}/{format}', \App\Modules\Requisitions\Http\Controllers\RequisitionReportExportController::class)
+        Route::get('requisitions/reports/{report}/{format}', RequisitionReportExportController::class)
             ->middleware('erp.permission:erp.requisitions.view')
             ->name('requisitions.reports.export');
 
-        Route::get('inventory/setup', [\App\Modules\Inventory\Http\Controllers\InventorySetupController::class, 'index'])
+        Route::get('inventory/setup', [InventorySetupController::class, 'index'])
             ->middleware('erp.permission:erp.inventory.view')
             ->name('inventory.setup');
-        Route::post('inventory/units', [\App\Modules\Inventory\Http\Controllers\InventorySetupController::class, 'storeUnit'])
+        Route::post('inventory/units', [InventorySetupController::class, 'storeUnit'])
             ->middleware('erp.permission:erp.inventory.manage')
             ->name('inventory.units.store');
-        Route::post('inventory/categories', [\App\Modules\Inventory\Http\Controllers\InventorySetupController::class, 'storeCategory'])
+        Route::post('inventory/categories', [InventorySetupController::class, 'storeCategory'])
             ->middleware('erp.permission:erp.inventory.manage')
             ->name('inventory.categories.store');
-        Route::get('inventory/products', [\App\Modules\Inventory\Http\Controllers\InventoryProductController::class, 'index'])
+        Route::get('inventory/products', [InventoryProductController::class, 'index'])
             ->middleware('erp.permission:erp.inventory.view')
             ->name('inventory.products.index');
-        Route::get('inventory/products/create', [\App\Modules\Inventory\Http\Controllers\InventoryProductController::class, 'create'])
+        Route::get('inventory/products/create', [InventoryProductController::class, 'create'])
             ->middleware('erp.permission:erp.inventory.products.manage')
             ->name('inventory.products.create');
-        Route::get('inventory/products/pdf', [\App\Modules\Inventory\Http\Controllers\InventoryProductController::class, 'pdf'])
+        Route::get('inventory/products/pdf', [InventoryProductController::class, 'pdf'])
             ->middleware('erp.permission:erp.inventory.view')
             ->name('inventory.products.pdf');
-        Route::post('inventory/products', [\App\Modules\Inventory\Http\Controllers\InventoryProductController::class, 'store'])
+        Route::post('inventory/products', [InventoryProductController::class, 'store'])
             ->middleware('erp.permission:erp.inventory.products.manage')
             ->name('inventory.products.store');
-        Route::get('inventory/products/{product}', [\App\Modules\Inventory\Http\Controllers\InventoryProductController::class, 'show'])
+        Route::get('inventory/products/{product}', [InventoryProductController::class, 'show'])
             ->whereNumber('product')
             ->middleware('erp.permission:erp.inventory.view')
             ->name('inventory.products.show');
-        Route::get('inventory/products/{product}/edit', [\App\Modules\Inventory\Http\Controllers\InventoryProductController::class, 'edit'])
+        Route::get('inventory/products/{product}/edit', [InventoryProductController::class, 'edit'])
             ->whereNumber('product')
             ->middleware('erp.permission:erp.inventory.products.manage')
             ->name('inventory.products.edit');
-        Route::put('inventory/products/{product}', [\App\Modules\Inventory\Http\Controllers\InventoryProductController::class, 'update'])
+        Route::put('inventory/products/{product}', [InventoryProductController::class, 'update'])
             ->whereNumber('product')
             ->middleware('erp.permission:erp.inventory.products.manage')
             ->name('inventory.products.update');
-        Route::delete('inventory/products/{product}', [\App\Modules\Inventory\Http\Controllers\InventoryProductController::class, 'destroy'])
+        Route::delete('inventory/products/{product}', [InventoryProductController::class, 'destroy'])
             ->whereNumber('product')
             ->middleware('erp.permission:erp.inventory.products.manage')
             ->name('inventory.products.destroy');
-        Route::post('inventory/warehouses', [\App\Modules\Inventory\Http\Controllers\InventorySetupController::class, 'storeWarehouse'])
+        Route::post('inventory/warehouses', [InventorySetupController::class, 'storeWarehouse'])
             ->middleware('erp.permission:erp.inventory.manage')
             ->name('inventory.warehouses.store');
-        Route::post('inventory/locations', [\App\Modules\Inventory\Http\Controllers\InventorySetupController::class, 'storeLocation'])
+        Route::post('inventory/locations', [InventorySetupController::class, 'storeLocation'])
             ->middleware('erp.permission:erp.inventory.manage')
             ->name('inventory.locations.store');
         foreach (['units' => ['unit', 'Unit'], 'categories' => ['category', 'Category'], 'warehouses' => ['warehouse', 'Warehouse'], 'locations' => ['location', 'Location']] as $path => [$parameter, $model]) {
-            Route::put("inventory/{$path}/{{$parameter}}", [\App\Modules\Inventory\Http\Controllers\InventorySetupController::class, "update{$model}"])
+            Route::put("inventory/{$path}/{{$parameter}}", [InventorySetupController::class, "update{$model}"])
                 ->whereNumber($parameter)
                 ->middleware('erp.permission:erp.inventory.manage')
                 ->name("inventory.{$path}.update");
-            Route::delete("inventory/{$path}/{{$parameter}}", [\App\Modules\Inventory\Http\Controllers\InventorySetupController::class, "destroy{$model}"])
+            Route::delete("inventory/{$path}/{{$parameter}}", [InventorySetupController::class, "destroy{$model}"])
                 ->whereNumber($parameter)
                 ->middleware('erp.permission:erp.inventory.manage')
                 ->name("inventory.{$path}.destroy");
         }
-        Route::get('inventory/stock', [\App\Modules\Inventory\Http\Controllers\StockMovementController::class, 'index'])
+        Route::get('inventory/stock', [StockMovementController::class, 'index'])
             ->middleware('erp.permission:erp.inventory.view')
             ->name('inventory.stock.index');
-        Route::get('inventory/stock/reports/{report}/{format}', \App\Modules\Inventory\Http\Controllers\StockReportExportController::class)
+        Route::get('inventory/stock/reports/{report}/{format}', StockReportExportController::class)
             ->middleware('erp.permission:erp.inventory.view')
             ->name('inventory.stock.reports.export');
-        Route::post('inventory/stock/movements', [\App\Modules\Inventory\Http\Controllers\StockMovementController::class, 'store'])
+        Route::post('inventory/stock/movements', [StockMovementController::class, 'store'])
             ->middleware('erp.permission:erp.stock.manage')
             ->name('inventory.stock.movements.store');
 
-        Route::get('data-import', [\App\Modules\DataImport\Http\Controllers\DataImportController::class, 'index'])
+        Route::get('data-import', [DataImportController::class, 'index'])
             ->name('data-import.index');
-        Route::post('data-import', [\App\Modules\DataImport\Http\Controllers\DataImportController::class, 'store'])
+        Route::post('data-import', [DataImportController::class, 'store'])
             ->name('data-import.store');
-        Route::get('data-import/{import}', [\App\Modules\DataImport\Http\Controllers\DataImportController::class, 'show'])
+        Route::get('data-import/{import}', [DataImportController::class, 'show'])
             ->name('data-import.show');
-        Route::post('data-import/{import}/preview', [\App\Modules\DataImport\Http\Controllers\DataImportController::class, 'preview'])
+        Route::post('data-import/{import}/preview', [DataImportController::class, 'preview'])
             ->name('data-import.preview');
-        Route::post('data-import/{import}/commit', [\App\Modules\DataImport\Http\Controllers\DataImportController::class, 'commit'])
+        Route::post('data-import/{import}/commit', [DataImportController::class, 'commit'])
             ->name('data-import.commit');
-        Route::post('data-import/{import}/undo', [\App\Modules\DataImport\Http\Controllers\DataImportController::class, 'undo'])
+        Route::post('data-import/{import}/undo', [DataImportController::class, 'undo'])
             ->name('data-import.undo');
-        Route::get('data-import/{import}/download', [\App\Modules\DataImport\Http\Controllers\DataImportController::class, 'download'])
+        Route::get('data-import/{import}/download', [DataImportController::class, 'download'])
             ->name('data-import.download');
 
         // Banking spans the group: each account is checked against the user's banking access in its own company.
         Route::prefix('banking')->name('banking.')->group(function () {
-            $banking = \App\Modules\Banking\Http\Controllers\BankingController::class;
-            $imports = \App\Modules\Banking\Http\Controllers\StatementImportController::class;
-            $reconcile = \App\Modules\Banking\Http\Controllers\ReconciliationController::class;
+            $banking = BankingController::class;
+            $imports = StatementImportController::class;
 
             // Fund requests reach across companies: each request is checked in
             // its own paying and receiving companies, not the active one.
-            $funds = \App\Modules\Banking\Http\Controllers\FundRequestController::class;
-            Route::get('dashboard', \App\Modules\Banking\Http\Controllers\BankingDashboardController::class)->name('dashboard');
+            $funds = FundRequestController::class;
+            Route::get('dashboard', BankingDashboardController::class)->name('dashboard');
             Route::get('fund-requests', [$funds, 'index'])->name('fund-requests.index');
             Route::get('fund-requests/register.pdf', [$funds, 'registerPdf'])->name('fund-requests.register');
             Route::post('fund-requests', [$funds, 'store'])->name('fund-requests.store');
@@ -240,21 +331,15 @@ Route::middleware(['auth', 'verified'])->prefix('erp')->name('erp.')->group(func
             Route::post('fund-requests/{fundRequest}/cancel', [$funds, 'cancel'])->name('fund-requests.cancel');
             Route::post('fund-requests/{fundRequest}/transfer', [$funds, 'execute'])->name('fund-requests.transfer');
 
-            Route::middleware('erp.permission:erp.banking.view')->group(function () use ($banking, $reconcile) {
+            Route::middleware('erp.permission:erp.banking.view')->group(function () use ($banking) {
                 Route::get('/', [$banking, 'index'])->name('index');
-                Route::get('reconcile', [$reconcile, 'start'])->name('reconcile.start');
-                Route::get('accounts/{account}/reconcile', [$reconcile, 'show'])->name('reconcile.show');
                 Route::get('accounts/{account}', [$banking, 'show'])->name('accounts.show');
-                Route::get('accounts/{account}/statement/{format}', \App\Modules\Banking\Http\Controllers\StatementExportController::class)
+                Route::get('accounts/{account}/statement/{format}', StatementExportController::class)
                     ->whereIn('format', ['pdf', 'xlsx'])
                     ->name('accounts.statement');
             });
 
-            Route::middleware('erp.permission:erp.banking.manage')->group(function () use ($banking, $imports, $reconcile) {
-                Route::post('accounts/{account}/reconcile/auto', [$reconcile, 'autoMatch'])->name('reconcile.auto');
-                Route::post('transactions/{transaction}/reconcile', [$reconcile, 'match'])->name('reconcile.match');
-                Route::post('transactions/{transaction}/explain', [$reconcile, 'explain'])->name('reconcile.explain');
-                Route::delete('transactions/{transaction}/reconcile', [$reconcile, 'undo'])->name('reconcile.undo');
+            Route::middleware('erp.permission:erp.banking.manage')->group(function () use ($banking, $imports) {
                 Route::post('accounts', [$banking, 'storeAccount'])->name('accounts.store');
                 Route::put('accounts/{account}', [$banking, 'updateAccount'])->name('accounts.update');
                 Route::delete('accounts/{account}', [$banking, 'destroyAccount'])->name('accounts.destroy');
@@ -273,379 +358,379 @@ Route::middleware(['auth', 'verified'])->prefix('erp')->name('erp.')->group(func
             });
         });
 
-        Route::get('inventory/products/export', [\App\Modules\Inventory\Http\Controllers\InventoryProductImportExportController::class, 'export'])
+        Route::get('inventory/products/export', [InventoryProductImportExportController::class, 'export'])
             ->middleware('erp.permission:erp.inventory.view')
             ->name('inventory.products.export');
-        Route::get('inventory/products/template', [\App\Modules\Inventory\Http\Controllers\InventoryProductImportExportController::class, 'downloadTemplate'])
+        Route::get('inventory/products/template', [InventoryProductImportExportController::class, 'downloadTemplate'])
             ->middleware('erp.permission:erp.inventory.view')
             ->name('inventory.products.template');
-        Route::post('inventory/products/import', [\App\Modules\Inventory\Http\Controllers\InventoryProductImportExportController::class, 'import'])
+        Route::post('inventory/products/import', [InventoryProductImportExportController::class, 'import'])
             ->middleware('erp.permission:erp.inventory.products.manage')
             ->name('inventory.products.import');
-        Route::post('inventory/products/import/preview', [\App\Modules\Inventory\Http\Controllers\InventoryProductImportExportController::class, 'previewImport'])
+        Route::post('inventory/products/import/preview', [InventoryProductImportExportController::class, 'previewImport'])
             ->middleware('erp.permission:erp.inventory.products.manage')
             ->name('inventory.products.import.preview');
 
-        Route::get('purchase', [\App\Modules\Purchase\Http\Controllers\PurchaseController::class, 'index'])
+        Route::get('purchase', [PurchaseController::class, 'index'])
             ->middleware('erp.permission:erp.purchase.view')
             ->name('purchase.index');
-        Route::get('purchase/vendors', [\App\Modules\Purchase\Http\Controllers\VendorController::class, 'index'])
+        Route::get('purchase/vendors', [VendorController::class, 'index'])
             ->middleware('erp.permission:erp.purchase.view')
             ->name('purchase.vendors.index');
-        Route::get('purchase/vendors/export.pdf', [\App\Modules\Purchase\Http\Controllers\VendorController::class, 'pdf'])
+        Route::get('purchase/vendors/export.pdf', [VendorController::class, 'pdf'])
             ->middleware('erp.permission:erp.purchase.view')
             ->name('purchase.vendors.pdf');
-        Route::post('purchase/vendors', [\App\Modules\Purchase\Http\Controllers\VendorController::class, 'store'])
+        Route::post('purchase/vendors', [VendorController::class, 'store'])
             ->middleware('erp.permission:erp.purchase.manage')
             ->name('purchase.vendors.store');
-        Route::get('purchase/vendors/{vendor}', [\App\Modules\Purchase\Http\Controllers\VendorController::class, 'show'])
+        Route::get('purchase/vendors/{vendor}', [VendorController::class, 'show'])
             ->whereNumber('vendor')
             ->middleware('erp.permission:erp.purchase.view')
             ->name('purchase.vendors.show');
-        Route::put('purchase/vendors/{vendor}', [\App\Modules\Purchase\Http\Controllers\VendorController::class, 'update'])
+        Route::put('purchase/vendors/{vendor}', [VendorController::class, 'update'])
             ->whereNumber('vendor')
             ->middleware('erp.permission:erp.purchase.manage')
             ->name('purchase.vendors.update');
-        Route::post('purchase/vendors/{vendor}/toggle', [\App\Modules\Purchase\Http\Controllers\VendorController::class, 'toggle'])
+        Route::post('purchase/vendors/{vendor}/toggle', [VendorController::class, 'toggle'])
             ->whereNumber('vendor')
             ->middleware('erp.permission:erp.purchase.manage')
             ->name('purchase.vendors.toggle');
-        Route::delete('purchase/vendors/{vendor}', [\App\Modules\Purchase\Http\Controllers\VendorController::class, 'destroy'])
+        Route::delete('purchase/vendors/{vendor}', [VendorController::class, 'destroy'])
             ->whereNumber('vendor')
             ->middleware('erp.permission:erp.purchase.manage')
             ->name('purchase.vendors.destroy');
-        Route::post('purchase/rfqs', [\App\Modules\Purchase\Http\Controllers\PurchaseController::class, 'storeRfq'])
+        Route::post('purchase/rfqs', [PurchaseController::class, 'storeRfq'])
             ->middleware('erp.permission:erp.purchase.manage')
             ->name('purchase.rfqs.store');
-        Route::post('purchase/requisitions/{requisition}/rfq', [\App\Modules\Purchase\Http\Controllers\PurchaseController::class, 'convertRequisitionToRfq'])
+        Route::post('purchase/requisitions/{requisition}/rfq', [PurchaseController::class, 'convertRequisitionToRfq'])
             ->middleware('erp.permission:erp.purchase.manage')
             ->name('purchase.requisitions.rfqs.store');
-        Route::post('purchase/requisitions/{requisition}/issue-stock', [\App\Modules\Purchase\Http\Controllers\PurchaseController::class, 'issueStoreRequisition'])
+        Route::post('purchase/requisitions/{requisition}/issue-stock', [PurchaseController::class, 'issueStoreRequisition'])
             ->middleware('erp.permission:erp.stock.manage')
             ->name('purchase.requisitions.issue-stock');
-        Route::post('purchase/rfqs/{rfq}/quotations', [\App\Modules\Purchase\Http\Controllers\PurchaseController::class, 'storeQuotation'])
+        Route::post('purchase/rfqs/{rfq}/quotations', [PurchaseController::class, 'storeQuotation'])
             ->middleware('erp.permission:erp.purchase.manage')
             ->name('purchase.rfqs.quotations.store');
-        Route::post('purchase/quotations/{quotation}/orders', [\App\Modules\Purchase\Http\Controllers\PurchaseController::class, 'createOrder'])
+        Route::post('purchase/quotations/{quotation}/orders', [PurchaseController::class, 'createOrder'])
             ->middleware('erp.permission:erp.purchase.manage')
             ->name('purchase.quotations.orders.store');
-        Route::get('purchase/orders/{order}/pdf', [\App\Modules\Purchase\Http\Controllers\PurchaseOrderDocumentController::class, 'pdf'])
+        Route::get('purchase/orders/{order}/pdf', [PurchaseOrderDocumentController::class, 'pdf'])
             ->middleware('erp.permission:erp.purchase.view')
             ->name('purchase.orders.pdf');
-        Route::post('purchase/orders/{order}/send', [\App\Modules\Purchase\Http\Controllers\PurchaseOrderDocumentController::class, 'send'])
+        Route::post('purchase/orders/{order}/send', [PurchaseOrderDocumentController::class, 'send'])
             ->middleware(['erp.permission:erp.purchase.manage', 'throttle:20,1'])
             ->name('purchase.orders.send');
-        Route::post('purchase/orders/{order}/lines/{line}/receipts',[\App\Modules\Purchase\Http\Controllers\PurchaseController::class, 'receive'])
+        Route::post('purchase/orders/{order}/lines/{line}/receipts', [PurchaseController::class, 'receive'])
             ->middleware('erp.permission:erp.purchase.manage')
             ->name('purchase.orders.receive');
-        Route::get('purchase/orders/{order}/receipts/{receipt}/bill', [\App\Modules\Purchase\Http\Controllers\PurchaseController::class, 'createBill'])
+        Route::get('purchase/orders/{order}/receipts/{receipt}/bill', [PurchaseController::class, 'createBill'])
             ->middleware('erp.permission:erp.purchase.bills')
             ->name('purchase.orders.bills.create');
-        Route::post('purchase/orders/{order}/receipts/{receipt}/bill', [\App\Modules\Purchase\Http\Controllers\PurchaseController::class, 'storeBill'])
+        Route::post('purchase/orders/{order}/receipts/{receipt}/bill', [PurchaseController::class, 'storeBill'])
             ->middleware('erp.permission:erp.purchase.bills')
             ->name('purchase.orders.bills.store');
-        Route::post('purchase/bills/{bill}/submit', [\App\Modules\Purchase\Http\Controllers\PurchaseController::class, 'submitBill'])
+        Route::post('purchase/bills/{bill}/submit', [PurchaseController::class, 'submitBill'])
             ->middleware('erp.permission:erp.purchase.bills')
             ->name('purchase.bills.submit');
-        Route::post('purchase/bills/{bill}/post', [\App\Modules\Purchase\Http\Controllers\PurchaseController::class, 'postBill'])
+        Route::post('purchase/bills/{bill}/post', [PurchaseController::class, 'postBill'])
             ->middleware('erp.permission:erp.purchase.bills')
             ->name('purchase.bills.post');
-        Route::post('purchase/blanket-orders', [\App\Modules\Purchase\Http\Controllers\PurchaseController::class, 'storeBlanketOrder'])
+        Route::post('purchase/blanket-orders', [PurchaseController::class, 'storeBlanketOrder'])
             ->middleware('erp.permission:erp.purchase.manage')->name('purchase.blanket-orders.store');
-        Route::post('purchase/blanket-orders/{blanketOrder}/orders', [\App\Modules\Purchase\Http\Controllers\PurchaseController::class, 'createOrderFromBlanket'])
+        Route::post('purchase/blanket-orders/{blanketOrder}/orders', [PurchaseController::class, 'createOrderFromBlanket'])
             ->middleware('erp.permission:erp.purchase.manage')->name('purchase.blanket-orders.orders.store');
-        Route::post('purchase/landed-costs', [\App\Modules\Purchase\Http\Controllers\PurchaseController::class, 'storeLandedCost'])
+        Route::post('purchase/landed-costs', [PurchaseController::class, 'storeLandedCost'])
             ->middleware('erp.permission:erp.purchase.manage')->name('purchase.landed-costs.store');
-        Route::post('purchase/returns', [\App\Modules\Purchase\Http\Controllers\PurchaseController::class, 'storeReturn'])
+        Route::post('purchase/returns', [PurchaseController::class, 'storeReturn'])
             ->middleware('erp.permission:erp.purchase.manage')->name('purchase.returns.store');
-        Route::post('purchase/vendors/evaluations/refresh', [\App\Modules\Purchase\Http\Controllers\PurchaseController::class, 'refreshVendorEvaluation'])
+        Route::post('purchase/vendors/evaluations/refresh', [PurchaseController::class, 'refreshVendorEvaluation'])
             ->middleware('erp.permission:erp.purchase.manage')->name('purchase.vendors.evaluations.refresh');
-        Route::post('purchase/vendors/price-lists', [\App\Modules\Purchase\Http\Controllers\PurchaseController::class, 'storeVendorPriceList'])
+        Route::post('purchase/vendors/price-lists', [PurchaseController::class, 'storeVendorPriceList'])
             ->middleware('erp.permission:erp.purchase.manage')->name('purchase.vendors.price-lists.store');
-        Route::get('purchase/payments/create', [\App\Modules\Purchase\Http\Controllers\PurchaseController::class, 'createPayment'])
+        Route::get('purchase/payments/create', [PurchaseController::class, 'createPayment'])
             ->middleware('erp.permission:erp.purchase.bills')
             ->name('purchase.payments.create');
-        Route::post('purchase/payments', [\App\Modules\Purchase\Http\Controllers\PurchaseController::class, 'storePayment'])
+        Route::post('purchase/payments', [PurchaseController::class, 'storePayment'])
             ->middleware('erp.permission:erp.purchase.bills')
             ->name('purchase.payments.store');
-        Route::post('purchase/payments/{payment}/post', [\App\Modules\Purchase\Http\Controllers\PurchaseController::class, 'postPayment'])
+        Route::post('purchase/payments/{payment}/post', [PurchaseController::class, 'postPayment'])
             ->middleware('erp.permission:erp.purchase.bills')
             ->name('purchase.payments.post');
 
-        Route::get('accounting', [\App\Modules\Accounting\Http\Controllers\AccountingController::class, 'index'])
+        Route::get('accounting', [AccountingController::class, 'index'])
             ->middleware('erp.permission:erp.accounting.view')
             ->name('accounting.index');
-        Route::get('accounting/financial-reports', [\App\Modules\Accounting\Http\Controllers\FinancialReportController::class, 'index'])
+        Route::get('accounting/financial-reports', [FinancialReportController::class, 'index'])
             ->middleware('erp.permission:erp.accounting.view')
             ->name('accounting.financial-reports.index');
-        Route::get('accounting/financial-reports/{report}/{format}', [\App\Modules\Accounting\Http\Controllers\FinancialReportController::class, 'export'])
+        Route::get('accounting/financial-reports/{report}/{format}', [FinancialReportController::class, 'export'])
             ->middleware('erp.permission:erp.accounting.view')
             ->whereIn('report', ['balance-sheet', 'aged-receivables', 'aged-payables'])
             ->whereIn('format', ['csv', 'pdf'])
             ->name('accounting.financial-reports.export');
-        Route::get('accounting/reports/{report}/{format}',\App\Modules\Accounting\Http\Controllers\AccountingReportExportController::class)
+        Route::get('accounting/reports/{report}/{format}', AccountingReportExportController::class)
             ->middleware('erp.permission:erp.accounting.view')
             ->name('accounting.reports.export');
-        Route::post('accounting/accounts', [\App\Modules\Accounting\Http\Controllers\AccountingController::class, 'storeAccount'])
+        Route::post('accounting/accounts', [AccountingController::class, 'storeAccount'])
             ->middleware('erp.permission:erp.accounting.manage')
             ->name('accounting.accounts.store');
-        Route::post('accounting/journals', [\App\Modules\Accounting\Http\Controllers\AccountingController::class, 'storeJournal'])
+        Route::post('accounting/journals', [AccountingController::class, 'storeJournal'])
             ->middleware('erp.permission:erp.accounting.manage')
             ->name('accounting.journals.store');
-        Route::post('accounting/fiscal-years', [\App\Modules\Accounting\Http\Controllers\AccountingController::class, 'storeFiscalYear'])
+        Route::post('accounting/fiscal-years', [AccountingController::class, 'storeFiscalYear'])
             ->middleware('erp.permission:erp.accounting.manage')
             ->name('accounting.fiscal-years.store');
-        Route::post('accounting/periods/{period}/lock', [\App\Modules\Accounting\Http\Controllers\AccountingController::class, 'lockPeriod'])
+        Route::post('accounting/periods/{period}/lock', [AccountingController::class, 'lockPeriod'])
             ->middleware('erp.permission:erp.accounting.manage')
             ->name('accounting.periods.lock');
-        Route::post('accounting/entries', [\App\Modules\Accounting\Http\Controllers\AccountingController::class, 'postJournalEntry'])
+        Route::post('accounting/entries', [AccountingController::class, 'postJournalEntry'])
             ->middleware('erp.permission:erp.accounting.manage')
             ->name('accounting.entries.store');
-        Route::post('accounting/entries/{entry}/reverse', [\App\Modules\Accounting\Http\Controllers\AccountingController::class, 'reverseJournalEntry'])
+        Route::post('accounting/entries/{entry}/reverse', [AccountingController::class, 'reverseJournalEntry'])
             ->middleware('erp.permission:erp.accounting.manage')
             ->name('accounting.entries.reverse');
 
         // Sales Routes
         Route::prefix('sales')->name('sales.')->middleware('erp.permission:erp.sales.view')->group(function () {
-            Route::get('/', [\App\Modules\Sales\Http\Controllers\SalesController::class, 'index'])->name('index');
-            Route::get('leads', [\App\Modules\Sales\Http\Controllers\LeadController::class, 'index'])->name('leads.index');
-            Route::post('leads', [\App\Modules\Sales\Http\Controllers\LeadController::class, 'store'])->middleware('erp.permission:erp.sales.manage')->name('leads.store');
-            Route::put('leads/{lead}', [\App\Modules\Sales\Http\Controllers\LeadController::class, 'update'])->middleware('erp.permission:erp.sales.manage')->name('leads.update');
-            Route::post('leads/{lead}/status', [\App\Modules\Sales\Http\Controllers\LeadController::class, 'status'])->middleware('erp.permission:erp.sales.manage')->name('leads.status');
-            Route::post('leads/{lead}/convert', [\App\Modules\Sales\Http\Controllers\LeadController::class, 'convert'])->middleware('erp.permission:erp.sales.manage')->name('leads.convert');
-            Route::delete('leads/{lead}', [\App\Modules\Sales\Http\Controllers\LeadController::class, 'destroy'])->middleware('erp.permission:erp.sales.manage')->name('leads.destroy');
-            Route::get('opportunities', [\App\Modules\Sales\Http\Controllers\OpportunityController::class, 'index'])->name('opportunities.index');
-            Route::post('opportunities', [\App\Modules\Sales\Http\Controllers\OpportunityController::class, 'store'])->middleware('erp.permission:erp.sales.manage')->name('opportunities.store');
-            Route::put('opportunities/{opportunity}', [\App\Modules\Sales\Http\Controllers\OpportunityController::class, 'update'])->middleware('erp.permission:erp.sales.manage')->name('opportunities.update');
-            Route::post('opportunities/{opportunity}/status', [\App\Modules\Sales\Http\Controllers\OpportunityController::class, 'status'])->middleware('erp.permission:erp.sales.manage')->name('opportunities.status');
-            Route::delete('opportunities/{opportunity}', [\App\Modules\Sales\Http\Controllers\OpportunityController::class, 'destroy'])->middleware('erp.permission:erp.sales.manage')->name('opportunities.destroy');
-            Route::get('quotations', [\App\Modules\Sales\Http\Controllers\QuotationController::class, 'index'])->name('quotations.index');
-            Route::get('quotations/create', [\App\Modules\Sales\Http\Controllers\QuotationController::class, 'create'])->middleware('erp.permission:erp.sales.manage')->name('quotations.create');
-            Route::post('quotations', [\App\Modules\Sales\Http\Controllers\QuotationController::class, 'store'])->middleware('erp.permission:erp.sales.manage')->name('quotations.store');
-            Route::get('quotations/{quotation}', [\App\Modules\Sales\Http\Controllers\QuotationController::class, 'show'])->name('quotations.show');
-            Route::get('quotations/{quotation}/edit', [\App\Modules\Sales\Http\Controllers\QuotationController::class, 'edit'])->middleware('erp.permission:erp.sales.manage')->name('quotations.edit');
-            Route::put('quotations/{quotation}', [\App\Modules\Sales\Http\Controllers\QuotationController::class, 'update'])->middleware('erp.permission:erp.sales.manage')->name('quotations.update');
-            Route::delete('quotations/{quotation}', [\App\Modules\Sales\Http\Controllers\QuotationController::class, 'destroy'])->middleware('erp.permission:erp.sales.manage')->name('quotations.destroy');
-            Route::post('quotations/{quotation}/cancel', [\App\Modules\Sales\Http\Controllers\QuotationController::class, 'cancel'])->middleware('erp.permission:erp.sales.manage')->name('quotations.cancel');
-            Route::post('quotations/{quotation}/duplicate', [\App\Modules\Sales\Http\Controllers\QuotationController::class, 'duplicate'])->middleware('erp.permission:erp.sales.manage')->name('quotations.duplicate');
-            Route::get('quotations/{quotation}/pdf',[\App\Modules\Sales\Http\Controllers\QuotationController::class, 'pdf'])->name('quotations.pdf');
-            Route::post('quotations/{quotation}/send', [\App\Modules\Sales\Http\Controllers\QuotationController::class, 'send'])->middleware(['erp.permission:erp.sales.manage', 'throttle:20,1'])->name('quotations.send');
-            Route::post('quotations/{quotation}/submit', [\App\Modules\Sales\Http\Controllers\SalesController::class, 'submitQuotation'])->middleware('erp.permission:erp.sales.manage')->name('quotations.submit');
-            Route::post('quotations/{quotation}/orders', [\App\Modules\Sales\Http\Controllers\SalesController::class, 'convertQuotation'])->middleware('erp.permission:erp.sales.manage')->name('quotations.orders.store');
-            Route::post('orders/{salesOrder}/submit', [\App\Modules\Sales\Http\Controllers\SalesController::class, 'submitSalesOrder'])->middleware('erp.permission:erp.sales.manage')->name('orders.submit');
-            Route::post('orders/{salesOrder}/confirm', [\App\Modules\Sales\Http\Controllers\SalesController::class, 'confirmSalesOrder'])->middleware('erp.permission:erp.sales.manage')->name('orders.confirm');
-            Route::get('orders', [\App\Modules\Sales\Http\Controllers\SalesOrderController::class, 'index'])->name('orders.index');
-            Route::get('orders/{salesOrder}', [\App\Modules\Sales\Http\Controllers\SalesOrderController::class, 'show'])->name('orders.show');
-            Route::post('orders/{salesOrder}/deliveries', [\App\Modules\Sales\Http\Controllers\SalesOrderController::class, 'deliver'])->middleware('erp.permission:erp.sales.manage')->name('orders.deliver');
-            Route::post('orders/{salesOrder}/returns', [\App\Modules\Sales\Http\Controllers\SalesOrderController::class, 'returnGoods'])->middleware('erp.permission:erp.sales.manage')->name('orders.returns.store');
-            Route::get('orders/{salesOrder}/deliveries/{delivery}/pdf', [\App\Modules\Sales\Http\Controllers\SalesOrderController::class, 'deliveryPdf'])->name('orders.deliveries.pdf');
-            Route::post('orders/{salesOrder}/invoice', [\App\Modules\Sales\Http\Controllers\SalesOrderController::class, 'invoice'])->middleware('erp.permission:erp.sales.manage')->name('orders.invoice');
-            Route::post('orders/{salesOrder}/cancel', [\App\Modules\Sales\Http\Controllers\SalesOrderController::class, 'cancel'])->middleware('erp.permission:erp.sales.manage')->name('orders.cancel');
-            Route::delete('orders/{salesOrder}', [\App\Modules\Sales\Http\Controllers\SalesOrderController::class, 'destroy'])->middleware('erp.permission:erp.sales.manage')->name('orders.destroy');
-            Route::post('teams', [\App\Modules\Sales\Http\Controllers\SalesController::class, 'storeTeam'])->middleware('erp.permission:erp.sales.manage')->name('teams.store');
+            Route::get('/', [SalesController::class, 'index'])->name('index');
+            Route::get('leads', [LeadController::class, 'index'])->name('leads.index');
+            Route::post('leads', [LeadController::class, 'store'])->middleware('erp.permission:erp.sales.manage')->name('leads.store');
+            Route::put('leads/{lead}', [LeadController::class, 'update'])->middleware('erp.permission:erp.sales.manage')->name('leads.update');
+            Route::post('leads/{lead}/status', [LeadController::class, 'status'])->middleware('erp.permission:erp.sales.manage')->name('leads.status');
+            Route::post('leads/{lead}/convert', [LeadController::class, 'convert'])->middleware('erp.permission:erp.sales.manage')->name('leads.convert');
+            Route::delete('leads/{lead}', [LeadController::class, 'destroy'])->middleware('erp.permission:erp.sales.manage')->name('leads.destroy');
+            Route::get('opportunities', [OpportunityController::class, 'index'])->name('opportunities.index');
+            Route::post('opportunities', [OpportunityController::class, 'store'])->middleware('erp.permission:erp.sales.manage')->name('opportunities.store');
+            Route::put('opportunities/{opportunity}', [OpportunityController::class, 'update'])->middleware('erp.permission:erp.sales.manage')->name('opportunities.update');
+            Route::post('opportunities/{opportunity}/status', [OpportunityController::class, 'status'])->middleware('erp.permission:erp.sales.manage')->name('opportunities.status');
+            Route::delete('opportunities/{opportunity}', [OpportunityController::class, 'destroy'])->middleware('erp.permission:erp.sales.manage')->name('opportunities.destroy');
+            Route::get('quotations', [QuotationController::class, 'index'])->name('quotations.index');
+            Route::get('quotations/create', [QuotationController::class, 'create'])->middleware('erp.permission:erp.sales.manage')->name('quotations.create');
+            Route::post('quotations', [QuotationController::class, 'store'])->middleware('erp.permission:erp.sales.manage')->name('quotations.store');
+            Route::get('quotations/{quotation}', [QuotationController::class, 'show'])->name('quotations.show');
+            Route::get('quotations/{quotation}/edit', [QuotationController::class, 'edit'])->middleware('erp.permission:erp.sales.manage')->name('quotations.edit');
+            Route::put('quotations/{quotation}', [QuotationController::class, 'update'])->middleware('erp.permission:erp.sales.manage')->name('quotations.update');
+            Route::delete('quotations/{quotation}', [QuotationController::class, 'destroy'])->middleware('erp.permission:erp.sales.manage')->name('quotations.destroy');
+            Route::post('quotations/{quotation}/cancel', [QuotationController::class, 'cancel'])->middleware('erp.permission:erp.sales.manage')->name('quotations.cancel');
+            Route::post('quotations/{quotation}/duplicate', [QuotationController::class, 'duplicate'])->middleware('erp.permission:erp.sales.manage')->name('quotations.duplicate');
+            Route::get('quotations/{quotation}/pdf', [QuotationController::class, 'pdf'])->name('quotations.pdf');
+            Route::post('quotations/{quotation}/send', [QuotationController::class, 'send'])->middleware(['erp.permission:erp.sales.manage', 'throttle:20,1'])->name('quotations.send');
+            Route::post('quotations/{quotation}/submit', [SalesController::class, 'submitQuotation'])->middleware('erp.permission:erp.sales.manage')->name('quotations.submit');
+            Route::post('quotations/{quotation}/orders', [SalesController::class, 'convertQuotation'])->middleware('erp.permission:erp.sales.manage')->name('quotations.orders.store');
+            Route::post('orders/{salesOrder}/submit', [SalesController::class, 'submitSalesOrder'])->middleware('erp.permission:erp.sales.manage')->name('orders.submit');
+            Route::post('orders/{salesOrder}/confirm', [SalesController::class, 'confirmSalesOrder'])->middleware('erp.permission:erp.sales.manage')->name('orders.confirm');
+            Route::get('orders', [SalesOrderController::class, 'index'])->name('orders.index');
+            Route::get('orders/{salesOrder}', [SalesOrderController::class, 'show'])->name('orders.show');
+            Route::post('orders/{salesOrder}/deliveries', [SalesOrderController::class, 'deliver'])->middleware('erp.permission:erp.sales.manage')->name('orders.deliver');
+            Route::post('orders/{salesOrder}/returns', [SalesOrderController::class, 'returnGoods'])->middleware('erp.permission:erp.sales.manage')->name('orders.returns.store');
+            Route::get('orders/{salesOrder}/deliveries/{delivery}/pdf', [SalesOrderController::class, 'deliveryPdf'])->name('orders.deliveries.pdf');
+            Route::post('orders/{salesOrder}/invoice', [SalesOrderController::class, 'invoice'])->middleware('erp.permission:erp.sales.manage')->name('orders.invoice');
+            Route::post('orders/{salesOrder}/cancel', [SalesOrderController::class, 'cancel'])->middleware('erp.permission:erp.sales.manage')->name('orders.cancel');
+            Route::delete('orders/{salesOrder}', [SalesOrderController::class, 'destroy'])->middleware('erp.permission:erp.sales.manage')->name('orders.destroy');
+            Route::post('teams', [SalesController::class, 'storeTeam'])->middleware('erp.permission:erp.sales.manage')->name('teams.store');
         });
 
         // Invoicing Routes
         Route::prefix('invoicing')->name('invoicing.')->group(function () {
             // Invoices
-            Route::get('/', [\App\Modules\Invoicing\Http\Controllers\InvoicingController::class, 'index'])
+            Route::get('/', [InvoicingController::class, 'index'])
                 ->middleware('erp.permission:erp.invoicing.view')
                 ->name('index');
-            Route::get('create', [\App\Modules\Invoicing\Http\Controllers\InvoicingController::class, 'create'])
+            Route::get('create', [InvoicingController::class, 'create'])
                 ->middleware('erp.permission:erp.invoicing.manage')
                 ->name('create');
-            Route::post('/', [\App\Modules\Invoicing\Http\Controllers\InvoicingController::class, 'store'])
+            Route::post('/', [InvoicingController::class, 'store'])
                 ->middleware('erp.permission:erp.invoicing.manage')
                 ->name('store');
 
             // {invoice} is numeric only, so it cannot swallow sibling pages
             // such as credit-notes, recurring, customers, payment-terms, statements.
             Route::where(['invoice' => '[0-9]+'])->group(function () {
-                Route::get('{invoice}', [\App\Modules\Invoicing\Http\Controllers\InvoicingController::class, 'show'])
+                Route::get('{invoice}', [InvoicingController::class, 'show'])
                     ->middleware('erp.permission:erp.invoicing.view')
                     ->name('show');
-                Route::get('{invoice}/edit', [\App\Modules\Invoicing\Http\Controllers\InvoicingController::class, 'edit'])
+                Route::get('{invoice}/edit', [InvoicingController::class, 'edit'])
                     ->middleware('erp.permission:erp.invoicing.manage')
                     ->name('edit');
-                Route::put('{invoice}', [\App\Modules\Invoicing\Http\Controllers\InvoicingController::class, 'update'])
+                Route::put('{invoice}', [InvoicingController::class, 'update'])
                     ->middleware('erp.permission:erp.invoicing.manage')
                     ->name('update');
-                Route::post('{invoice}/send', [\App\Modules\Invoicing\Http\Controllers\InvoicingController::class, 'send'])
+                Route::post('{invoice}/send', [InvoicingController::class, 'send'])
                     ->middleware('erp.permission:erp.invoicing.manage')
                     ->name('send');
-                Route::post('{invoice}/post', [\App\Modules\Invoicing\Http\Controllers\InvoicingController::class, 'post'])
+                Route::post('{invoice}/post', [InvoicingController::class, 'post'])
                     ->middleware('erp.permission:erp.invoicing.manage')
                     ->name('post');
-                Route::post('{invoice}/cancel', [\App\Modules\Invoicing\Http\Controllers\InvoicingController::class, 'cancel'])
+                Route::post('{invoice}/cancel', [InvoicingController::class, 'cancel'])
                     ->middleware('erp.permission:erp.invoicing.manage')
                     ->name('cancel');
-                Route::post('{invoice}/payments', [\App\Modules\Invoicing\Http\Controllers\InvoicingController::class, 'recordPayment'])
+                Route::post('{invoice}/payments', [InvoicingController::class, 'recordPayment'])
                     ->middleware('erp.permission:erp.invoicing.manage')
                     ->name('payments.store');
-                Route::get('{invoice}/pdf', [\App\Modules\Invoicing\Http\Controllers\InvoicingController::class, 'downloadPdf'])
+                Route::get('{invoice}/pdf', [InvoicingController::class, 'downloadPdf'])
                     ->middleware('erp.permission:erp.invoicing.view')
                     ->name('pdf');
             });
 
             // Credit Notes
             Route::prefix('credit-notes')->name('credit-notes.')->group(function () {
-                Route::get('/', [\App\Modules\Invoicing\Http\Controllers\CreditNoteController::class, 'index'])
+                Route::get('/', [CreditNoteController::class, 'index'])
                     ->middleware('erp.permission:erp.invoicing.view')
                     ->name('index');
-                Route::get('create', [\App\Modules\Invoicing\Http\Controllers\CreditNoteController::class, 'create'])
+                Route::get('create', [CreditNoteController::class, 'create'])
                     ->middleware('erp.permission:erp.invoicing.manage')
                     ->name('create');
-                Route::post('/', [\App\Modules\Invoicing\Http\Controllers\CreditNoteController::class, 'store'])
+                Route::post('/', [CreditNoteController::class, 'store'])
                     ->middleware('erp.permission:erp.invoicing.manage')
                     ->name('store');
-                Route::get('{creditNote}', [\App\Modules\Invoicing\Http\Controllers\CreditNoteController::class, 'show'])
+                Route::get('{creditNote}', [CreditNoteController::class, 'show'])
                     ->middleware('erp.permission:erp.invoicing.view')
                     ->name('show');
-                Route::post('{creditNote}/issue', [\App\Modules\Invoicing\Http\Controllers\CreditNoteController::class, 'issue'])
+                Route::post('{creditNote}/issue', [CreditNoteController::class, 'issue'])
                     ->middleware('erp.permission:erp.invoicing.manage')
                     ->name('issue');
-                Route::post('{creditNote}/cancel', [\App\Modules\Invoicing\Http\Controllers\CreditNoteController::class, 'cancel'])
+                Route::post('{creditNote}/cancel', [CreditNoteController::class, 'cancel'])
                     ->middleware('erp.permission:erp.invoicing.manage')
                     ->name('cancel');
-                Route::post('{creditNote}/apply', [\App\Modules\Invoicing\Http\Controllers\CreditNoteController::class, 'apply'])
+                Route::post('{creditNote}/apply', [CreditNoteController::class, 'apply'])
                     ->middleware('erp.permission:erp.invoicing.manage')
                     ->name('apply');
-                Route::get('{creditNote}/pdf', [\App\Modules\Invoicing\Http\Controllers\CreditNoteController::class, 'downloadPdf'])
+                Route::get('{creditNote}/pdf', [CreditNoteController::class, 'downloadPdf'])
                     ->middleware('erp.permission:erp.invoicing.view')
                     ->name('pdf');
             });
 
             // Recurring Invoices
             Route::prefix('recurring')->name('recurring.')->group(function () {
-                Route::get('/', [\App\Modules\Invoicing\Http\Controllers\RecurringInvoiceController::class, 'index'])
+                Route::get('/', [RecurringInvoiceController::class, 'index'])
                     ->middleware('erp.permission:erp.invoicing.view')
                     ->name('index');
-                Route::get('create', [\App\Modules\Invoicing\Http\Controllers\RecurringInvoiceController::class, 'create'])
+                Route::get('create', [RecurringInvoiceController::class, 'create'])
                     ->middleware('erp.permission:erp.invoicing.manage')
                     ->name('create');
-                Route::post('/', [\App\Modules\Invoicing\Http\Controllers\RecurringInvoiceController::class, 'store'])
+                Route::post('/', [RecurringInvoiceController::class, 'store'])
                     ->middleware('erp.permission:erp.invoicing.manage')
                     ->name('store');
-                Route::get('{recurring}', [\App\Modules\Invoicing\Http\Controllers\RecurringInvoiceController::class, 'show'])
+                Route::get('{recurring}', [RecurringInvoiceController::class, 'show'])
                     ->middleware('erp.permission:erp.invoicing.view')
                     ->name('show');
-                Route::post('{recurring}/pause', [\App\Modules\Invoicing\Http\Controllers\RecurringInvoiceController::class, 'pause'])
+                Route::post('{recurring}/pause', [RecurringInvoiceController::class, 'pause'])
                     ->middleware('erp.permission:erp.invoicing.manage')
                     ->name('pause');
-                Route::post('{recurring}/resume', [\App\Modules\Invoicing\Http\Controllers\RecurringInvoiceController::class, 'resume'])
+                Route::post('{recurring}/resume', [RecurringInvoiceController::class, 'resume'])
                     ->middleware('erp.permission:erp.invoicing.manage')
                     ->name('resume');
-                Route::post('{recurring}/generate', [\App\Modules\Invoicing\Http\Controllers\RecurringInvoiceController::class, 'generateNow'])
+                Route::post('{recurring}/generate', [RecurringInvoiceController::class, 'generateNow'])
                     ->middleware('erp.permission:erp.invoicing.manage')
                     ->name('generate');
-                Route::delete('{recurring}', [\App\Modules\Invoicing\Http\Controllers\RecurringInvoiceController::class, 'destroy'])
+                Route::delete('{recurring}', [RecurringInvoiceController::class, 'destroy'])
                     ->middleware('erp.permission:erp.invoicing.manage')
                     ->name('destroy');
             });
 
             // Customers
             Route::prefix('customers')->name('customers.')->group(function () {
-                Route::get('/', [\App\Modules\Invoicing\Http\Controllers\CustomerController::class, 'index'])
+                Route::get('/', [CustomerController::class, 'index'])
                     ->middleware('erp.permission:erp.invoicing.view')
                     ->name('index');
-                Route::get('create', [\App\Modules\Invoicing\Http\Controllers\CustomerController::class, 'create'])
+                Route::get('create', [CustomerController::class, 'create'])
                     ->middleware('erp.permission:erp.invoicing.manage')
                     ->name('create');
-                Route::post('/', [\App\Modules\Invoicing\Http\Controllers\CustomerController::class, 'store'])
+                Route::post('/', [CustomerController::class, 'store'])
                     ->middleware('erp.permission:erp.invoicing.manage')
                     ->name('store');
-                Route::get('{customer}', [\App\Modules\Invoicing\Http\Controllers\CustomerController::class, 'show'])
+                Route::get('{customer}', [CustomerController::class, 'show'])
                     ->middleware('erp.permission:erp.invoicing.view')
                     ->name('show');
-                Route::get('{customer}/edit', [\App\Modules\Invoicing\Http\Controllers\CustomerController::class, 'edit'])
+                Route::get('{customer}/edit', [CustomerController::class, 'edit'])
                     ->middleware('erp.permission:erp.invoicing.manage')
                     ->name('edit');
-                Route::put('{customer}', [\App\Modules\Invoicing\Http\Controllers\CustomerController::class, 'update'])
+                Route::put('{customer}', [CustomerController::class, 'update'])
                     ->middleware('erp.permission:erp.invoicing.manage')
                     ->name('update');
-                Route::delete('{customer}', [\App\Modules\Invoicing\Http\Controllers\CustomerController::class, 'destroy'])
+                Route::delete('{customer}', [CustomerController::class, 'destroy'])
                     ->middleware('erp.permission:erp.invoicing.manage')
                     ->name('destroy');
             });
 
             // Customer Statements
             Route::prefix('statements')->name('statements.')->group(function () {
-                Route::get('/', [\App\Modules\Invoicing\Http\Controllers\CustomerStatementController::class, 'index'])
+                Route::get('/', [CustomerStatementController::class, 'index'])
                     ->middleware('erp.permission:erp.invoicing.view')
                     ->name('index');
-                Route::get('{customer}', [\App\Modules\Invoicing\Http\Controllers\CustomerStatementController::class, 'show'])
+                Route::get('{customer}', [CustomerStatementController::class, 'show'])
                     ->middleware('erp.permission:erp.invoicing.view')
                     ->name('show');
-                Route::get('{customer}/pdf', [\App\Modules\Invoicing\Http\Controllers\CustomerStatementController::class, 'downloadPdf'])
+                Route::get('{customer}/pdf', [CustomerStatementController::class, 'downloadPdf'])
                     ->middleware('erp.permission:erp.invoicing.view')
                     ->name('pdf');
             });
 
             // Payment Terms
             Route::prefix('payment-terms')->name('payment-terms.')->group(function () {
-                Route::get('/', [\App\Modules\Invoicing\Http\Controllers\PaymentTermController::class, 'index'])
+                Route::get('/', [PaymentTermController::class, 'index'])
                     ->middleware('erp.permission:erp.invoicing.view')
                     ->name('index');
-                Route::post('/', [\App\Modules\Invoicing\Http\Controllers\PaymentTermController::class, 'store'])
+                Route::post('/', [PaymentTermController::class, 'store'])
                     ->middleware('erp.permission:erp.invoicing.manage')
                     ->name('store');
-                Route::put('{paymentTerm}', [\App\Modules\Invoicing\Http\Controllers\PaymentTermController::class, 'update'])
+                Route::put('{paymentTerm}', [PaymentTermController::class, 'update'])
                     ->middleware('erp.permission:erp.invoicing.manage')
                     ->name('update');
-                Route::delete('{paymentTerm}', [\App\Modules\Invoicing\Http\Controllers\PaymentTermController::class, 'destroy'])
+                Route::delete('{paymentTerm}', [PaymentTermController::class, 'destroy'])
                     ->middleware('erp.permission:erp.invoicing.manage')
                     ->name('destroy');
             });
         });
 
-        Route::get('settings/branding', [\App\Modules\Core\Http\Controllers\CompanyBrandingController::class, 'edit'])
+        Route::get('settings/branding', [CompanyBrandingController::class, 'edit'])
             ->middleware('erp.permission:erp.settings.view')
             ->name('settings.branding.edit');
-        Route::patch('settings/branding', [\App\Modules\Core\Http\Controllers\CompanyBrandingController::class, 'update'])
+        Route::patch('settings/branding', [CompanyBrandingController::class, 'update'])
             ->middleware('erp.permission:erp.settings.manage')
             ->name('settings.branding.update');
-        Route::get('settings/exchange-rates', [\App\Modules\Core\Http\Controllers\ExchangeRateController::class, 'index'])
+        Route::get('settings/exchange-rates', [ExchangeRateController::class, 'index'])
             ->middleware('erp.permission:erp.settings.view')
             ->name('settings.exchange-rates.index');
-        Route::post('settings/exchange-rates', [\App\Modules\Core\Http\Controllers\ExchangeRateController::class, 'store'])
+        Route::post('settings/exchange-rates', [ExchangeRateController::class, 'store'])
             ->middleware('erp.permission:erp.settings.manage')
             ->name('settings.exchange-rates.store');
-        Route::get('settings/signatories', [\App\Modules\Core\Http\Controllers\CompanySignatoryController::class, 'index'])
+        Route::get('settings/signatories', [CompanySignatoryController::class, 'index'])
             ->middleware('erp.permission:erp.settings.view')
             ->name('settings.signatories.index');
-        Route::post('settings/signatories', [\App\Modules\Core\Http\Controllers\CompanySignatoryController::class, 'store'])
+        Route::post('settings/signatories', [CompanySignatoryController::class, 'store'])
             ->middleware('erp.permission:erp.settings.manage')
             ->name('settings.signatories.store');
-        Route::patch('settings/signatories/{signatoryId}', [\App\Modules\Core\Http\Controllers\CompanySignatoryController::class, 'update'])
+        Route::patch('settings/signatories/{signatoryId}', [CompanySignatoryController::class, 'update'])
             ->middleware('erp.permission:erp.settings.manage')
             ->name('settings.signatories.update');
-        Route::delete('settings/signatories/{signatoryId}', [\App\Modules\Core\Http\Controllers\CompanySignatoryController::class, 'destroy'])
+        Route::delete('settings/signatories/{signatoryId}', [CompanySignatoryController::class, 'destroy'])
             ->middleware('erp.permission:erp.settings.manage')
             ->name('settings.signatories.destroy');
 
-        Route::get('approvals/workflows', [\App\Modules\Core\Http\Controllers\ApprovalWorkflowController::class, 'index'])
+        Route::get('approvals/workflows', [ApprovalWorkflowController::class, 'index'])
             ->middleware('erp.permission:erp.approvals.manage')
             ->name('approvals.workflows.index');
-        Route::post('approvals/workflows', [\App\Modules\Core\Http\Controllers\ApprovalWorkflowController::class, 'store'])
+        Route::post('approvals/workflows', [ApprovalWorkflowController::class, 'store'])
             ->middleware('erp.permission:erp.approvals.manage')
             ->name('approvals.workflows.store');
-        Route::patch('approvals/workflows/{workflow}', [\App\Modules\Core\Http\Controllers\ApprovalWorkflowController::class, 'update'])
+        Route::patch('approvals/workflows/{workflow}', [ApprovalWorkflowController::class, 'update'])
             ->middleware('erp.permission:erp.approvals.manage')
             ->name('approvals.workflows.update');
-        Route::delete('approvals/workflows/{workflow}', [\App\Modules\Core\Http\Controllers\ApprovalWorkflowController::class, 'destroy'])
+        Route::delete('approvals/workflows/{workflow}', [ApprovalWorkflowController::class, 'destroy'])
             ->middleware('erp.permission:erp.approvals.manage')
             ->name('approvals.workflows.destroy');
 
-        Route::get('approvals', [\App\Modules\Core\Http\Controllers\ApprovalController::class, 'index'])
+        Route::get('approvals', [ApprovalController::class, 'index'])
             ->middleware('erp.permission:erp.approvals.view')
             ->name('approvals.index');
-        Route::get('approvals/{approvalRequest}', [\App\Modules\Core\Http\Controllers\ApprovalController::class, 'show'])
+        Route::get('approvals/{approvalRequest}', [ApprovalController::class, 'show'])
             ->middleware('erp.permission:erp.approvals.view')
             ->name('approvals.show');
-        Route::post('approvals/{approvalRequest}/actions', [\App\Modules\Core\Http\Controllers\ApprovalController::class, 'act'])
+        Route::post('approvals/{approvalRequest}/actions', [ApprovalController::class, 'act'])
             ->middleware('erp.permission:erp.approvals.act')
             ->name('approvals.act');
-        Route::post('approvals/{approvalRequest}/delegate', [\App\Modules\Core\Http\Controllers\ApprovalController::class, 'delegate'])
+        Route::post('approvals/{approvalRequest}/delegate', [ApprovalController::class, 'delegate'])
             ->middleware('erp.permission:erp.approvals.act')
             ->name('approvals.delegate');
     });
@@ -653,308 +738,308 @@ Route::middleware(['auth', 'verified'])->prefix('erp')->name('erp.')->group(func
     // HRM Routes
     Route::prefix('hrm')->name('hrm.')->middleware('erp.company')->group(function () {
         // Employees
-        Route::get('employees', [\App\Modules\Hrm\Http\Controllers\EmployeeController::class, 'index'])
+        Route::get('employees', [EmployeeController::class, 'index'])
             ->middleware('erp.permission:erp.hrm.employee.view')
             ->name('employees.index');
-        Route::get('employees/export/{format}', \App\Modules\Hrm\Http\Controllers\EmployeeExportController::class)
+        Route::get('employees/export/{format}', EmployeeExportController::class)
             ->whereIn('format', ['xlsx', 'csv', 'pdf'])
             ->middleware('erp.permission:erp.hrm.employee.view')
             ->name('employees.export');
-        Route::get('employees/create', [\App\Modules\Hrm\Http\Controllers\EmployeeController::class, 'create'])
+        Route::get('employees/create', [EmployeeController::class, 'create'])
             ->middleware('erp.permission:erp.hrm.employee.manage')
             ->name('employees.create');
-        Route::post('employees', [\App\Modules\Hrm\Http\Controllers\EmployeeController::class, 'store'])
+        Route::post('employees', [EmployeeController::class, 'store'])
             ->middleware('erp.permission:erp.hrm.employee.manage')
             ->name('employees.store');
-        Route::get('employees/{employee}', [\App\Modules\Hrm\Http\Controllers\EmployeeController::class, 'show'])
+        Route::get('employees/{employee}', [EmployeeController::class, 'show'])
             ->middleware('erp.permission:erp.hrm.employee.view')
             ->name('employees.show');
-        Route::get('employees/{employee}/edit', [\App\Modules\Hrm\Http\Controllers\EmployeeController::class, 'edit'])
+        Route::get('employees/{employee}/edit', [EmployeeController::class, 'edit'])
             ->middleware('erp.permission:erp.hrm.employee.manage')
             ->name('employees.edit');
-        Route::put('employees/{employee}', [\App\Modules\Hrm\Http\Controllers\EmployeeController::class, 'update'])
+        Route::put('employees/{employee}', [EmployeeController::class, 'update'])
             ->middleware('erp.permission:erp.hrm.employee.manage')
             ->name('employees.update');
-        Route::delete('employees/{employee}', [\App\Modules\Hrm\Http\Controllers\EmployeeController::class, 'destroy'])
+        Route::delete('employees/{employee}', [EmployeeController::class, 'destroy'])
             ->middleware('erp.permission:erp.hrm.employee.manage')
             ->name('employees.destroy');
-        Route::post('employees/{employee}/terminate', [\App\Modules\Hrm\Http\Controllers\EmployeeController::class, 'terminate'])
+        Route::post('employees/{employee}/terminate', [EmployeeController::class, 'terminate'])
             ->middleware('erp.permission:erp.hrm.employee.manage')
             ->name('employees.terminate');
-        Route::post('employees/{employee}/rehire', [\App\Modules\Hrm\Http\Controllers\EmployeeController::class, 'rehire'])
+        Route::post('employees/{employee}/rehire', [EmployeeController::class, 'rehire'])
             ->middleware('erp.permission:erp.hrm.employee.manage')
             ->name('employees.rehire');
-        Route::post('employees/{employee}/documents', [\App\Modules\Hrm\Http\Controllers\EmployeeController::class, 'storeDocument'])
+        Route::post('employees/{employee}/documents', [EmployeeController::class, 'storeDocument'])
             ->middleware('erp.permission:erp.hrm.employee.manage')
             ->name('employees.documents.store');
-        Route::delete('employees/{employee}/documents/{document}', [\App\Modules\Hrm\Http\Controllers\EmployeeController::class, 'destroyDocument'])
+        Route::delete('employees/{employee}/documents/{document}', [EmployeeController::class, 'destroyDocument'])
             ->middleware('erp.permission:erp.hrm.employee.manage')
             ->name('employees.documents.destroy');
 
         // Leave Management
         Route::prefix('leave')->name('leave.')->group(function () {
-            Route::get('types', [\App\Modules\Hrm\Http\Controllers\LeaveTypeController::class, 'index'])
+            Route::get('types', [LeaveTypeController::class, 'index'])
                 ->middleware('erp.permission:erp.hrm.leave.view')
                 ->name('types.index');
-            Route::post('types', [\App\Modules\Hrm\Http\Controllers\LeaveTypeController::class, 'store'])
+            Route::post('types', [LeaveTypeController::class, 'store'])
                 ->middleware('erp.permission:erp.hrm.leave.manage')
                 ->name('types.store');
-            Route::put('types/{leaveType}', [\App\Modules\Hrm\Http\Controllers\LeaveTypeController::class, 'update'])
+            Route::put('types/{leaveType}', [LeaveTypeController::class, 'update'])
                 ->middleware('erp.permission:erp.hrm.leave.manage')
                 ->name('types.update');
-            Route::delete('types/{leaveType}', [\App\Modules\Hrm\Http\Controllers\LeaveTypeController::class, 'destroy'])
+            Route::delete('types/{leaveType}', [LeaveTypeController::class, 'destroy'])
                 ->middleware('erp.permission:erp.hrm.leave.manage')
                 ->name('types.destroy');
 
-            Route::get('balances', [\App\Modules\Hrm\Http\Controllers\LeaveBalanceController::class, 'index'])
+            Route::get('balances', [LeaveBalanceController::class, 'index'])
                 ->middleware('erp.permission:erp.hrm.leave.view')
                 ->name('balances.index');
-            Route::post('balances', [\App\Modules\Hrm\Http\Controllers\LeaveBalanceController::class, 'store'])
+            Route::post('balances', [LeaveBalanceController::class, 'store'])
                 ->middleware('erp.permission:erp.hrm.leave.manage')
                 ->name('balances.store');
-            Route::put('balances/{balance}', [\App\Modules\Hrm\Http\Controllers\LeaveBalanceController::class, 'update'])
+            Route::put('balances/{balance}', [LeaveBalanceController::class, 'update'])
                 ->middleware('erp.permission:erp.hrm.leave.manage')
                 ->name('balances.update');
-            Route::post('balances/{balance}/adjust', [\App\Modules\Hrm\Http\Controllers\LeaveBalanceController::class, 'adjust'])
+            Route::post('balances/{balance}/adjust', [LeaveBalanceController::class, 'adjust'])
                 ->middleware('erp.permission:erp.hrm.leave.manage')
                 ->name('balances.adjust');
 
-            Route::get('requests', [\App\Modules\Hrm\Http\Controllers\LeaveRequestController::class, 'index'])
+            Route::get('requests', [LeaveRequestController::class, 'index'])
                 ->middleware('erp.permission:erp.hrm.leave.view')
                 ->name('requests.index');
-            Route::get('requests/create', [\App\Modules\Hrm\Http\Controllers\LeaveRequestController::class, 'create'])
+            Route::get('requests/create', [LeaveRequestController::class, 'create'])
                 ->middleware('erp.permission:erp.hrm.leave.request')
                 ->name('requests.create');
-            Route::post('requests', [\App\Modules\Hrm\Http\Controllers\LeaveRequestController::class, 'store'])
+            Route::post('requests', [LeaveRequestController::class, 'store'])
                 ->middleware('erp.permission:erp.hrm.leave.request')
                 ->name('requests.store');
-            Route::get('requests/{leaveRequest}', [\App\Modules\Hrm\Http\Controllers\LeaveRequestController::class, 'show'])
+            Route::get('requests/{leaveRequest}', [LeaveRequestController::class, 'show'])
                 ->middleware('erp.permission:erp.hrm.leave.view')
                 ->name('requests.show');
-            Route::post('requests/{leaveRequest}/approve', [\App\Modules\Hrm\Http\Controllers\LeaveRequestController::class, 'approve'])
+            Route::post('requests/{leaveRequest}/approve', [LeaveRequestController::class, 'approve'])
                 ->middleware('erp.permission:erp.hrm.leave.approve')
                 ->name('requests.approve');
-            Route::post('requests/{leaveRequest}/reject', [\App\Modules\Hrm\Http\Controllers\LeaveRequestController::class, 'reject'])
+            Route::post('requests/{leaveRequest}/reject', [LeaveRequestController::class, 'reject'])
                 ->middleware('erp.permission:erp.hrm.leave.approve')
                 ->name('requests.reject');
-            Route::post('requests/{leaveRequest}/cancel', [\App\Modules\Hrm\Http\Controllers\LeaveRequestController::class, 'cancel'])
+            Route::post('requests/{leaveRequest}/cancel', [LeaveRequestController::class, 'cancel'])
                 ->middleware('erp.permission:erp.hrm.leave.request')
                 ->name('requests.cancel');
 
-            Route::get('holidays', [\App\Modules\Hrm\Http\Controllers\PublicHolidayController::class, 'index'])
+            Route::get('holidays', [PublicHolidayController::class, 'index'])
                 ->middleware('erp.permission:erp.hrm.leave.view')
                 ->name('holidays.index');
-            Route::post('holidays', [\App\Modules\Hrm\Http\Controllers\PublicHolidayController::class, 'store'])
+            Route::post('holidays', [PublicHolidayController::class, 'store'])
                 ->middleware('erp.permission:erp.hrm.leave.manage')
                 ->name('holidays.store');
-            Route::put('holidays/{holiday}', [\App\Modules\Hrm\Http\Controllers\PublicHolidayController::class, 'update'])
+            Route::put('holidays/{holiday}', [PublicHolidayController::class, 'update'])
                 ->middleware('erp.permission:erp.hrm.leave.manage')
                 ->name('holidays.update');
-            Route::delete('holidays/{holiday}', [\App\Modules\Hrm\Http\Controllers\PublicHolidayController::class, 'destroy'])
+            Route::delete('holidays/{holiday}', [PublicHolidayController::class, 'destroy'])
                 ->middleware('erp.permission:erp.hrm.leave.manage')
                 ->name('holidays.destroy');
         });
 
         // Contracts
         Route::prefix('contracts')->name('contracts.')->group(function () {
-            Route::get('templates', [\App\Modules\Hrm\Http\Controllers\ContractTemplateController::class, 'index'])
+            Route::get('templates', [ContractTemplateController::class, 'index'])
                 ->middleware('erp.permission:erp.hrm.contract.view')
                 ->name('templates.index');
-            Route::post('templates', [\App\Modules\Hrm\Http\Controllers\ContractTemplateController::class, 'store'])
+            Route::post('templates', [ContractTemplateController::class, 'store'])
                 ->middleware('erp.permission:erp.hrm.contract.manage')
                 ->name('templates.store');
-            Route::put('templates/{template}', [\App\Modules\Hrm\Http\Controllers\ContractTemplateController::class, 'update'])
+            Route::put('templates/{template}', [ContractTemplateController::class, 'update'])
                 ->middleware('erp.permission:erp.hrm.contract.manage')
                 ->name('templates.update');
-            Route::delete('templates/{template}', [\App\Modules\Hrm\Http\Controllers\ContractTemplateController::class, 'destroy'])
+            Route::delete('templates/{template}', [ContractTemplateController::class, 'destroy'])
                 ->middleware('erp.permission:erp.hrm.contract.manage')
                 ->name('templates.destroy');
 
-            Route::get('/', [\App\Modules\Hrm\Http\Controllers\ContractController::class, 'index'])
+            Route::get('/', [App\Modules\Hrm\Http\Controllers\ContractController::class, 'index'])
                 ->middleware('erp.permission:erp.hrm.contract.view')
                 ->name('index');
-            Route::get('create', [\App\Modules\Hrm\Http\Controllers\ContractController::class, 'create'])
+            Route::get('create', [App\Modules\Hrm\Http\Controllers\ContractController::class, 'create'])
                 ->middleware('erp.permission:erp.hrm.contract.manage')
                 ->name('create');
-            Route::post('/', [\App\Modules\Hrm\Http\Controllers\ContractController::class, 'store'])
+            Route::post('/', [App\Modules\Hrm\Http\Controllers\ContractController::class, 'store'])
                 ->middleware('erp.permission:erp.hrm.contract.manage')
                 ->name('store');
-            Route::get('{contract}', [\App\Modules\Hrm\Http\Controllers\ContractController::class, 'show'])
+            Route::get('{contract}', [App\Modules\Hrm\Http\Controllers\ContractController::class, 'show'])
                 // Access is decided by ContractPolicy::view so employees can open their own contract to sign it.
                 ->name('show');
-            Route::put('{contract}', [\App\Modules\Hrm\Http\Controllers\ContractController::class, 'update'])
+            Route::put('{contract}', [App\Modules\Hrm\Http\Controllers\ContractController::class, 'update'])
                 ->middleware('erp.permission:erp.hrm.contract.manage')
                 ->name('update');
-            Route::post('{contract}/sign/employee', [\App\Modules\Hrm\Http\Controllers\ContractController::class, 'signByEmployee'])
+            Route::post('{contract}/sign/employee', [App\Modules\Hrm\Http\Controllers\ContractController::class, 'signByEmployee'])
                 ->middleware('erp.permission:erp.hrm.contract.sign')
                 ->name('sign.employee');
-            Route::post('{contract}/sign/employer', [\App\Modules\Hrm\Http\Controllers\ContractController::class, 'signByEmployer'])
+            Route::post('{contract}/sign/employer', [App\Modules\Hrm\Http\Controllers\ContractController::class, 'signByEmployer'])
                 ->middleware('erp.permission:erp.hrm.contract.manage')
                 ->name('sign.employer');
-            Route::post('{contract}/renew', [\App\Modules\Hrm\Http\Controllers\ContractController::class, 'renew'])
+            Route::post('{contract}/renew', [App\Modules\Hrm\Http\Controllers\ContractController::class, 'renew'])
                 ->middleware('erp.permission:erp.hrm.contract.manage')
                 ->name('renew');
-            Route::post('{contract}/terminate', [\App\Modules\Hrm\Http\Controllers\ContractController::class, 'terminate'])
+            Route::post('{contract}/terminate', [App\Modules\Hrm\Http\Controllers\ContractController::class, 'terminate'])
                 ->middleware('erp.permission:erp.hrm.contract.manage')
                 ->name('terminate');
         });
 
         // Disciplinary
         Route::prefix('disciplinary')->name('disciplinary.')->group(function () {
-            Route::get('/', [\App\Modules\Hrm\Http\Controllers\DisciplinaryCaseController::class, 'index'])
+            Route::get('/', [DisciplinaryCaseController::class, 'index'])
                 // Without disciplinary.view people see only their own cases.
                 ->name('index');
-            Route::get('create', [\App\Modules\Hrm\Http\Controllers\DisciplinaryCaseController::class, 'create'])
+            Route::get('create', [DisciplinaryCaseController::class, 'create'])
                 ->middleware('erp.permission:erp.hrm.disciplinary.manage')
                 ->name('create');
-            Route::post('/', [\App\Modules\Hrm\Http\Controllers\DisciplinaryCaseController::class, 'store'])
+            Route::post('/', [DisciplinaryCaseController::class, 'store'])
                 ->middleware('erp.permission:erp.hrm.disciplinary.manage')
                 ->name('store');
-            Route::get('{case}', [\App\Modules\Hrm\Http\Controllers\DisciplinaryCaseController::class, 'show'])
+            Route::get('{case}', [DisciplinaryCaseController::class, 'show'])
                 // DisciplinaryCasePolicy::view lets the employee open their own case.
                 ->name('show');
-            Route::put('{case}', [\App\Modules\Hrm\Http\Controllers\DisciplinaryCaseController::class, 'update'])
+            Route::put('{case}', [DisciplinaryCaseController::class, 'update'])
                 ->middleware('erp.permission:erp.hrm.disciplinary.manage')
                 ->name('update');
-            Route::post('{case}/investigate', [\App\Modules\Hrm\Http\Controllers\DisciplinaryCaseController::class, 'startInvestigation'])
+            Route::post('{case}/investigate', [DisciplinaryCaseController::class, 'startInvestigation'])
                 ->middleware('erp.permission:erp.hrm.disciplinary.manage')
                 ->name('investigate');
-            Route::post('{case}/investigation/complete', [\App\Modules\Hrm\Http\Controllers\DisciplinaryCaseController::class, 'completeInvestigation'])
+            Route::post('{case}/investigation/complete', [DisciplinaryCaseController::class, 'completeInvestigation'])
                 ->middleware('erp.permission:erp.hrm.disciplinary.manage')
                 ->name('investigation.complete');
-            Route::post('{case}/hearing', [\App\Modules\Hrm\Http\Controllers\DisciplinaryCaseController::class, 'scheduleHearing'])
+            Route::post('{case}/hearing', [DisciplinaryCaseController::class, 'scheduleHearing'])
                 ->middleware('erp.permission:erp.hrm.disciplinary.manage')
                 ->name('hearing.schedule');
-            Route::post('{case}/hearing/complete', [\App\Modules\Hrm\Http\Controllers\DisciplinaryCaseController::class, 'completeHearing'])
+            Route::post('{case}/hearing/complete', [DisciplinaryCaseController::class, 'completeHearing'])
                 ->middleware('erp.permission:erp.hrm.disciplinary.manage')
                 ->name('hearing.complete');
-            Route::post('{case}/outcome', [\App\Modules\Hrm\Http\Controllers\DisciplinaryCaseController::class, 'recordOutcome'])
+            Route::post('{case}/outcome', [DisciplinaryCaseController::class, 'recordOutcome'])
                 ->middleware('erp.permission:erp.hrm.disciplinary.manage')
                 ->name('outcome.record');
-            Route::post('{case}/appeal', [\App\Modules\Hrm\Http\Controllers\DisciplinaryCaseController::class, 'submitAppeal'])
+            Route::post('{case}/appeal', [DisciplinaryCaseController::class, 'submitAppeal'])
                 ->middleware('erp.permission:erp.hrm.disciplinary.appeal')
                 ->name('appeal.submit');
-            Route::post('{case}/appeal/decide', [\App\Modules\Hrm\Http\Controllers\DisciplinaryCaseController::class, 'decideAppeal'])
+            Route::post('{case}/appeal/decide', [DisciplinaryCaseController::class, 'decideAppeal'])
                 ->middleware('erp.permission:erp.hrm.disciplinary.manage')
                 ->name('appeal.decide');
-            Route::post('{case}/close', [\App\Modules\Hrm\Http\Controllers\DisciplinaryCaseController::class, 'close'])
+            Route::post('{case}/close', [DisciplinaryCaseController::class, 'close'])
                 ->middleware('erp.permission:erp.hrm.disciplinary.manage')
                 ->name('close');
-            Route::post('{case}/documents', [\App\Modules\Hrm\Http\Controllers\DisciplinaryCaseController::class, 'storeDocument'])
+            Route::post('{case}/documents', [DisciplinaryCaseController::class, 'storeDocument'])
                 ->middleware('erp.permission:erp.hrm.disciplinary.manage')
                 ->name('documents.store');
-            Route::delete('{case}/documents/{document}', [\App\Modules\Hrm\Http\Controllers\DisciplinaryCaseController::class, 'destroyDocument'])
+            Route::delete('{case}/documents/{document}', [DisciplinaryCaseController::class, 'destroyDocument'])
                 ->middleware('erp.permission:erp.hrm.disciplinary.manage')
                 ->name('documents.destroy');
-            Route::get('{case}/documents/{document}', [\App\Modules\Hrm\Http\Controllers\DisciplinaryCaseController::class, 'downloadDocument'])
+            Route::get('{case}/documents/{document}', [DisciplinaryCaseController::class, 'downloadDocument'])
                 ->name('documents.download');
         });
 
         // Organization
         Route::prefix('organization')->name('organization.')->group(function () {
-            Route::get('departments', [\App\Modules\Hrm\Http\Controllers\DepartmentController::class, 'index'])
+            Route::get('departments', [DepartmentController::class, 'index'])
                 ->middleware('erp.permission:erp.hrm.department.view')
                 ->name('departments.index');
-            Route::post('departments', [\App\Modules\Hrm\Http\Controllers\DepartmentController::class, 'store'])
+            Route::post('departments', [DepartmentController::class, 'store'])
                 ->middleware('erp.permission:erp.hrm.department.manage')
                 ->name('departments.store');
-            Route::put('departments/{department}', [\App\Modules\Hrm\Http\Controllers\DepartmentController::class, 'update'])
+            Route::put('departments/{department}', [DepartmentController::class, 'update'])
                 ->middleware('erp.permission:erp.hrm.department.manage')
                 ->name('departments.update');
-            Route::delete('departments/{department}', [\App\Modules\Hrm\Http\Controllers\DepartmentController::class, 'destroy'])
+            Route::delete('departments/{department}', [DepartmentController::class, 'destroy'])
                 ->middleware('erp.permission:erp.hrm.department.manage')
                 ->name('departments.destroy');
-            Route::post('departments/{department}/move', [\App\Modules\Hrm\Http\Controllers\DepartmentController::class, 'move'])
+            Route::post('departments/{department}/move', [DepartmentController::class, 'move'])
                 ->middleware('erp.permission:erp.hrm.department.manage')
                 ->name('departments.move');
 
-            Route::get('positions', [\App\Modules\Hrm\Http\Controllers\PositionController::class, 'index'])
+            Route::get('positions', [PositionController::class, 'index'])
                 ->middleware('erp.permission:erp.hrm.position.view')
                 ->name('positions.index');
-            Route::post('positions', [\App\Modules\Hrm\Http\Controllers\PositionController::class, 'store'])
+            Route::post('positions', [PositionController::class, 'store'])
                 ->middleware('erp.permission:erp.hrm.position.manage')
                 ->name('positions.store');
-            Route::put('positions/{position}', [\App\Modules\Hrm\Http\Controllers\PositionController::class, 'update'])
+            Route::put('positions/{position}', [PositionController::class, 'update'])
                 ->middleware('erp.permission:erp.hrm.position.manage')
                 ->name('positions.update');
-            Route::delete('positions/{position}', [\App\Modules\Hrm\Http\Controllers\PositionController::class, 'destroy'])
+            Route::delete('positions/{position}', [PositionController::class, 'destroy'])
                 ->middleware('erp.permission:erp.hrm.position.manage')
                 ->name('positions.destroy');
-            Route::post('positions/{position}/assign', [\App\Modules\Hrm\Http\Controllers\PositionController::class, 'assignEmployee'])
+            Route::post('positions/{position}/assign', [PositionController::class, 'assignEmployee'])
                 ->middleware('erp.permission:erp.hrm.position.manage')
                 ->name('positions.assign');
-            Route::delete('positions/{position}/remove/{employee}', [\App\Modules\Hrm\Http\Controllers\PositionController::class, 'removeEmployee'])
+            Route::delete('positions/{position}/remove/{employee}', [PositionController::class, 'removeEmployee'])
                 ->middleware('erp.permission:erp.hrm.position.manage')
                 ->name('positions.remove');
 
-            Route::get('grades', [\App\Modules\Hrm\Http\Controllers\GradeController::class, 'index'])
+            Route::get('grades', [GradeController::class, 'index'])
                 ->middleware('erp.permission:erp.hrm.grade.view')
                 ->name('grades.index');
-            Route::post('grades', [\App\Modules\Hrm\Http\Controllers\GradeController::class, 'store'])
+            Route::post('grades', [GradeController::class, 'store'])
                 ->middleware('erp.permission:erp.hrm.grade.manage')
                 ->name('grades.store');
-            Route::put('grades/{grade}', [\App\Modules\Hrm\Http\Controllers\GradeController::class, 'update'])
+            Route::put('grades/{grade}', [GradeController::class, 'update'])
                 ->middleware('erp.permission:erp.hrm.grade.manage')
                 ->name('grades.update');
-            Route::delete('grades/{grade}', [\App\Modules\Hrm\Http\Controllers\GradeController::class, 'destroy'])
+            Route::delete('grades/{grade}', [GradeController::class, 'destroy'])
                 ->middleware('erp.permission:erp.hrm.grade.manage')
                 ->name('grades.destroy');
 
-            Route::get('cost-centers', [\App\Modules\Hrm\Http\Controllers\CostCenterController::class, 'index'])
+            Route::get('cost-centers', [CostCenterController::class, 'index'])
                 ->middleware('erp.permission:erp.hrm.cost_center.view')
                 ->name('cost-centers.index');
-            Route::post('cost-centers', [\App\Modules\Hrm\Http\Controllers\CostCenterController::class, 'store'])
+            Route::post('cost-centers', [CostCenterController::class, 'store'])
                 ->middleware('erp.permission:erp.hrm.cost_center.manage')
                 ->name('cost-centers.store');
-            Route::put('cost-centers/{costCenter}', [\App\Modules\Hrm\Http\Controllers\CostCenterController::class, 'update'])
+            Route::put('cost-centers/{costCenter}', [CostCenterController::class, 'update'])
                 ->middleware('erp.permission:erp.hrm.cost_center.manage')
                 ->name('cost-centers.update');
-            Route::delete('cost-centers/{costCenter}', [\App\Modules\Hrm\Http\Controllers\CostCenterController::class, 'destroy'])
+            Route::delete('cost-centers/{costCenter}', [CostCenterController::class, 'destroy'])
                 ->middleware('erp.permission:erp.hrm.cost_center.manage')
                 ->name('cost-centers.destroy');
         });
 
         // Self service: everyone sees their own requests; self_service.manage sees and handles all.
         Route::prefix('self-service')->name('self-service.')->group(function () {
-            Route::get('/', [\App\Modules\Hrm\Http\Controllers\SelfServiceController::class, 'index'])
+            Route::get('/', [SelfServiceController::class, 'index'])
                 ->middleware('erp.permission:erp.hrm.self_service.view')
                 ->name('index');
-            Route::get('create', [\App\Modules\Hrm\Http\Controllers\SelfServiceController::class, 'create'])
+            Route::get('create', [SelfServiceController::class, 'create'])
                 ->middleware('erp.permission:erp.hrm.self_service.request')
                 ->name('create');
-            Route::post('/', [\App\Modules\Hrm\Http\Controllers\SelfServiceController::class, 'store'])
+            Route::post('/', [SelfServiceController::class, 'store'])
                 ->middleware('erp.permission:erp.hrm.self_service.request')
                 ->name('store');
-            Route::get('{selfServiceRequest}', [\App\Modules\Hrm\Http\Controllers\SelfServiceController::class, 'show'])
+            Route::get('{selfServiceRequest}', [SelfServiceController::class, 'show'])
                 ->name('show');
-            Route::put('{selfServiceRequest}', [\App\Modules\Hrm\Http\Controllers\SelfServiceController::class, 'update'])
+            Route::put('{selfServiceRequest}', [SelfServiceController::class, 'update'])
                 ->middleware('erp.permission:erp.hrm.self_service.request')
                 ->name('update');
-            Route::post('{selfServiceRequest}/assign', [\App\Modules\Hrm\Http\Controllers\SelfServiceController::class, 'assign'])
+            Route::post('{selfServiceRequest}/assign', [SelfServiceController::class, 'assign'])
                 ->middleware('erp.permission:erp.hrm.self_service.manage')
                 ->name('assign');
-            Route::post('{selfServiceRequest}/review', [\App\Modules\Hrm\Http\Controllers\SelfServiceController::class, 'review'])
+            Route::post('{selfServiceRequest}/review', [SelfServiceController::class, 'review'])
                 ->middleware('erp.permission:erp.hrm.self_service.manage')
                 ->name('review');
-            Route::post('{selfServiceRequest}/cancel', [\App\Modules\Hrm\Http\Controllers\SelfServiceController::class, 'cancel'])
+            Route::post('{selfServiceRequest}/cancel', [SelfServiceController::class, 'cancel'])
                 ->middleware('erp.permission:erp.hrm.self_service.request')
                 ->name('cancel');
-            Route::post('{selfServiceRequest}/documents', [\App\Modules\Hrm\Http\Controllers\SelfServiceController::class, 'storeDocument'])
+            Route::post('{selfServiceRequest}/documents', [SelfServiceController::class, 'storeDocument'])
                 ->name('documents.store');
-            Route::get('{selfServiceRequest}/documents/{index}', [\App\Modules\Hrm\Http\Controllers\SelfServiceController::class, 'downloadDocument'])
+            Route::get('{selfServiceRequest}/documents/{index}', [SelfServiceController::class, 'downloadDocument'])
                 ->whereNumber('index')
                 ->name('documents.download');
         });
     });
 
-    Route::middleware(['erp.company', 'erp.permission:erp.dashboard.view'])->get('/', [\App\Modules\Core\Http\Controllers\ErpDashboardController::class, 'index'])
+    Route::middleware(['erp.company', 'erp.permission:erp.dashboard.view'])->get('/', [ErpDashboardController::class, 'index'])
         ->name('dashboard');
-    Route::middleware(['erp.company', 'erp.permission:erp.settings.view'])->get('sample-document', [\App\Modules\Core\Http\Controllers\CompanyController::class, 'sampleDocument'])
+    Route::middleware(['erp.company', 'erp.permission:erp.settings.view'])->get('sample-document', [App\Modules\Core\Http\Controllers\CompanyController::class, 'sampleDocument'])
         ->name('documents.sample');
 });
 
 // Critical payment callback routes (must be first, no middleware)
-Route::withoutMiddleware(['web', \App\Http\Middleware\VerifyCsrfToken::class])
+Route::withoutMiddleware(['web', VerifyCsrfToken::class])
     ->group(function () {
         // Easebuzz payment callback routes
         Route::match(['GET', 'POST'], 'payments/easebuzz/invoice-success', [EasebuzzPaymentController::class, 'invoiceSuccess'])->name('easebuzz.invoice.success');
@@ -982,13 +1067,13 @@ Route::post('languages/change', [LanguageController::class, 'changeLanguage'])->
 Route::get('/', [LandingPageController::class, 'show'])->name('home');
 
 // Template download route (temporary - outside middleware for testing)
-Route::get('/getTemplate/{type}', [App\Http\Controllers\ExportImportController::class, 'getTemplate'])
+Route::get('/getTemplate/{type}', [ExportImportController::class, 'getTemplate'])
     ->name('getTemplate.test');
 
 // Public project view routes
-Route::get('project/{encryptedId}', [\App\Http\Controllers\ProjectController::class, 'publicView'])
+Route::get('project/{encryptedId}', [ProjectController::class, 'publicView'])
     ->name('projects.public-view');
-Route::post('project/{encryptedId}', [\App\Http\Controllers\ProjectController::class, 'publicView'])
+Route::post('project/{encryptedId}', [ProjectController::class, 'publicView'])
     ->name('projects.public-view.password');
 
 // Public invoice payment routes
@@ -1000,16 +1085,14 @@ Route::post('invoices/payment/{token}', [InvoicePaymentController::class, 'proce
     ->name('invoices.payment.process');
 
 // AuthorizeNet payment processing route (public, no middleware)
-Route::withoutMiddleware(['web', \App\Http\Middleware\VerifyCsrfToken::class])->group(function () {
+Route::withoutMiddleware(['web', VerifyCsrfToken::class])->group(function () {
     Route::post('authorizenet/process-invoice-payment-link', [AuthorizeNetPaymentController::class, 'processInvoicePaymentFromLink'])
         ->name('authorizenet.process-invoice-payment-link');
 });
 
 // Public form submission routes
 
-
 // Route::post('/api/public/verify-password', [PublicVCardController::class, 'verifyPassword'])->name('public.vcard.verify-password');
-
 
 // Cashfree webhook (public route)
 Route::post('cashfree/webhook', [CashfreeController::class, 'webhook'])->name('cashfree.webhook');
@@ -1023,7 +1106,6 @@ Route::post('payments/benefit/invoice-callback', [BenefitPaymentController::clas
 Route::post('benefit/process-invoice-payment', [BenefitPaymentController::class, 'processInvoicePayment'])->name('benefit.process-invoice-payment');
 Route::post('benefit/invoice-payment/{token}', [BenefitPaymentController::class, 'processInvoicePaymentFromLink'])->name('benefit.invoice.payment.link');
 Route::match(['GET', 'POST'], 'benefit/invoice/success/{token}', [BenefitPaymentController::class, 'invoiceSuccessFromLink'])->name('benefit.invoice.success.link');
-
 
 // Payment gateway invoice routes (public - no CSRF)
 // Aamarpay route moved to CSRF-excluded section below
@@ -1105,7 +1187,7 @@ Route::post('toyyibpay/invoice-payment/{token}', [ToyyibPayPaymentController::cl
 Route::match(['GET', 'POST'], 'toyyibpay/invoice/success/{token}', [ToyyibPayPaymentController::class, 'invoiceSuccessFromLink'])
     ->name('toyyibpay.invoice.success.link');
 
-Route::withoutMiddleware([\App\Http\Middleware\VerifyCsrfToken::class])
+Route::withoutMiddleware([VerifyCsrfToken::class])
     ->group(function () {
         // Aamarpay invoice payment routes
         Route::post('aamarpay/create-invoice-payment', [AamarpayPaymentController::class, 'createInvoicePayment'])->name('aamarpay.create-invoice-payment');
@@ -1175,7 +1257,6 @@ Route::withoutMiddleware([\App\Http\Middleware\VerifyCsrfToken::class])
         Route::match(['GET', 'POST'], 'payments/ozow/invoice-success', [OzowPaymentController::class, 'invoiceSuccess'])->name('ozow.invoice.success');
     });
 
-
 // FedaPay callback (public route)
 Route::match(['GET', 'POST'], 'payments/fedapay/callback', [FedaPayPaymentController::class, 'callback'])->name('fedapay.callback');
 Route::match(['GET', 'POST'], 'payments/fedapay/invoice-callback', [FedaPayPaymentController::class, 'invoiceCallback'])->name('fedapay.invoice.callback');
@@ -1190,8 +1271,6 @@ Route::post('payments/yookassa/invoice-callback', [YooKassaPaymentController::cl
 // Nepalste success/callback (public routes)
 Route::get('payments/nepalste/success', [NepalstePaymentController::class, 'success'])->name('nepalste.success');
 Route::post('payments/nepalste/callback', [NepalstePaymentController::class, 'callback'])->name('nepalste.callback');
-
-
 
 // PayTR callback (public route)
 Route::post('payments/paytr/callback', [PayTRPaymentController::class, 'callback'])->name('paytr.callback');
@@ -1237,11 +1316,6 @@ Route::get('payments/xendit/success', [XenditPaymentController::class, 'success'
 Route::post('payments/xendit/callback', [XenditPaymentController::class, 'callback'])->name('xendit.callback');
 Route::get('payments/xendit/invoice-success', [XenditPaymentController::class, 'invoiceSuccess'])->name('xendit.invoice.success');
 
-
-
-
-
-
 Route::post('/landing-page/subscribe', [LandingPageController::class, 'subscribe'])->name('landing-page.subscribe');
 Route::post('/landing-page/contact', [LandingPageController::class, 'submitContact'])->name('landing-page.contact');
 Route::get('/page/{slug}', [CustomPageController::class, 'show'])->name('custom-page.show');
@@ -1249,13 +1323,12 @@ Route::get('/page/{slug}', [CustomPageController::class, 'show'])->name('custom-
 Route::get('/translations/{locale}', [TranslationController::class, 'getTranslations'])->name('translations');
 Route::get('/initial-locale', [TranslationController::class, 'getInitialLocale'])->name('initial-locale');
 
-
 // Invoice preview route (public, no auth required)
 Route::get('invoice-preview', [InvoicePreviewController::class, 'preview'])->name('invoice.preview');
 
 Route::middleware(['auth', 'verified'])->group(function () {
     // Mzitshwa AI assistant: every signed-in user; what it can see follows their roles.
-    Route::prefix('mzitshwa')->name('mzitshwa.')->controller(\App\Http\Controllers\MzitshwaController::class)->group(function () {
+    Route::prefix('mzitshwa')->name('mzitshwa.')->controller(MzitshwaController::class)->group(function () {
         Route::get('status', 'status')->name('status');
         Route::post('chat', 'chat')->middleware('throttle:20,1')->name('chat');
         Route::post('action', 'action')->middleware('throttle:20,1')->name('action');
@@ -1270,10 +1343,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/landing-page', [LandingPageController::class, 'settings'])->middleware('permission:landing_page_manage')->name('landing-page');
 
     // Email Templates routes
-    Route::get('email-templates', [\App\Http\Controllers\EmailTemplateController::class, 'index'])->middleware('permission:email_template_view_any')->name('email-templates.index');
-    Route::get('email-templates/{emailTemplate}', [\App\Http\Controllers\EmailTemplateController::class, 'show'])->middleware('permission:email_template_view')->name('email-templates.show');
-    Route::put('email-templates/{emailTemplate}/settings', [\App\Http\Controllers\EmailTemplateController::class, 'updateSettings'])->middleware('permission:email_template_update')->name('email-templates.update-settings');
-    Route::put('email-templates/{emailTemplate}/content', [\App\Http\Controllers\EmailTemplateController::class, 'updateContent'])->middleware('permission:email_template_update')->name('email-templates.update-content');
+    Route::get('email-templates', [EmailTemplateController::class, 'index'])->middleware('permission:email_template_view_any')->name('email-templates.index');
+    Route::get('email-templates/{emailTemplate}', [EmailTemplateController::class, 'show'])->middleware('permission:email_template_view')->name('email-templates.show');
+    Route::put('email-templates/{emailTemplate}/settings', [EmailTemplateController::class, 'updateSettings'])->middleware('permission:email_template_update')->name('email-templates.update-settings');
+    Route::put('email-templates/{emailTemplate}/content', [EmailTemplateController::class, 'updateContent'])->middleware('permission:email_template_update')->name('email-templates.update-content');
 
     // Notification Templates routes
     Route::get('notification-templates', [NotificationTemplateController::class, 'index'])->middleware('permission:notification_template_view_any')->name('notification-templates.index');
@@ -1322,8 +1395,6 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('payments/yookassa', [YooKassaPaymentController::class, 'processPayment'])->name('yookassa.payment');
         Route::post('payments/aamarpay', [AamarpayPaymentController::class, 'processPayment'])->name('aamarpay.payment');
         Route::post('payments/midtrans', [MidtransPaymentController::class, 'processPayment'])->name('midtrans.payment');
-
-
 
         // Other payment creation routes
         Route::post('tap/create-payment', [TapPaymentController::class, 'createPayment'])->name('tap.create-payment');
@@ -1409,10 +1480,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
         })->name('chatgpt');
 
         // Workload / capacity view
-        Route::get('workload', [\App\Http\Controllers\WorkloadController::class, 'index'])->name('workload.index');
+        Route::get('workload', [WorkloadController::class, 'index'])->name('workload.index');
 
         // In-app notifications (non-API routes)
-        Route::get('notifications', [\App\Http\Controllers\InAppNotificationController::class, 'index'])->name('notifications.index');
+        Route::get('notifications', [InAppNotificationController::class, 'index'])->name('notifications.index');
 
         // Roles routes
         Route::get('roles', [RoleController::class, 'index'])->middleware('permission:role_view_any')->name('roles.index');
@@ -1435,7 +1506,6 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('permissions', [PermissionController::class, 'index'])->middleware('permission:permission_view_any')->name('permissions.index');
         Route::post('permissions/assign', [PermissionController::class, 'assign'])->middleware('permission:permission_assign')->name('permissions.assign');
         Route::post('permissions/manage', [PermissionController::class, 'manage'])->middleware('permission:permission_manage')->name('permissions.manage');
-
 
         // SaaS-only admin routes
         Route::middleware('saas.only')->group(function () {
@@ -1477,71 +1547,70 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::put('companies/{company}/upgrade-plan', [CompanyController::class, 'upgradePlan'])->middleware('permission:company_upgrade_plan')->name('companies.upgrade-plan');
 
             // Companies import/export routes
-            Route::get('/companies/export', [App\Http\Controllers\ExportImportController::class, 'export'])
+            Route::get('/companies/export', [ExportImportController::class, 'export'])
                 ->name('companies.export')
                 ->middleware('permission:company_view_any');
-            Route::post('/companies/import', [App\Http\Controllers\ExportImportController::class, 'import'])
+            Route::post('/companies/import', [ExportImportController::class, 'import'])
                 ->name('companies.import')
                 ->middleware('permission:company_create');
-            Route::get('/companies/template', [App\Http\Controllers\ExportImportController::class, 'getTemplate'])
+            Route::get('/companies/template', [ExportImportController::class, 'getTemplate'])
                 ->name('companies.template')
                 ->middleware('permission:company_view_any');
-            Route::post('/companies/import/data', [App\Http\Controllers\ExportImportController::class, 'importData'])
+            Route::post('/companies/import/data', [ExportImportController::class, 'importData'])
                 ->name('companies.import.data')
                 ->middleware('permission:company_create');
         });
 
         // Projects export/import routes
-        Route::get('/projects/export', [App\Http\Controllers\ExportImportController::class, 'export'])
+        Route::get('/projects/export', [ExportImportController::class, 'export'])
             ->name('projects.export')
             ->middleware('permission:project_view_any');
-        Route::post('/projects/import', [App\Http\Controllers\ExportImportController::class, 'import'])
+        Route::post('/projects/import', [ExportImportController::class, 'import'])
             ->name('projects.import')
             ->middleware('permission:project_create');
-        Route::get('/projects/template', [App\Http\Controllers\ExportImportController::class, 'getTemplate'])
+        Route::get('/projects/template', [ExportImportController::class, 'getTemplate'])
             ->name('projects.template')
             ->middleware('permission:project_view_any');
-        Route::post('/projects/import/data', [App\Http\Controllers\ExportImportController::class, 'importData'])
+        Route::post('/projects/import/data', [ExportImportController::class, 'importData'])
             ->name('projects.import.data')
             ->middleware('permission:project_create');
 
         // Invoices export/import routes
-        Route::get('/invoices/export', [App\Http\Controllers\ExportImportController::class, 'export'])
+        Route::get('/invoices/export', [ExportImportController::class, 'export'])
             ->name('invoices.export')
             ->middleware('permission:invoice_view_any');
-        Route::post('/invoices/import', [App\Http\Controllers\ExportImportController::class, 'import'])
+        Route::post('/invoices/import', [ExportImportController::class, 'import'])
             ->name('invoices.import')
             ->middleware('permission:invoice_create');
-        Route::get('/invoices/template', [App\Http\Controllers\ExportImportController::class, 'getTemplate'])
+        Route::get('/invoices/template', [ExportImportController::class, 'getTemplate'])
             ->name('invoices.template')
             ->middleware('permission:invoice_view_any');
-        Route::post('/invoices/import/data', [App\Http\Controllers\ExportImportController::class, 'importData'])
+        Route::post('/invoices/import/data', [ExportImportController::class, 'importData'])
             ->name('invoices.import.data')
             ->middleware('permission:invoice_create');
 
         // Two-step import routes (for React frontend)
-        Route::post('/csv/import', [App\Http\Controllers\ExportImportController::class, 'fileImport'])
+        Route::post('/csv/import', [ExportImportController::class, 'fileImport'])
             ->name('csv.import');
-        Route::get('/import/csv/modal/', [App\Http\Controllers\ExportImportController::class, 'fileImportModal'])
+        Route::get('/import/csv/modal/', [ExportImportController::class, 'fileImportModal'])
             ->name('csv.import.modal');
 
         // Newsletter routes
-        Route::get('newsletters', [\App\Http\Controllers\NewsletterController::class, 'index'])->middleware('permission:newsletter_view_any')->name('newsletters.index');
-        Route::post('newsletters', [\App\Http\Controllers\NewsletterController::class, 'store'])->middleware('permission:newsletter_create')->name('newsletters.store');
-        Route::put('newsletters/{newsletter}', [\App\Http\Controllers\NewsletterController::class, 'update'])->middleware('permission:newsletter_update')->name('newsletters.update');
-        Route::delete('newsletters/{newsletter}', [\App\Http\Controllers\NewsletterController::class, 'destroy'])->whereNumber('newsletter')->middleware('permission:newsletter_delete')->name('newsletters.destroy');
-        Route::put('newsletters/{newsletter}/toggle-status', [\App\Http\Controllers\NewsletterController::class, 'toggleStatus'])->middleware('permission:newsletter_toggle_status')->name('newsletters.toggle-status');
-        Route::delete('newsletters/bulk-delete', [\App\Http\Controllers\NewsletterController::class, 'bulkDelete'])->middleware('permission:newsletter_bulk_operations')->name('newsletters.bulk-delete');
-        Route::get('newsletters/export', [\App\Http\Controllers\NewsletterController::class, 'export'])->middleware('permission:newsletter_export')->name('newsletters.export');
+        Route::get('newsletters', [NewsletterController::class, 'index'])->middleware('permission:newsletter_view_any')->name('newsletters.index');
+        Route::post('newsletters', [NewsletterController::class, 'store'])->middleware('permission:newsletter_create')->name('newsletters.store');
+        Route::put('newsletters/{newsletter}', [NewsletterController::class, 'update'])->middleware('permission:newsletter_update')->name('newsletters.update');
+        Route::delete('newsletters/{newsletter}', [NewsletterController::class, 'destroy'])->whereNumber('newsletter')->middleware('permission:newsletter_delete')->name('newsletters.destroy');
+        Route::put('newsletters/{newsletter}/toggle-status', [NewsletterController::class, 'toggleStatus'])->middleware('permission:newsletter_toggle_status')->name('newsletters.toggle-status');
+        Route::delete('newsletters/bulk-delete', [NewsletterController::class, 'bulkDelete'])->middleware('permission:newsletter_bulk_operations')->name('newsletters.bulk-delete');
+        Route::get('newsletters/export', [NewsletterController::class, 'export'])->middleware('permission:newsletter_export')->name('newsletters.export');
 
         // Contact routes
-        Route::get('contacts', [\App\Http\Controllers\ContactController::class, 'index'])->middleware('permission:contact_view_any')->name('contacts.index');
-        Route::post('contacts', [\App\Http\Controllers\ContactController::class, 'store'])->middleware('permission:contact_create')->name('contacts.store');
-        Route::put('contacts/{contact}', [\App\Http\Controllers\ContactController::class, 'update'])->middleware('permission:contact_update')->name('contacts.update');
-        Route::delete('contacts/{contact}', [\App\Http\Controllers\ContactController::class, 'destroy'])->whereNumber('contact')->middleware('permission:contact_delete')->name('contacts.destroy');
-        Route::delete('contacts/bulk-delete', [\App\Http\Controllers\ContactController::class, 'bulkDelete'])->middleware('permission:contact_bulk_operations')->name('contacts.bulk-delete');
-        Route::get('contacts/export', [\App\Http\Controllers\ContactController::class, 'export'])->middleware('permission:contact_export')->name('contacts.export');
-
+        Route::get('contacts', [ContactController::class, 'index'])->middleware('permission:contact_view_any')->name('contacts.index');
+        Route::post('contacts', [ContactController::class, 'store'])->middleware('permission:contact_create')->name('contacts.store');
+        Route::put('contacts/{contact}', [ContactController::class, 'update'])->middleware('permission:contact_update')->name('contacts.update');
+        Route::delete('contacts/{contact}', [ContactController::class, 'destroy'])->whereNumber('contact')->middleware('permission:contact_delete')->name('contacts.destroy');
+        Route::delete('contacts/bulk-delete', [ContactController::class, 'bulkDelete'])->middleware('permission:contact_bulk_operations')->name('contacts.bulk-delete');
+        Route::get('contacts/export', [ContactController::class, 'export'])->middleware('permission:contact_export')->name('contacts.export');
 
         // Referral routes
         Route::middleware('permission:referral_view_any')->group(function () {
@@ -1553,8 +1622,6 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::post('referral/payout-request/{payoutRequest}/reject', [ReferralController::class, 'rejectPayoutRequest'])->middleware('permission:referral_reject_payout')->name('referral.payout-request.reject');
         });
 
-
-
         // Currencies routes
         Route::get('currencies', [CurrencyController::class, 'index'])->middleware('permission:currency_view_any')->name('currencies.index');
         Route::post('currencies', [CurrencyController::class, 'store'])->middleware('permission:currency_create')->name('currencies.store');
@@ -1562,7 +1629,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::delete('currencies/{currency}', [CurrencyController::class, 'destroy'])->middleware('permission:currency_delete')->name('currencies.destroy');
 
         // ChatGPT routes
-        Route::post('api/chatgpt/generate', [\App\Http\Controllers\ChatGptController::class, 'generate'])->name('chatgpt.generate');
+        Route::post('api/chatgpt/generate', [ChatGptController::class, 'generate'])->name('chatgpt.generate');
 
         // Language management
         Route::get('manage-language/{lang?}', [LanguageController::class, 'managePage'])->middleware('permission:language_manage')->name('manage-language');
@@ -1591,273 +1658,271 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::delete('landing-page/custom-pages/{customPage}', [CustomPageController::class, 'destroy'])->middleware('permission:custom_page_delete')->name('landing-page.custom-pages.destroy');
 
         // Project routes
-        Route::get('projects', [\App\Http\Controllers\ProjectController::class, 'index'])->middleware('permission:project_view_any')->name('projects.index');
-        Route::get('projects/create', [\App\Http\Controllers\ProjectController::class, 'create'])->middleware('permission:project_create')->name('projects.create');
-        Route::post('projects', [\App\Http\Controllers\ProjectController::class, 'store'])->middleware('permission:project_create')->name('projects.store');
-        Route::get('projects/{project}', [\App\Http\Controllers\ProjectController::class, 'show'])->middleware('permission:project_view')->name('projects.show');
-        Route::get('projects/{project}/edit', [\App\Http\Controllers\ProjectController::class, 'edit'])->middleware('permission:project_update')->name('projects.edit');
-        Route::put('projects/{project}', [\App\Http\Controllers\ProjectController::class, 'update'])->middleware('permission:project_update')->name('projects.update');
-        Route::patch('projects/{project}', [\App\Http\Controllers\ProjectController::class, 'update'])->middleware('permission:project_update');
-        Route::delete('projects/{project}', [\App\Http\Controllers\ProjectController::class, 'destroy'])->middleware('permission:project_delete')->name('projects.destroy');
+        Route::get('projects', [ProjectController::class, 'index'])->middleware('permission:project_view_any')->name('projects.index');
+        Route::get('projects/create', [ProjectController::class, 'create'])->middleware('permission:project_create')->name('projects.create');
+        Route::post('projects', [ProjectController::class, 'store'])->middleware('permission:project_create')->name('projects.store');
+        Route::get('projects/{project}', [ProjectController::class, 'show'])->middleware('permission:project_view')->name('projects.show');
+        Route::get('projects/{project}/edit', [ProjectController::class, 'edit'])->middleware('permission:project_update')->name('projects.edit');
+        Route::put('projects/{project}', [ProjectController::class, 'update'])->middleware('permission:project_update')->name('projects.update');
+        Route::patch('projects/{project}', [ProjectController::class, 'update'])->middleware('permission:project_update');
+        Route::delete('projects/{project}', [ProjectController::class, 'destroy'])->middleware('permission:project_delete')->name('projects.destroy');
 
-        Route::post('projects/{project}/members', [\App\Http\Controllers\ProjectController::class, 'assignMember'])->middleware('permission:project_assign_members')->name('projects.assign-member');
-        Route::delete('projects/{project}/members/{user}', [\App\Http\Controllers\ProjectController::class, 'removeMember'])->middleware('permission:project_assign_members')->name('projects.remove-member');
-        Route::post('projects/{project}/clients', [\App\Http\Controllers\ProjectController::class, 'assignClient'])->middleware('permission:project_assign_clients')->name('projects.assign-client');
-        Route::post('projects/{project}/assign-clients', [\App\Http\Controllers\ProjectController::class, 'assignClients'])->middleware('permission:project_assign_clients')->name('projects.assign-clients');
-        Route::delete('projects/{project}/clients/{user}', [\App\Http\Controllers\ProjectController::class, 'removeClient'])->middleware('permission:project_assign_clients')->name('projects.remove-client');
-        Route::post('projects/{project}/assign-members', [\App\Http\Controllers\ProjectController::class, 'assignMembers'])->middleware('permission:project_assign_members')->name('projects.assign-members');
-        Route::post('projects/{project}/assign-managers', [\App\Http\Controllers\ProjectController::class, 'assignManagers'])->middleware('permission:project_assign_members')->name('projects.assign-managers');
-        Route::put('projects/{project}/progress', [\App\Http\Controllers\ProjectController::class, 'updateProgress'])->middleware('permission:project_track_progress')->name('projects.update-progress');
-        Route::post('projects/{project}/recalculate-progress', [\App\Http\Controllers\ProjectController::class, 'recalculateProgress'])->middleware('permission:project_track_progress')->name('projects.recalculate-progress');
-        Route::post('projects/{project}/budget', [\App\Http\Controllers\ProjectController::class, 'createBudget'])->middleware('permission:project_manage_budget')->name('projects.create-budget');
-        Route::put('projects/{project}/shared-settings', [\App\Http\Controllers\ProjectController::class, 'updateSharedSettings'])->middleware('permission:project_manage_shared_settings')->name('projects.update-shared-settings');
-        Route::post('projects/{project}/generate-share-link', [\App\Http\Controllers\ProjectController::class, 'generateShareLink'])->middleware('permission:project_manage_shared_settings')->name('projects.generate-share-link');
-
+        Route::post('projects/{project}/members', [ProjectController::class, 'assignMember'])->middleware('permission:project_assign_members')->name('projects.assign-member');
+        Route::delete('projects/{project}/members/{user}', [ProjectController::class, 'removeMember'])->middleware('permission:project_assign_members')->name('projects.remove-member');
+        Route::post('projects/{project}/clients', [ProjectController::class, 'assignClient'])->middleware('permission:project_assign_clients')->name('projects.assign-client');
+        Route::post('projects/{project}/assign-clients', [ProjectController::class, 'assignClients'])->middleware('permission:project_assign_clients')->name('projects.assign-clients');
+        Route::delete('projects/{project}/clients/{user}', [ProjectController::class, 'removeClient'])->middleware('permission:project_assign_clients')->name('projects.remove-client');
+        Route::post('projects/{project}/assign-members', [ProjectController::class, 'assignMembers'])->middleware('permission:project_assign_members')->name('projects.assign-members');
+        Route::post('projects/{project}/assign-managers', [ProjectController::class, 'assignManagers'])->middleware('permission:project_assign_members')->name('projects.assign-managers');
+        Route::put('projects/{project}/progress', [ProjectController::class, 'updateProgress'])->middleware('permission:project_track_progress')->name('projects.update-progress');
+        Route::post('projects/{project}/recalculate-progress', [ProjectController::class, 'recalculateProgress'])->middleware('permission:project_track_progress')->name('projects.recalculate-progress');
+        Route::post('projects/{project}/budget', [ProjectController::class, 'createBudget'])->middleware('permission:project_manage_budget')->name('projects.create-budget');
+        Route::put('projects/{project}/shared-settings', [ProjectController::class, 'updateSharedSettings'])->middleware('permission:project_manage_shared_settings')->name('projects.update-shared-settings');
+        Route::post('projects/{project}/generate-share-link', [ProjectController::class, 'generateShareLink'])->middleware('permission:project_manage_shared_settings')->name('projects.generate-share-link');
 
         // Gantt Chart Routes
-        Route::get('projects/{project}/gantt/{duration?}', [\App\Http\Controllers\ProjectController::class, 'gantt'])
+        Route::get('projects/{project}/gantt/{duration?}', [ProjectController::class, 'gantt'])
             ->name('projects.gantt')
             ->where('duration', 'Quarter Day|Half Day|Day|Week|Month');
-        Route::post('projects/{project}/gantt/update', [\App\Http\Controllers\ProjectController::class, 'ganttUpdate'])
+        Route::post('projects/{project}/gantt/update', [ProjectController::class, 'ganttUpdate'])
             ->name('projects.gantt.update');
 
-
         // Project milestones
-        Route::post('projects/{project}/milestones', [\App\Http\Controllers\ProjectMilestoneController::class, 'store'])->middleware('permission:project_manage_milestones')->name('project-milestones.store');
-        Route::put('projects/{project}/milestones/{milestone}', [\App\Http\Controllers\ProjectMilestoneController::class, 'update'])->middleware('permission:project_manage_milestones')->name('project-milestones.update');
-        Route::delete('projects/{project}/milestones/{milestone}', [\App\Http\Controllers\ProjectMilestoneController::class, 'destroy'])->middleware('permission:project_manage_milestones')->name('project-milestones.destroy');
-        Route::put('projects/{project}/milestones/{milestone}/status', [\App\Http\Controllers\ProjectMilestoneController::class, 'updateStatus'])->middleware('permission:project_manage_milestones')->name('project-milestones.update-status');
-        Route::post('projects/{project}/milestones/reorder', [\App\Http\Controllers\ProjectMilestoneController::class, 'reorder'])->middleware('permission:project_manage_milestones')->name('project-milestones.reorder');
+        Route::post('projects/{project}/milestones', [ProjectMilestoneController::class, 'store'])->middleware('permission:project_manage_milestones')->name('project-milestones.store');
+        Route::put('projects/{project}/milestones/{milestone}', [ProjectMilestoneController::class, 'update'])->middleware('permission:project_manage_milestones')->name('project-milestones.update');
+        Route::delete('projects/{project}/milestones/{milestone}', [ProjectMilestoneController::class, 'destroy'])->middleware('permission:project_manage_milestones')->name('project-milestones.destroy');
+        Route::put('projects/{project}/milestones/{milestone}/status', [ProjectMilestoneController::class, 'updateStatus'])->middleware('permission:project_manage_milestones')->name('project-milestones.update-status');
+        Route::post('projects/{project}/milestones/reorder', [ProjectMilestoneController::class, 'reorder'])->middleware('permission:project_manage_milestones')->name('project-milestones.reorder');
 
         // Project notes
-        Route::post('projects/{project}/notes', [\App\Http\Controllers\ProjectNoteController::class, 'store'])->middleware('permission:project_manage_notes')->name('project-notes.store');
-        Route::put('projects/{project}/notes/{note}', [\App\Http\Controllers\ProjectNoteController::class, 'update'])->middleware('permission:project_manage_notes')->name('project-notes.update');
-        Route::delete('projects/{project}/notes/{note}', [\App\Http\Controllers\ProjectNoteController::class, 'destroy'])->middleware('permission:project_manage_notes')->name('project-notes.destroy');
-        Route::put('projects/{project}/notes/{note}/pin', [\App\Http\Controllers\ProjectNoteController::class, 'togglePin'])->middleware('permission:project_manage_notes')->name('project-notes.toggle-pin');
+        Route::post('projects/{project}/notes', [ProjectNoteController::class, 'store'])->middleware('permission:project_manage_notes')->name('project-notes.store');
+        Route::put('projects/{project}/notes/{note}', [ProjectNoteController::class, 'update'])->middleware('permission:project_manage_notes')->name('project-notes.update');
+        Route::delete('projects/{project}/notes/{note}', [ProjectNoteController::class, 'destroy'])->middleware('permission:project_manage_notes')->name('project-notes.destroy');
+        Route::put('projects/{project}/notes/{note}/pin', [ProjectNoteController::class, 'togglePin'])->middleware('permission:project_manage_notes')->name('project-notes.toggle-pin');
 
         // Project invitations
-        Route::post('projects/{project}/invite-client', [\App\Http\Controllers\ProjectInvitationController::class, 'inviteClient'])->middleware('permission:project_assign_clients')->name('projects.invite-client');
-        Route::post('projects/{project}/invite-member', [\App\Http\Controllers\ProjectInvitationController::class, 'inviteMember'])->middleware('permission:project_assign_members')->name('projects.invite-member');
+        Route::post('projects/{project}/invite-client', [ProjectInvitationController::class, 'inviteClient'])->middleware('permission:project_assign_clients')->name('projects.invite-client');
+        Route::post('projects/{project}/invite-member', [ProjectInvitationController::class, 'inviteMember'])->middleware('permission:project_assign_members')->name('projects.invite-member');
 
         // Project attachments
-        Route::post('projects/{project}/attachments', [\App\Http\Controllers\ProjectAttachmentController::class, 'store'])->middleware('permission:project_manage_attachments')->name('project-attachments.store');
-        Route::delete('project-attachments/{projectAttachment}', [\App\Http\Controllers\ProjectAttachmentController::class, 'destroy'])->middleware('permission:project_manage_attachments')->name('project-attachments.destroy');
-        Route::get('project-attachments/{projectAttachment}/download', [\App\Http\Controllers\ProjectAttachmentController::class, 'download'])->middleware('permission:project_manage_attachments')->name('project-attachments.download');
+        Route::post('projects/{project}/attachments', [ProjectAttachmentController::class, 'store'])->middleware('permission:project_manage_attachments')->name('project-attachments.store');
+        Route::delete('project-attachments/{projectAttachment}', [ProjectAttachmentController::class, 'destroy'])->middleware('permission:project_manage_attachments')->name('project-attachments.destroy');
+        Route::get('project-attachments/{projectAttachment}/download', [ProjectAttachmentController::class, 'download'])->middleware('permission:project_manage_attachments')->name('project-attachments.download');
 
         // Task routes
-        Route::get('tasks', [\App\Http\Controllers\TaskController::class, 'index'])->middleware('permission:task_view_any')->name('tasks.index');
-        Route::get('tasks/create', [\App\Http\Controllers\TaskController::class, 'create'])->middleware('permission:task_create')->name('tasks.create');
-        Route::post('tasks', [\App\Http\Controllers\TaskController::class, 'store'])->middleware('permission:task_create')->name('tasks.store');
-        Route::get('tasks/{task}', [\App\Http\Controllers\TaskController::class, 'show'])->middleware('permission:task_view')->name('tasks.show');
-        Route::get('tasks/{task}/edit', [\App\Http\Controllers\TaskController::class, 'edit'])->middleware('permission:task_update')->name('tasks.edit');
-        Route::put('tasks/{task}', [\App\Http\Controllers\TaskController::class, 'update'])->middleware('permission:task_update')->name('tasks.update');
-        Route::patch('tasks/{task}', [\App\Http\Controllers\TaskController::class, 'update'])->middleware('permission:task_update');
-        Route::delete('tasks/{task}', [\App\Http\Controllers\TaskController::class, 'destroy'])->middleware('permission:task_delete')->name('tasks.destroy');
+        Route::get('tasks', [TaskController::class, 'index'])->middleware('permission:task_view_any')->name('tasks.index');
+        Route::get('tasks/create', [TaskController::class, 'create'])->middleware('permission:task_create')->name('tasks.create');
+        Route::post('tasks', [TaskController::class, 'store'])->middleware('permission:task_create')->name('tasks.store');
+        Route::get('tasks/{task}', [TaskController::class, 'show'])->middleware('permission:task_view')->name('tasks.show');
+        Route::get('tasks/{task}/edit', [TaskController::class, 'edit'])->middleware('permission:task_update')->name('tasks.edit');
+        Route::put('tasks/{task}', [TaskController::class, 'update'])->middleware('permission:task_update')->name('tasks.update');
+        Route::patch('tasks/{task}', [TaskController::class, 'update'])->middleware('permission:task_update');
+        Route::delete('tasks/{task}', [TaskController::class, 'destroy'])->middleware('permission:task_delete')->name('tasks.destroy');
 
-        Route::post('tasks/{task}/duplicate', [\App\Http\Controllers\TaskController::class, 'duplicate'])->middleware('permission:task_duplicate')->name('tasks.duplicate');
-        Route::put('tasks/{task}/stage', [\App\Http\Controllers\TaskController::class, 'changeStage'])->middleware('permission:task_change_status')->name('tasks.change-stage');
+        Route::post('tasks/{task}/duplicate', [TaskController::class, 'duplicate'])->middleware('permission:task_duplicate')->name('tasks.duplicate');
+        Route::put('tasks/{task}/stage', [TaskController::class, 'changeStage'])->middleware('permission:task_change_status')->name('tasks.change-stage');
 
         // Task stages
-        Route::get('task-stages', [\App\Http\Controllers\TaskStageController::class, 'index'])->middleware('permission:task_manage_stages')->name('task-stages.index');
-        Route::post('task-stages', [\App\Http\Controllers\TaskStageController::class, 'store'])->middleware('permission:task_manage_stages')->name('task-stages.store');
-        Route::put('task-stages/reorder', [\App\Http\Controllers\TaskStageController::class, 'reorder'])->middleware('permission:task_manage_stages')->name('task-stages.reorder');
-        Route::put('task-stages/{taskStage}', [\App\Http\Controllers\TaskStageController::class, 'update'])->middleware('permission:task_manage_stages')->name('task-stages.update');
-        Route::patch('task-stages/{taskStage}', [\App\Http\Controllers\TaskStageController::class, 'update'])->middleware('permission:task_manage_stages');
-        Route::delete('task-stages/{taskStage}', [\App\Http\Controllers\TaskStageController::class, 'destroy'])->middleware('permission:task_manage_stages')->name('task-stages.destroy');
-        Route::put('task-stages/{taskStage}/set-default', [\App\Http\Controllers\TaskStageController::class, 'setDefault'])->middleware('permission:task_manage_stages')->name('task-stages.set-default');
+        Route::get('task-stages', [TaskStageController::class, 'index'])->middleware('permission:task_manage_stages')->name('task-stages.index');
+        Route::post('task-stages', [TaskStageController::class, 'store'])->middleware('permission:task_manage_stages')->name('task-stages.store');
+        Route::put('task-stages/reorder', [TaskStageController::class, 'reorder'])->middleware('permission:task_manage_stages')->name('task-stages.reorder');
+        Route::put('task-stages/{taskStage}', [TaskStageController::class, 'update'])->middleware('permission:task_manage_stages')->name('task-stages.update');
+        Route::patch('task-stages/{taskStage}', [TaskStageController::class, 'update'])->middleware('permission:task_manage_stages');
+        Route::delete('task-stages/{taskStage}', [TaskStageController::class, 'destroy'])->middleware('permission:task_manage_stages')->name('task-stages.destroy');
+        Route::put('task-stages/{taskStage}/set-default', [TaskStageController::class, 'setDefault'])->middleware('permission:task_manage_stages')->name('task-stages.set-default');
 
         // Task comments
-        Route::post('tasks/{task}/comments', [\App\Http\Controllers\TaskCommentController::class, 'store'])->middleware('permission:task_add_comments')->name('task-comments.store');
-        Route::put('task-comments/{taskComment}', [\App\Http\Controllers\TaskCommentController::class, 'update'])->middleware('permission:task_add_comments')->name('task-comments.update');
-        Route::delete('task-comments/{taskComment}', [\App\Http\Controllers\TaskCommentController::class, 'destroy'])->middleware('permission:task_add_comments')->name('task-comments.destroy');
+        Route::post('tasks/{task}/comments', [TaskCommentController::class, 'store'])->middleware('permission:task_add_comments')->name('task-comments.store');
+        Route::put('task-comments/{taskComment}', [TaskCommentController::class, 'update'])->middleware('permission:task_add_comments')->name('task-comments.update');
+        Route::delete('task-comments/{taskComment}', [TaskCommentController::class, 'destroy'])->middleware('permission:task_add_comments')->name('task-comments.destroy');
 
         // Task checklists
-        Route::post('tasks/{task}/checklists', [\App\Http\Controllers\TaskChecklistController::class, 'store'])->middleware('permission:task_manage_checklists')->name('task-checklists.store');
-        Route::put('task-checklists/{taskChecklist}', [\App\Http\Controllers\TaskChecklistController::class, 'update'])->middleware('permission:task_manage_checklists')->name('task-checklists.update');
-        Route::delete('task-checklists/{taskChecklist}', [\App\Http\Controllers\TaskChecklistController::class, 'destroy'])->middleware('permission:task_manage_checklists')->name('task-checklists.destroy');
-        Route::post('task-checklists/{taskChecklist}/toggle', [\App\Http\Controllers\TaskChecklistController::class, 'toggle'])->middleware('permission:task_manage_checklists')->name('task-checklists.toggle');
+        Route::post('tasks/{task}/checklists', [TaskChecklistController::class, 'store'])->middleware('permission:task_manage_checklists')->name('task-checklists.store');
+        Route::put('task-checklists/{taskChecklist}', [TaskChecklistController::class, 'update'])->middleware('permission:task_manage_checklists')->name('task-checklists.update');
+        Route::delete('task-checklists/{taskChecklist}', [TaskChecklistController::class, 'destroy'])->middleware('permission:task_manage_checklists')->name('task-checklists.destroy');
+        Route::post('task-checklists/{taskChecklist}/toggle', [TaskChecklistController::class, 'toggle'])->middleware('permission:task_manage_checklists')->name('task-checklists.toggle');
 
         // Task attachments
-        Route::post('tasks/{task}/attachments', [\App\Http\Controllers\TaskAttachmentController::class, 'store'])->middleware('permission:task_add_attachments')->name('task-attachments.store');
-        Route::delete('task-attachments/{taskAttachment}', [\App\Http\Controllers\TaskAttachmentController::class, 'destroy'])->middleware('permission:task_add_attachments')->name('task-attachments.destroy');
-        Route::get('task-attachments/{taskAttachment}/download', [\App\Http\Controllers\TaskAttachmentController::class, 'download'])->middleware('permission:task_add_attachments')->name('task-attachments.download');
+        Route::post('tasks/{task}/attachments', [TaskAttachmentController::class, 'store'])->middleware('permission:task_add_attachments')->name('task-attachments.store');
+        Route::delete('task-attachments/{taskAttachment}', [TaskAttachmentController::class, 'destroy'])->middleware('permission:task_add_attachments')->name('task-attachments.destroy');
+        Route::get('task-attachments/{taskAttachment}/download', [TaskAttachmentController::class, 'download'])->middleware('permission:task_add_attachments')->name('task-attachments.download');
 
         // ICT Ticketing System routes
-        Route::get('ict-tickets', [\App\Http\Controllers\IctTicketController::class, 'index'])->name('ict-tickets.index');
-        Route::post('ict-tickets', [\App\Http\Controllers\IctTicketController::class, 'store'])->name('ict-tickets.store');
-        Route::get('ict-tickets/{ictTicket}', [\App\Http\Controllers\IctTicketController::class, 'show'])->name('ict-tickets.show');
-        Route::put('ict-tickets/{ictTicket}', [\App\Http\Controllers\IctTicketController::class, 'update'])->name('ict-tickets.update');
-        Route::delete('ict-tickets/{ictTicket}', [\App\Http\Controllers\IctTicketController::class, 'destroy'])->name('ict-tickets.destroy');
-        Route::put('ict-tickets/{ictTicket}/status', [\App\Http\Controllers\IctTicketController::class, 'changeStatus'])->name('ict-tickets.change-status');
-        Route::put('ict-tickets/{ictTicket}/assign', [\App\Http\Controllers\IctTicketController::class, 'assign'])->name('ict-tickets.assign');
-        Route::post('ict-tickets/{ictTicket}/comments', [\App\Http\Controllers\IctTicketController::class, 'storeComment'])->name('ict-ticket-comments.store');
-        Route::delete('ict-ticket-comments/{comment}', [\App\Http\Controllers\IctTicketController::class, 'destroyComment'])->name('ict-ticket-comments.destroy');
-        Route::post('ict-tickets/{ictTicket}/attachments', [\App\Http\Controllers\IctTicketController::class, 'storeAttachment'])->name('ict-ticket-attachments.store');
-        Route::get('ict-ticket-attachments/{attachment}/download', [\App\Http\Controllers\IctTicketController::class, 'downloadAttachment'])->name('ict-ticket-attachments.download');
-        Route::delete('ict-ticket-attachments/{attachment}', [\App\Http\Controllers\IctTicketController::class, 'destroyAttachment'])->name('ict-ticket-attachments.destroy');
+        Route::get('ict-tickets', [IctTicketController::class, 'index'])->name('ict-tickets.index');
+        Route::post('ict-tickets', [IctTicketController::class, 'store'])->name('ict-tickets.store');
+        Route::get('ict-tickets/{ictTicket}', [IctTicketController::class, 'show'])->name('ict-tickets.show');
+        Route::put('ict-tickets/{ictTicket}', [IctTicketController::class, 'update'])->name('ict-tickets.update');
+        Route::delete('ict-tickets/{ictTicket}', [IctTicketController::class, 'destroy'])->name('ict-tickets.destroy');
+        Route::put('ict-tickets/{ictTicket}/status', [IctTicketController::class, 'changeStatus'])->name('ict-tickets.change-status');
+        Route::put('ict-tickets/{ictTicket}/assign', [IctTicketController::class, 'assign'])->name('ict-tickets.assign');
+        Route::post('ict-tickets/{ictTicket}/comments', [IctTicketController::class, 'storeComment'])->name('ict-ticket-comments.store');
+        Route::delete('ict-ticket-comments/{comment}', [IctTicketController::class, 'destroyComment'])->name('ict-ticket-comments.destroy');
+        Route::post('ict-tickets/{ictTicket}/attachments', [IctTicketController::class, 'storeAttachment'])->name('ict-ticket-attachments.store');
+        Route::get('ict-ticket-attachments/{attachment}/download', [IctTicketController::class, 'downloadAttachment'])->name('ict-ticket-attachments.download');
+        Route::delete('ict-ticket-attachments/{attachment}', [IctTicketController::class, 'destroyAttachment'])->name('ict-ticket-attachments.destroy');
 
         // Bug routes (kept for data integrity â€” hidden from UI)
-        Route::get('bugs', [\App\Http\Controllers\BugController::class, 'index'])->middleware('permission:bug_view_any')->name('bugs.index');
-        Route::get('bugs/create', [\App\Http\Controllers\BugController::class, 'create'])->middleware('permission:bug_create')->name('bugs.create');
-        Route::post('bugs', [\App\Http\Controllers\BugController::class, 'store'])->middleware('permission:bug_create')->name('bugs.store');
-        Route::get('bugs/{bug}', [\App\Http\Controllers\BugController::class, 'show'])->middleware('permission:bug_view')->name('bugs.show');
-        Route::get('bugs/{bug}/edit', [\App\Http\Controllers\BugController::class, 'edit'])->middleware('permission:bug_update')->name('bugs.edit');
-        Route::put('bugs/{bug}', [\App\Http\Controllers\BugController::class, 'update'])->middleware('permission:bug_update')->name('bugs.update');
-        Route::patch('bugs/{bug}', [\App\Http\Controllers\BugController::class, 'update'])->middleware('permission:bug_update');
-        Route::delete('bugs/{bug}', [\App\Http\Controllers\BugController::class, 'destroy'])->middleware('permission:bug_delete')->name('bugs.destroy');
+        Route::get('bugs', [BugController::class, 'index'])->middleware('permission:bug_view_any')->name('bugs.index');
+        Route::get('bugs/create', [BugController::class, 'create'])->middleware('permission:bug_create')->name('bugs.create');
+        Route::post('bugs', [BugController::class, 'store'])->middleware('permission:bug_create')->name('bugs.store');
+        Route::get('bugs/{bug}', [BugController::class, 'show'])->middleware('permission:bug_view')->name('bugs.show');
+        Route::get('bugs/{bug}/edit', [BugController::class, 'edit'])->middleware('permission:bug_update')->name('bugs.edit');
+        Route::put('bugs/{bug}', [BugController::class, 'update'])->middleware('permission:bug_update')->name('bugs.update');
+        Route::patch('bugs/{bug}', [BugController::class, 'update'])->middleware('permission:bug_update');
+        Route::delete('bugs/{bug}', [BugController::class, 'destroy'])->middleware('permission:bug_delete')->name('bugs.destroy');
 
-        Route::put('bugs/{bug}/status', [\App\Http\Controllers\BugController::class, 'changeStatus'])->middleware('permission:bug_change_status')->name('bugs.change-status');
+        Route::put('bugs/{bug}/status', [BugController::class, 'changeStatus'])->middleware('permission:bug_change_status')->name('bugs.change-status');
 
         // Bug statuses
-        Route::get('bug-statuses', [\App\Http\Controllers\BugStatusController::class, 'index'])->middleware('permission:bug_manage_statuses')->name('bug-statuses.index');
-        Route::post('bug-statuses', [\App\Http\Controllers\BugStatusController::class, 'store'])->middleware('permission:bug_manage_statuses')->name('bug-statuses.store');
-        Route::put('bug-statuses/{bugStatus}', [\App\Http\Controllers\BugStatusController::class, 'update'])->whereNumber('bugStatus')->middleware('permission:bug_manage_statuses')->name('bug-statuses.update');
-        Route::patch('bug-statuses/{bugStatus}', [\App\Http\Controllers\BugStatusController::class, 'update'])->middleware('permission:bug_manage_statuses');
-        Route::delete('bug-statuses/{bugStatus}', [\App\Http\Controllers\BugStatusController::class, 'destroy'])->middleware('permission:bug_manage_statuses')->name('bug-statuses.destroy');
-        Route::put('bug-statuses/reorder', [\App\Http\Controllers\BugStatusController::class, 'reorder'])->middleware('permission:bug_manage_statuses')->name('bug-statuses.reorder');
-        Route::put('bug-statuses/{bugStatus}/set-default', [\App\Http\Controllers\BugStatusController::class, 'setDefault'])->middleware('permission:bug_manage_statuses')->name('bug-statuses.set-default');
+        Route::get('bug-statuses', [BugStatusController::class, 'index'])->middleware('permission:bug_manage_statuses')->name('bug-statuses.index');
+        Route::post('bug-statuses', [BugStatusController::class, 'store'])->middleware('permission:bug_manage_statuses')->name('bug-statuses.store');
+        Route::put('bug-statuses/{bugStatus}', [BugStatusController::class, 'update'])->whereNumber('bugStatus')->middleware('permission:bug_manage_statuses')->name('bug-statuses.update');
+        Route::patch('bug-statuses/{bugStatus}', [BugStatusController::class, 'update'])->middleware('permission:bug_manage_statuses');
+        Route::delete('bug-statuses/{bugStatus}', [BugStatusController::class, 'destroy'])->middleware('permission:bug_manage_statuses')->name('bug-statuses.destroy');
+        Route::put('bug-statuses/reorder', [BugStatusController::class, 'reorder'])->middleware('permission:bug_manage_statuses')->name('bug-statuses.reorder');
+        Route::put('bug-statuses/{bugStatus}/set-default', [BugStatusController::class, 'setDefault'])->middleware('permission:bug_manage_statuses')->name('bug-statuses.set-default');
 
         // Bug comments
-        Route::post('bugs/{bug}/comments', [\App\Http\Controllers\BugCommentController::class, 'store'])->middleware('permission:bug_add_comments')->name('bug-comments.store');
-        Route::put('bug-comments/{bugComment}', [\App\Http\Controllers\BugCommentController::class, 'update'])->middleware('permission:bug_add_comments')->name('bug-comments.update');
-        Route::delete('bug-comments/{bugComment}', [\App\Http\Controllers\BugCommentController::class, 'destroy'])->middleware('permission:bug_add_comments')->name('bug-comments.destroy');
+        Route::post('bugs/{bug}/comments', [BugCommentController::class, 'store'])->middleware('permission:bug_add_comments')->name('bug-comments.store');
+        Route::put('bug-comments/{bugComment}', [BugCommentController::class, 'update'])->middleware('permission:bug_add_comments')->name('bug-comments.update');
+        Route::delete('bug-comments/{bugComment}', [BugCommentController::class, 'destroy'])->middleware('permission:bug_add_comments')->name('bug-comments.destroy');
 
         // Bug attachments
-        Route::post('bugs/{bug}/attachments', [\App\Http\Controllers\BugAttachmentController::class, 'store'])->middleware('permission:bug_add_attachments')->name('bug-attachments.store');
-        Route::delete('bug-attachments/{bugAttachment}', [\App\Http\Controllers\BugAttachmentController::class, 'destroy'])->middleware('permission:bug_add_attachments')->name('bug-attachments.destroy');
-        Route::get('bug-attachments/{bugAttachment}/download', [\App\Http\Controllers\BugAttachmentController::class, 'download'])->middleware('permission:bug_add_attachments')->name('bug-attachments.download');
+        Route::post('bugs/{bug}/attachments', [BugAttachmentController::class, 'store'])->middleware('permission:bug_add_attachments')->name('bug-attachments.store');
+        Route::delete('bug-attachments/{bugAttachment}', [BugAttachmentController::class, 'destroy'])->middleware('permission:bug_add_attachments')->name('bug-attachments.destroy');
+        Route::get('bug-attachments/{bugAttachment}/download', [BugAttachmentController::class, 'download'])->middleware('permission:bug_add_attachments')->name('bug-attachments.download');
 
         // Timesheet routes
-        Route::get('timesheets-daily-view', [\App\Http\Controllers\TimesheetController::class, 'dailyView'])->middleware('permission:timesheet_view_any')->name('timesheets.daily-view');
-        Route::get('timesheets-weekly-view', [\App\Http\Controllers\TimesheetController::class, 'weeklyView'])->middleware('permission:timesheet_view_any')->name('timesheets.weekly-view');
-        Route::get('timesheets-monthly-view', [\App\Http\Controllers\TimesheetController::class, 'monthlyView'])->middleware('permission:timesheet_view_any')->name('timesheets.monthly-view');
-        Route::get('timesheets-calendar-view', [\App\Http\Controllers\TimesheetController::class, 'calendarView'])->middleware('permission:timesheet_view_any')->name('timesheets.calendar-view');
-        Route::get('timesheets-approvals', [\App\Http\Controllers\TimesheetController::class, 'approvals'])->middleware('permission:timesheet_approve')->name('timesheets.approvals');
-        Route::get('timesheets-reports', [\App\Http\Controllers\TimesheetController::class, 'reports'])->middleware('permission:report_timesheet')->name('timesheets.reports');
+        Route::get('timesheets-daily-view', [TimesheetController::class, 'dailyView'])->middleware('permission:timesheet_view_any')->name('timesheets.daily-view');
+        Route::get('timesheets-weekly-view', [TimesheetController::class, 'weeklyView'])->middleware('permission:timesheet_view_any')->name('timesheets.weekly-view');
+        Route::get('timesheets-monthly-view', [TimesheetController::class, 'monthlyView'])->middleware('permission:timesheet_view_any')->name('timesheets.monthly-view');
+        Route::get('timesheets-calendar-view', [TimesheetController::class, 'calendarView'])->middleware('permission:timesheet_view_any')->name('timesheets.calendar-view');
+        Route::get('timesheets-approvals', [TimesheetController::class, 'approvals'])->middleware('permission:timesheet_approve')->name('timesheets.approvals');
+        Route::get('timesheets-reports', [TimesheetController::class, 'reports'])->middleware('permission:report_timesheet')->name('timesheets.reports');
 
-        Route::get('timesheets', [\App\Http\Controllers\TimesheetController::class, 'index'])->middleware('permission:timesheet_view_any')->name('timesheets.index');
-        Route::get('timesheets/create', [\App\Http\Controllers\TimesheetController::class, 'create'])->middleware('permission:timesheet_create')->name('timesheets.create');
-        Route::post('timesheets', [\App\Http\Controllers\TimesheetController::class, 'store'])->middleware('permission:timesheet_create')->name('timesheets.store');
-        Route::get('timesheets/{timesheet}', [\App\Http\Controllers\TimesheetController::class, 'show'])->middleware('permission:timesheet_view')->name('timesheets.show');
-        Route::get('timesheets/{timesheet}/edit', [\App\Http\Controllers\TimesheetController::class, 'edit'])->middleware('permission:timesheet_update')->name('timesheets.edit');
-        Route::put('timesheets/{timesheet}', [\App\Http\Controllers\TimesheetController::class, 'update'])->middleware('permission:timesheet_update')->name('timesheets.update');
-        Route::patch('timesheets/{timesheet}', [\App\Http\Controllers\TimesheetController::class, 'update'])->middleware('permission:timesheet_update');
-        Route::delete('timesheets/{timesheet}', [\App\Http\Controllers\TimesheetController::class, 'destroy'])->middleware('permission:timesheet_delete')->name('timesheets.destroy');
+        Route::get('timesheets', [TimesheetController::class, 'index'])->middleware('permission:timesheet_view_any')->name('timesheets.index');
+        Route::get('timesheets/create', [TimesheetController::class, 'create'])->middleware('permission:timesheet_create')->name('timesheets.create');
+        Route::post('timesheets', [TimesheetController::class, 'store'])->middleware('permission:timesheet_create')->name('timesheets.store');
+        Route::get('timesheets/{timesheet}', [TimesheetController::class, 'show'])->middleware('permission:timesheet_view')->name('timesheets.show');
+        Route::get('timesheets/{timesheet}/edit', [TimesheetController::class, 'edit'])->middleware('permission:timesheet_update')->name('timesheets.edit');
+        Route::put('timesheets/{timesheet}', [TimesheetController::class, 'update'])->middleware('permission:timesheet_update')->name('timesheets.update');
+        Route::patch('timesheets/{timesheet}', [TimesheetController::class, 'update'])->middleware('permission:timesheet_update');
+        Route::delete('timesheets/{timesheet}', [TimesheetController::class, 'destroy'])->middleware('permission:timesheet_delete')->name('timesheets.destroy');
 
-        Route::put('timesheets/{timesheet}/submit', [\App\Http\Controllers\TimesheetController::class, 'submit'])->middleware('permission:timesheet_submit')->name('timesheets.submit');
-        Route::post('timesheets/{timesheet}/approve', [\App\Http\Controllers\TimesheetController::class, 'approve'])->middleware('permission:timesheet_approve')->name('timesheets.approve');
-        Route::post('timesheets/{timesheet}/reject', [\App\Http\Controllers\TimesheetController::class, 'reject'])->middleware('permission:timesheet_approve')->name('timesheets.reject');
+        Route::put('timesheets/{timesheet}/submit', [TimesheetController::class, 'submit'])->middleware('permission:timesheet_submit')->name('timesheets.submit');
+        Route::post('timesheets/{timesheet}/approve', [TimesheetController::class, 'approve'])->middleware('permission:timesheet_approve')->name('timesheets.approve');
+        Route::post('timesheets/{timesheet}/reject', [TimesheetController::class, 'reject'])->middleware('permission:timesheet_approve')->name('timesheets.reject');
 
         // Timesheet entries
-        Route::get('timesheet-entries', [\App\Http\Controllers\TimesheetEntryController::class, 'index'])->middleware('permission:timesheet_view_any')->name('timesheet-entries.index');
-        Route::post('timesheet-entries', [\App\Http\Controllers\TimesheetEntryController::class, 'store'])->middleware('permission:timesheet_create')->name('timesheet-entries.store');
-        Route::put('timesheet-entries/{timesheetEntry}', [\App\Http\Controllers\TimesheetEntryController::class, 'update'])->middleware('permission:timesheet_update')->name('timesheet-entries.update');
-        Route::patch('timesheet-entries/{timesheetEntry}', [\App\Http\Controllers\TimesheetEntryController::class, 'update'])->middleware('permission:timesheet_update');
-        Route::delete('timesheet-entries/{timesheetEntry}', [\App\Http\Controllers\TimesheetEntryController::class, 'destroy'])->whereNumber('timesheetEntry')->middleware('permission:timesheet_delete')->name('timesheet-entries.destroy');
-        Route::post('timesheet-entries/bulk-update', [\App\Http\Controllers\TimesheetEntryController::class, 'bulkUpdate'])->middleware('permission:timesheet_bulk_operations')->name('timesheet-entries.bulk-update');
-        Route::delete('timesheet-entries/bulk-delete', [\App\Http\Controllers\TimesheetEntryController::class, 'bulkDelete'])->middleware('permission:timesheet_bulk_operations')->name('timesheet-entries.bulk-delete');
+        Route::get('timesheet-entries', [TimesheetEntryController::class, 'index'])->middleware('permission:timesheet_view_any')->name('timesheet-entries.index');
+        Route::post('timesheet-entries', [TimesheetEntryController::class, 'store'])->middleware('permission:timesheet_create')->name('timesheet-entries.store');
+        Route::put('timesheet-entries/{timesheetEntry}', [TimesheetEntryController::class, 'update'])->middleware('permission:timesheet_update')->name('timesheet-entries.update');
+        Route::patch('timesheet-entries/{timesheetEntry}', [TimesheetEntryController::class, 'update'])->middleware('permission:timesheet_update');
+        Route::delete('timesheet-entries/{timesheetEntry}', [TimesheetEntryController::class, 'destroy'])->whereNumber('timesheetEntry')->middleware('permission:timesheet_delete')->name('timesheet-entries.destroy');
+        Route::post('timesheet-entries/bulk-update', [TimesheetEntryController::class, 'bulkUpdate'])->middleware('permission:timesheet_bulk_operations')->name('timesheet-entries.bulk-update');
+        Route::delete('timesheet-entries/bulk-delete', [TimesheetEntryController::class, 'bulkDelete'])->middleware('permission:timesheet_bulk_operations')->name('timesheet-entries.bulk-delete');
 
         // Timer functionality
-        Route::post('timer/start', [\App\Http\Controllers\TimerController::class, 'start'])->middleware('permission:timesheet_use_timer')->name('timer.start');
-        Route::post('timer/stop', [\App\Http\Controllers\TimerController::class, 'stop'])->middleware('permission:timesheet_use_timer')->name('timer.stop');
-        Route::post('timer/pause', [\App\Http\Controllers\TimerController::class, 'pause'])->middleware('permission:timesheet_use_timer')->name('timer.pause');
-        Route::post('timer/resume', [\App\Http\Controllers\TimerController::class, 'resume'])->middleware('permission:timesheet_use_timer')->name('timer.resume');
-        Route::get('timer/status', [\App\Http\Controllers\TimerController::class, 'status'])->middleware('permission:timesheet_use_timer')->name('timer.status');
+        Route::post('timer/start', [TimerController::class, 'start'])->middleware('permission:timesheet_use_timer')->name('timer.start');
+        Route::post('timer/stop', [TimerController::class, 'stop'])->middleware('permission:timesheet_use_timer')->name('timer.stop');
+        Route::post('timer/pause', [TimerController::class, 'pause'])->middleware('permission:timesheet_use_timer')->name('timer.pause');
+        Route::post('timer/resume', [TimerController::class, 'resume'])->middleware('permission:timesheet_use_timer')->name('timer.resume');
+        Route::get('timer/status', [TimerController::class, 'status'])->middleware('permission:timesheet_use_timer')->name('timer.status');
 
         // Timesheet approvals
-        Route::get('timesheet-approvals', [\App\Http\Controllers\TimesheetApprovalController::class, 'index'])->middleware('permission:timesheet_approve')->name('timesheet-approvals.index');
-        Route::get('timesheet-approvals/{approval}', [\App\Http\Controllers\TimesheetApprovalController::class, 'show'])->middleware('permission:timesheet_approve')->name('timesheet-approvals.show');
-        Route::post('timesheet-approvals/{approval}/approve', [\App\Http\Controllers\TimesheetApprovalController::class, 'approve'])->middleware('permission:timesheet_approve')->name('timesheet-approvals.approve');
-        Route::post('timesheet-approvals/{approval}/reject', [\App\Http\Controllers\TimesheetApprovalController::class, 'reject'])->middleware('permission:timesheet_approve')->name('timesheet-approvals.reject');
-        Route::post('timesheet-approvals/bulk-approve', [\App\Http\Controllers\TimesheetApprovalController::class, 'bulkApprove'])->middleware('permission:timesheet_approve')->name('timesheet-approvals.bulk-approve');
-        Route::post('timesheet-approvals/bulk-reject', [\App\Http\Controllers\TimesheetApprovalController::class, 'bulkReject'])->middleware('permission:timesheet_approve')->name('timesheet-approvals.bulk-reject');
+        Route::get('timesheet-approvals', [TimesheetApprovalController::class, 'index'])->middleware('permission:timesheet_approve')->name('timesheet-approvals.index');
+        Route::get('timesheet-approvals/{approval}', [TimesheetApprovalController::class, 'show'])->middleware('permission:timesheet_approve')->name('timesheet-approvals.show');
+        Route::post('timesheet-approvals/{approval}/approve', [TimesheetApprovalController::class, 'approve'])->middleware('permission:timesheet_approve')->name('timesheet-approvals.approve');
+        Route::post('timesheet-approvals/{approval}/reject', [TimesheetApprovalController::class, 'reject'])->middleware('permission:timesheet_approve')->name('timesheet-approvals.reject');
+        Route::post('timesheet-approvals/bulk-approve', [TimesheetApprovalController::class, 'bulkApprove'])->middleware('permission:timesheet_approve')->name('timesheet-approvals.bulk-approve');
+        Route::post('timesheet-approvals/bulk-reject', [TimesheetApprovalController::class, 'bulkReject'])->middleware('permission:timesheet_approve')->name('timesheet-approvals.bulk-reject');
 
         // Timesheet reports
-        Route::get('timesheet-reports', [\App\Http\Controllers\TimesheetReportController::class, 'index'])->middleware('permission:report_timesheet')->name('timesheet-reports.index');
-        Route::post('timesheet-reports/generate', [\App\Http\Controllers\TimesheetReportController::class, 'generate'])->middleware('permission:report_timesheet')->name('timesheet-reports.generate');
-        Route::get('timesheet-reports/dashboard-widgets', [\App\Http\Controllers\TimesheetReportController::class, 'dashboardWidgets'])->middleware('permission:report_dashboard_widgets')->name('timesheet-reports.dashboard-widgets');
+        Route::get('timesheet-reports', [TimesheetReportController::class, 'index'])->middleware('permission:report_timesheet')->name('timesheet-reports.index');
+        Route::post('timesheet-reports/generate', [TimesheetReportController::class, 'generate'])->middleware('permission:report_timesheet')->name('timesheet-reports.generate');
+        Route::get('timesheet-reports/dashboard-widgets', [TimesheetReportController::class, 'dashboardWidgets'])->middleware('permission:report_dashboard_widgets')->name('timesheet-reports.dashboard-widgets');
 
         // Customer reports
-        Route::get('customer-reports', [\App\Http\Controllers\CustomerReportController::class, 'index'])->middleware('permission:report_customer')->name('customer-reports.index');
-        Route::post('customer-reports/generate', [\App\Http\Controllers\CustomerReportController::class, 'generate'])->middleware('permission:report_customer')->name('customer-reports.generate');
+        Route::get('customer-reports', [CustomerReportController::class, 'index'])->middleware('permission:report_customer')->name('customer-reports.index');
+        Route::post('customer-reports/generate', [CustomerReportController::class, 'generate'])->middleware('permission:report_customer')->name('customer-reports.generate');
 
         // Budget & Expense routes
-        Route::get('budgets-dashboard', [\App\Http\Controllers\BudgetDashboardController::class, 'index'])->middleware('permission:budget_dashboard_view')->name('budgets.dashboard');
-        Route::get('budgets', [\App\Http\Controllers\ProjectBudgetController::class, 'index'])->middleware('permission:budget_view_any')->name('budgets.index');
-        Route::get('budgets/create', [\App\Http\Controllers\ProjectBudgetController::class, 'create'])->middleware('permission:budget_create')->name('budgets.create');
-        Route::post('budgets', [\App\Http\Controllers\ProjectBudgetController::class, 'store'])->middleware('permission:budget_create')->name('budgets.store');
-        Route::get('budgets/{budget}/edit', [\App\Http\Controllers\ProjectBudgetController::class, 'edit'])->middleware('permission:budget_update')->name('budgets.edit');
-        Route::get('budgets/{budget}', [\App\Http\Controllers\ProjectBudgetController::class, 'show'])->whereNumber('budget')->middleware('permission:budget_view')->name('budgets.show');
-        Route::put('budgets/{budget}', [\App\Http\Controllers\ProjectBudgetController::class, 'update'])->middleware('permission:budget_update')->name('budgets.update');
-        Route::patch('budgets/{budget}', [\App\Http\Controllers\ProjectBudgetController::class, 'update'])->middleware('permission:budget_update');
-        Route::delete('budgets/{budget}', [\App\Http\Controllers\ProjectBudgetController::class, 'destroy'])->middleware('permission:budget_delete')->name('budgets.destroy');
-        Route::get('budgets/default-categories', [\App\Http\Controllers\ProjectBudgetController::class, 'getDefaultCategories'])->middleware('permission:budget_manage_categories')->name('budgets.default-categories');
+        Route::get('budgets-dashboard', [BudgetDashboardController::class, 'index'])->middleware('permission:budget_dashboard_view')->name('budgets.dashboard');
+        Route::get('budgets', [ProjectBudgetController::class, 'index'])->middleware('permission:budget_view_any')->name('budgets.index');
+        Route::get('budgets/create', [ProjectBudgetController::class, 'create'])->middleware('permission:budget_create')->name('budgets.create');
+        Route::post('budgets', [ProjectBudgetController::class, 'store'])->middleware('permission:budget_create')->name('budgets.store');
+        Route::get('budgets/{budget}/edit', [ProjectBudgetController::class, 'edit'])->middleware('permission:budget_update')->name('budgets.edit');
+        Route::get('budgets/{budget}', [ProjectBudgetController::class, 'show'])->whereNumber('budget')->middleware('permission:budget_view')->name('budgets.show');
+        Route::put('budgets/{budget}', [ProjectBudgetController::class, 'update'])->middleware('permission:budget_update')->name('budgets.update');
+        Route::patch('budgets/{budget}', [ProjectBudgetController::class, 'update'])->middleware('permission:budget_update');
+        Route::delete('budgets/{budget}', [ProjectBudgetController::class, 'destroy'])->middleware('permission:budget_delete')->name('budgets.destroy');
+        Route::get('budgets/default-categories', [ProjectBudgetController::class, 'getDefaultCategories'])->middleware('permission:budget_manage_categories')->name('budgets.default-categories');
 
         // Budget categories
-        Route::get('budgets/{budget}/categories', [\App\Http\Controllers\BudgetCategoryController::class, 'index'])->middleware('permission:budget_manage_categories')->name('budget-categories.index');
-        Route::post('budgets/{budget}/categories', [\App\Http\Controllers\BudgetCategoryController::class, 'store'])->middleware('permission:budget_manage_categories')->name('budget-categories.store');
-        Route::put('budget-categories/{category}', [\App\Http\Controllers\BudgetCategoryController::class, 'update'])->middleware('permission:budget_manage_categories')->name('budget-categories.update');
-        Route::delete('budget-categories/{category}', [\App\Http\Controllers\BudgetCategoryController::class, 'destroy'])->middleware('permission:budget_manage_categories')->name('budget-categories.destroy');
-        Route::post('budgets/{budget}/categories/reorder', [\App\Http\Controllers\BudgetCategoryController::class, 'reorder'])->middleware('permission:budget_manage_categories')->name('budget-categories.reorder');
+        Route::get('budgets/{budget}/categories', [BudgetCategoryController::class, 'index'])->middleware('permission:budget_manage_categories')->name('budget-categories.index');
+        Route::post('budgets/{budget}/categories', [BudgetCategoryController::class, 'store'])->middleware('permission:budget_manage_categories')->name('budget-categories.store');
+        Route::put('budget-categories/{category}', [BudgetCategoryController::class, 'update'])->middleware('permission:budget_manage_categories')->name('budget-categories.update');
+        Route::delete('budget-categories/{category}', [BudgetCategoryController::class, 'destroy'])->middleware('permission:budget_manage_categories')->name('budget-categories.destroy');
+        Route::post('budgets/{budget}/categories/reorder', [BudgetCategoryController::class, 'reorder'])->middleware('permission:budget_manage_categories')->name('budget-categories.reorder');
 
         // Budget revisions
-        Route::post('budgets/{budget}/revisions', [\App\Http\Controllers\BudgetRevisionController::class, 'store'])->middleware('permission:budget_manage_workflows')->name('budget-revisions.store');
-        Route::post('budget-revisions/{revision}/approve', [\App\Http\Controllers\BudgetRevisionController::class, 'approve'])->middleware('permission:budget_approve')->name('budget-revisions.approve');
-        Route::post('budget-revisions/{revision}/reject', [\App\Http\Controllers\BudgetRevisionController::class, 'reject'])->middleware('permission:budget_approve')->name('budget-revisions.reject');
+        Route::post('budgets/{budget}/revisions', [BudgetRevisionController::class, 'store'])->middleware('permission:budget_manage_workflows')->name('budget-revisions.store');
+        Route::post('budget-revisions/{revision}/approve', [BudgetRevisionController::class, 'approve'])->middleware('permission:budget_approve')->name('budget-revisions.approve');
+        Route::post('budget-revisions/{revision}/reject', [BudgetRevisionController::class, 'reject'])->middleware('permission:budget_approve')->name('budget-revisions.reject');
 
         // Expense routes
-        Route::get('expenses', [\App\Http\Controllers\ProjectExpenseController::class, 'index'])->middleware('permission:expense_view_any')->name('expenses.index');
-        Route::get('expenses/create', [\App\Http\Controllers\ProjectExpenseController::class, 'create'])->middleware('permission:expense_create')->name('expenses.create');
-        Route::post('expenses', [\App\Http\Controllers\ProjectExpenseController::class, 'store'])->middleware('permission:expense_create')->name('expenses.store');
-        Route::get('expenses/{expense}', [\App\Http\Controllers\ProjectExpenseController::class, 'show'])->whereNumber('expense')->middleware('permission:expense_view')->name('expenses.show');
-        Route::get('expenses/{expense}/edit', [\App\Http\Controllers\ProjectExpenseController::class, 'edit'])->middleware('permission:expense_update')->name('expenses.edit');
-        Route::put('expenses/{expense}', [\App\Http\Controllers\ProjectExpenseController::class, 'update'])->middleware('permission:expense_update')->name('expenses.update');
-        Route::patch('expenses/{expense}', [\App\Http\Controllers\ProjectExpenseController::class, 'update'])->middleware('permission:expense_update');
-        Route::delete('expenses/{expense}', [\App\Http\Controllers\ProjectExpenseController::class, 'destroy'])->middleware('permission:expense_delete')->name('expenses.destroy');
+        Route::get('expenses', [ProjectExpenseController::class, 'index'])->middleware('permission:expense_view_any')->name('expenses.index');
+        Route::get('expenses/create', [ProjectExpenseController::class, 'create'])->middleware('permission:expense_create')->name('expenses.create');
+        Route::post('expenses', [ProjectExpenseController::class, 'store'])->middleware('permission:expense_create')->name('expenses.store');
+        Route::get('expenses/{expense}', [ProjectExpenseController::class, 'show'])->whereNumber('expense')->middleware('permission:expense_view')->name('expenses.show');
+        Route::get('expenses/{expense}/edit', [ProjectExpenseController::class, 'edit'])->middleware('permission:expense_update')->name('expenses.edit');
+        Route::put('expenses/{expense}', [ProjectExpenseController::class, 'update'])->middleware('permission:expense_update')->name('expenses.update');
+        Route::patch('expenses/{expense}', [ProjectExpenseController::class, 'update'])->middleware('permission:expense_update');
+        Route::delete('expenses/{expense}', [ProjectExpenseController::class, 'destroy'])->middleware('permission:expense_delete')->name('expenses.destroy');
 
-        Route::post('expenses/{expense}/duplicate', [\App\Http\Controllers\ProjectExpenseController::class, 'duplicate'])->middleware('permission:expense_create')->name('expenses.duplicate');
+        Route::post('expenses/{expense}/duplicate', [ProjectExpenseController::class, 'duplicate'])->middleware('permission:expense_create')->name('expenses.duplicate');
 
         // Expense approvals
-        Route::get('expense-approvals', [\App\Http\Controllers\ExpenseApprovalController::class, 'index'])->middleware('permission:expense_approval_view_any')->name('expense-approvals.index');
+        Route::get('expense-approvals', [ExpenseApprovalController::class, 'index'])->middleware('permission:expense_approval_view_any')->name('expense-approvals.index');
         // Route::match(['GET', 'POST'], 'payments/toyyibpay/success', [ToyyibPayPaymentController::class, 'success'])->name('toyyibpay.success');
-        Route::match(['PUT','POST'],'expenses/{expense}/approve', [\App\Http\Controllers\ExpenseApprovalController::class, 'approve'])->middleware('permission:expense_approval_approve')->name('expense-approvals.approve');
+        Route::match(['PUT', 'POST'], 'expenses/{expense}/approve', [ExpenseApprovalController::class, 'approve'])->middleware('permission:expense_approval_approve')->name('expense-approvals.approve');
         // Route::post('expenses/{expense}/approve', [\App\Http\Controllers\ExpenseApprovalController::class, 'approve'])->middleware('permission:expense_approval_approve')->name('expense-approvals.approve');
-        Route::match(['PUT','POST'],'expenses/{expense}/reject', [\App\Http\Controllers\ExpenseApprovalController::class, 'reject'])->middleware('permission:expense_approval_reject')->name('expense-approvals.reject');
+        Route::match(['PUT', 'POST'], 'expenses/{expense}/reject', [ExpenseApprovalController::class, 'reject'])->middleware('permission:expense_approval_reject')->name('expense-approvals.reject');
         // Route::post('expenses/{expense}/reject', [\App\Http\Controllers\ExpenseApprovalController::class, 'reject'])->middleware('permission:expense_approval_reject')->name('expense-approvals.reject');
-        Route::match(['PUT','POST'],'expenses/{expense}/request-info', [\App\Http\Controllers\ExpenseApprovalController::class, 'requestInfo'])->middleware('permission:expense_approval_request_info')->name('expense-approvals.request-info');
+        Route::match(['PUT', 'POST'], 'expenses/{expense}/request-info', [ExpenseApprovalController::class, 'requestInfo'])->middleware('permission:expense_approval_request_info')->name('expense-approvals.request-info');
         // Route::post('expenses/{expense}/request-info', [\App\Http\Controllers\ExpenseApprovalController::class, 'requestInfo'])->middleware('permission:expense_approval_request_info')->name('expense-approvals.request-info');
-        Route::post('expenses/bulk-approve', [\App\Http\Controllers\ExpenseApprovalController::class, 'bulkApprove'])->middleware('permission:expense_approval_bulk_approve')->name('expense-approvals.bulk-approve');
-        Route::get('expenses/pending-approvals', [\App\Http\Controllers\ExpenseApprovalController::class, 'pendingApprovals'])->middleware('permission:expense_approval_view_any')->name('expense-approvals.pending');
-        Route::get('expense-approvals/stats', [\App\Http\Controllers\ExpenseApprovalController::class, 'getApprovalStats'])->middleware('permission:expense_approval_view_stats')->name('expense-approvals.stats');
-        Route::get('expense-approvals/budget-summary', [\App\Http\Controllers\ExpenseApprovalController::class, 'getBudgetSummary'])->middleware('permission:expense_approval_budget_summary')->name('expense-approvals.budget-summary');
+        Route::post('expenses/bulk-approve', [ExpenseApprovalController::class, 'bulkApprove'])->middleware('permission:expense_approval_bulk_approve')->name('expense-approvals.bulk-approve');
+        Route::get('expenses/pending-approvals', [ExpenseApprovalController::class, 'pendingApprovals'])->middleware('permission:expense_approval_view_any')->name('expense-approvals.pending');
+        Route::get('expense-approvals/stats', [ExpenseApprovalController::class, 'getApprovalStats'])->middleware('permission:expense_approval_view_stats')->name('expense-approvals.stats');
+        Route::get('expense-approvals/budget-summary', [ExpenseApprovalController::class, 'getBudgetSummary'])->middleware('permission:expense_approval_budget_summary')->name('expense-approvals.budget-summary');
 
         // Enhanced expense management
-        Route::get('expenses/management', [\App\Http\Controllers\ExpenseManagementController::class, 'submittedExpenses'])->middleware('permission:expense_manage_workflows')->name('expenses.management');
-        Route::post('expenses/{expense}/process-approval', [\App\Http\Controllers\ExpenseManagementController::class, 'processApproval'])->middleware('permission:expense_manage_workflows')->name('expenses.process-approval');
-        Route::post('expenses/bulk-process', [\App\Http\Controllers\ExpenseManagementController::class, 'bulkProcess'])->middleware('permission:expense_manage_workflows')->name('expenses.bulk-process');
-        Route::get('expenses/export', [\App\Http\Controllers\ExpenseManagementController::class, 'export'])->middleware('permission:expense_generate_reports')->name('expenses.export');
+        Route::get('expenses/management', [ExpenseManagementController::class, 'submittedExpenses'])->middleware('permission:expense_manage_workflows')->name('expenses.management');
+        Route::post('expenses/{expense}/process-approval', [ExpenseManagementController::class, 'processApproval'])->middleware('permission:expense_manage_workflows')->name('expenses.process-approval');
+        Route::post('expenses/bulk-process', [ExpenseManagementController::class, 'bulkProcess'])->middleware('permission:expense_manage_workflows')->name('expenses.bulk-process');
+        Route::get('expenses/export', [ExpenseManagementController::class, 'export'])->middleware('permission:expense_generate_reports')->name('expenses.export');
 
         // Expense workflows
-        Route::post('expense-workflows/{workflow}/process', [\App\Http\Controllers\ExpenseWorkflowController::class, 'processStep'])->middleware('permission:expense_manage_workflows')->name('expense-workflows.process');
-        Route::post('expense-workflows/bulk-process', [\App\Http\Controllers\ExpenseWorkflowController::class, 'bulkProcess'])->middleware('permission:expense_manage_workflows')->name('expense-workflows.bulk-process');
+        Route::post('expense-workflows/{workflow}/process', [ExpenseWorkflowController::class, 'processStep'])->middleware('permission:expense_manage_workflows')->name('expense-workflows.process');
+        Route::post('expense-workflows/bulk-process', [ExpenseWorkflowController::class, 'bulkProcess'])->middleware('permission:expense_manage_workflows')->name('expense-workflows.bulk-process');
         Route::get('my-approvals', function () {
-            return \Inertia\Inertia::render('expenses/MyApprovals');
+            return Inertia::render('expenses/MyApprovals');
         })->middleware('permission:expense_approval_view_any')->name('expense-workflows.my-approvals');
 
         // Receipt management
-        Route::post('expenses/{expense}/receipts', [\App\Http\Controllers\ExpenseReceiptController::class, 'upload'])->middleware('permission:expense_add_attachments')->name('expense-receipts.upload');
-        Route::delete('expense-attachments/{attachment}', [\App\Http\Controllers\ExpenseReceiptController::class, 'destroy'])->middleware('permission:expense_add_attachments')->name('expense-receipts.destroy');
-        Route::get('expense-attachments/{attachment}/download', [\App\Http\Controllers\ExpenseReceiptController::class, 'download'])->middleware('permission:expense_add_attachments')->name('expense-receipts.download');
+        Route::post('expenses/{expense}/receipts', [ExpenseReceiptController::class, 'upload'])->middleware('permission:expense_add_attachments')->name('expense-receipts.upload');
+        Route::delete('expense-attachments/{attachment}', [ExpenseReceiptController::class, 'destroy'])->middleware('permission:expense_add_attachments')->name('expense-receipts.destroy');
+        Route::get('expense-attachments/{attachment}/download', [ExpenseReceiptController::class, 'download'])->middleware('permission:expense_add_attachments')->name('expense-receipts.download');
 
         // Budget Reports & Dashboard
-        Route::get('reports/budget-vs-actual', [\App\Http\Controllers\ExpenseReportController::class, 'budgetVsActual'])->middleware('permission:report_budget_vs_actual')->name('reports.budget-vs-actual');
-        Route::get('reports/category-report', [\App\Http\Controllers\ExpenseReportController::class, 'categoryReport'])->middleware('permission:report_category')->name('reports.category');
-        Route::get('reports/team-report', [\App\Http\Controllers\ExpenseReportController::class, 'teamReport'])->middleware('permission:report_team')->name('reports.team');
-        Route::post('reports/export', [\App\Http\Controllers\ExpenseReportController::class, 'export'])->middleware('permission:report_export')->name('reports.export');
+        Route::get('reports/budget-vs-actual', [ExpenseReportController::class, 'budgetVsActual'])->middleware('permission:report_budget_vs_actual')->name('reports.budget-vs-actual');
+        Route::get('reports/category-report', [ExpenseReportController::class, 'categoryReport'])->middleware('permission:report_category')->name('reports.category');
+        Route::get('reports/team-report', [ExpenseReportController::class, 'teamReport'])->middleware('permission:report_team')->name('reports.team');
+        Route::post('reports/export', [ExpenseReportController::class, 'export'])->middleware('permission:report_export')->name('reports.export');
 
-        Route::get('api/budget-dashboard/overview', [\App\Http\Controllers\BudgetDashboardController::class, 'overview'])->middleware('permission:budget_generate_reports')->name('budget-dashboard.overview');
-        Route::get('budget-dashboard/alerts', [\App\Http\Controllers\BudgetDashboardController::class, 'alerts'])->middleware('permission:budget_manage_alerts')->name('budget-dashboard.alerts');
-        Route::get('budget-dashboard/trends', [\App\Http\Controllers\BudgetDashboardController::class, 'trends'])->middleware('permission:budget_generate_reports')->name('budget-dashboard.trends');
+        Route::get('api/budget-dashboard/overview', [BudgetDashboardController::class, 'overview'])->middleware('permission:budget_generate_reports')->name('budget-dashboard.overview');
+        Route::get('budget-dashboard/alerts', [BudgetDashboardController::class, 'alerts'])->middleware('permission:budget_manage_alerts')->name('budget-dashboard.alerts');
+        Route::get('budget-dashboard/trends', [BudgetDashboardController::class, 'trends'])->middleware('permission:budget_generate_reports')->name('budget-dashboard.trends');
 
         // Invoice routes
         Route::get('invoices', [InvoiceController::class, 'index'])->middleware('permission:invoice_view_any')->name('invoices.index');
@@ -1895,21 +1960,20 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::get('impersonate/{userId}', [ImpersonateController::class, 'start'])->name('impersonate.start');
         });
 
-
         // Zoom Meeting routes
-        Route::get('zoom-meetings', [\App\Http\Controllers\ZoomMeetingController::class, 'index'])->middleware('permission:zoom_meeting_view_any')->name('zoom-meetings.index');
-        Route::post('zoom-meetings', [\App\Http\Controllers\ZoomMeetingController::class, 'store'])->middleware('permission:zoom_meeting_create')->name('zoom-meetings.store');
-        Route::get('zoom-meetings/{zoomMeeting}', [\App\Http\Controllers\ZoomMeetingController::class, 'show'])->middleware('permission:zoom_meeting_view')->name('zoom-meetings.show');
-        Route::put('zoom-meetings/{zoomMeeting}', [\App\Http\Controllers\ZoomMeetingController::class, 'update'])->middleware('permission:zoom_meeting_update')->name('zoom-meetings.update');
-        Route::patch('zoom-meetings/{zoomMeeting}', [\App\Http\Controllers\ZoomMeetingController::class, 'update'])->middleware('permission:zoom_meeting_update');
-        Route::delete('zoom-meetings/{zoomMeeting}', [\App\Http\Controllers\ZoomMeetingController::class, 'destroy'])->middleware('permission:zoom_meeting_delete')->name('zoom-meetings.destroy');
+        Route::get('zoom-meetings', [ZoomMeetingController::class, 'index'])->middleware('permission:zoom_meeting_view_any')->name('zoom-meetings.index');
+        Route::post('zoom-meetings', [ZoomMeetingController::class, 'store'])->middleware('permission:zoom_meeting_create')->name('zoom-meetings.store');
+        Route::get('zoom-meetings/{zoomMeeting}', [ZoomMeetingController::class, 'show'])->middleware('permission:zoom_meeting_view')->name('zoom-meetings.show');
+        Route::put('zoom-meetings/{zoomMeeting}', [ZoomMeetingController::class, 'update'])->middleware('permission:zoom_meeting_update')->name('zoom-meetings.update');
+        Route::patch('zoom-meetings/{zoomMeeting}', [ZoomMeetingController::class, 'update'])->middleware('permission:zoom_meeting_update');
+        Route::delete('zoom-meetings/{zoomMeeting}', [ZoomMeetingController::class, 'destroy'])->middleware('permission:zoom_meeting_delete')->name('zoom-meetings.destroy');
 
-        Route::post('zoom-meetings/{zoomMeeting}/join', [\App\Http\Controllers\ZoomMeetingController::class, 'join'])->name('zoom-meetings.join');
-        Route::post('zoom-meetings/{zoomMeeting}/start', [\App\Http\Controllers\ZoomMeetingController::class, 'start'])->name('zoom-meetings.start');
+        Route::post('zoom-meetings/{zoomMeeting}/join', [ZoomMeetingController::class, 'join'])->name('zoom-meetings.join');
+        Route::post('zoom-meetings/{zoomMeeting}/start', [ZoomMeetingController::class, 'start'])->name('zoom-meetings.start');
 
         // Zoom Settings routes
-        Route::post('zoom/settings', [\App\Http\Controllers\Settings\ZoomSettingsController::class, 'update'])->middleware('permission:settings_manage')->name('zoom.settings.update');
-        Route::post('zoom/test-connection', [\App\Http\Controllers\Settings\ZoomSettingsController::class, 'testConnection'])->middleware('permission:settings_manage')->name('zoom.test-connection');
+        Route::post('zoom/settings', [ZoomSettingsController::class, 'update'])->middleware('permission:settings_manage')->name('zoom.settings.update');
+        Route::post('zoom/test-connection', [ZoomSettingsController::class, 'testConnection'])->middleware('permission:settings_manage')->name('zoom.test-connection');
 
         // Google Meeting routes
         Route::get('google-meetings', [GoogleMeetingController::class, 'index'])->middleware('permission:google_meeting_view_any')->name('google-meetings.index');
@@ -1923,111 +1987,105 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('google-meetings/{googleMeeting}/join', [GoogleMeetingController::class, 'join'])->name('google-meetings.join');
 
         // Google Meet Settings routes
-        Route::post('google-meet/settings', [\App\Http\Controllers\Settings\GoogleMeetSettingsController::class, 'update'])->middleware('permission:settings_manage')->name('google-meet.settings.update');
-        Route::post('google-meet/test-connection', [\App\Http\Controllers\Settings\GoogleMeetSettingsController::class, 'testConnection'])->middleware('permission:settings_manage')->name('google-meet.test-connection');
+        Route::post('google-meet/settings', [GoogleMeetSettingsController::class, 'update'])->middleware('permission:settings_manage')->name('google-meet.settings.update');
+        Route::post('google-meet/test-connection', [GoogleMeetSettingsController::class, 'testConnection'])->middleware('permission:settings_manage')->name('google-meet.test-connection');
 
         // Tax routes
-        Route::get('taxes', [\App\Http\Controllers\TaxController::class, 'index'])->middleware('permission:tax_view_any')->name('taxes.index');
-        Route::post('taxes', [\App\Http\Controllers\TaxController::class, 'store'])->middleware('permission:tax_create')->name('taxes.store');
-        Route::put('taxes/{tax}', [\App\Http\Controllers\TaxController::class, 'update'])->middleware('permission:tax_update')->name('taxes.update');
-        Route::delete('taxes/{tax}', [\App\Http\Controllers\TaxController::class, 'destroy'])->middleware('permission:tax_delete')->name('taxes.destroy');
+        Route::get('taxes', [TaxController::class, 'index'])->middleware('permission:tax_view_any')->name('taxes.index');
+        Route::post('taxes', [TaxController::class, 'store'])->middleware('permission:tax_create')->name('taxes.store');
+        Route::put('taxes/{tax}', [TaxController::class, 'update'])->middleware('permission:tax_update')->name('taxes.update');
+        Route::delete('taxes/{tax}', [TaxController::class, 'destroy'])->middleware('permission:tax_delete')->name('taxes.destroy');
 
         // Notes routes
-        Route::get('notes', [\App\Http\Controllers\NoteController::class, 'index'])->middleware('permission:note_view_any')->name('notes.index');
-        Route::post('notes', [\App\Http\Controllers\NoteController::class, 'store'])->middleware('permission:note_create')->name('notes.store');
-        Route::put('notes/{note}', [\App\Http\Controllers\NoteController::class, 'update'])->middleware('permission:note_update')->name('notes.update');
-        Route::delete('notes/{note}', [\App\Http\Controllers\NoteController::class, 'destroy'])->middleware('permission:note_delete')->name('notes.destroy');
+        Route::get('notes', [NoteController::class, 'index'])->middleware('permission:note_view_any')->name('notes.index');
+        Route::post('notes', [NoteController::class, 'store'])->middleware('permission:note_create')->name('notes.store');
+        Route::put('notes/{note}', [NoteController::class, 'update'])->middleware('permission:note_update')->name('notes.update');
+        Route::delete('notes/{note}', [NoteController::class, 'destroy'])->middleware('permission:note_delete')->name('notes.destroy');
 
-        //Calendar routes
-        Route::get('task-calendar', [\App\Http\Controllers\CalendarController::class, 'index'])->middleware('permission:task_calendar_view')->name('task-calendar.index');
-        Route::post('task-calendar/events', [\App\Http\Controllers\CalendarController::class, 'storeEvent'])->name('task-calendar.events.store');
+        // Calendar routes
+        Route::get('task-calendar', [CalendarController::class, 'index'])->middleware('permission:task_calendar_view')->name('task-calendar.index');
+        Route::post('task-calendar/events', [CalendarController::class, 'storeEvent'])->name('task-calendar.events.store');
 
         // Contract Types routes
-        Route::get('contract-types', [\App\Http\Controllers\ContractTypeController::class, 'index'])->middleware('permission:contract_type_view_any')->name('contract-types.index');
-        Route::post('contract-types', [\App\Http\Controllers\ContractTypeController::class, 'store'])->middleware('permission:contract_type_create')->name('contract-types.store');
-        Route::put('contract-types/{contractType}', [\App\Http\Controllers\ContractTypeController::class, 'update'])->middleware('permission:contract_type_update')->name('contract-types.update');
-        Route::delete('contract-types/{contractType}', [\App\Http\Controllers\ContractTypeController::class, 'destroy'])->middleware('permission:contract_type_delete')->name('contract-types.destroy');
-        Route::post('contract-types/reorder', [\App\Http\Controllers\ContractTypeController::class, 'reorder'])->middleware('permission:contract_type_update')->name('contract-types.reorder');
-        Route::put('contract-types/{contractType}/toggle-status', [\App\Http\Controllers\ContractTypeController::class, 'toggleStatus'])->middleware('permission:contract_type_update')->name('contract-types.toggle-status');
+        Route::get('contract-types', [ContractTypeController::class, 'index'])->middleware('permission:contract_type_view_any')->name('contract-types.index');
+        Route::post('contract-types', [ContractTypeController::class, 'store'])->middleware('permission:contract_type_create')->name('contract-types.store');
+        Route::put('contract-types/{contractType}', [ContractTypeController::class, 'update'])->middleware('permission:contract_type_update')->name('contract-types.update');
+        Route::delete('contract-types/{contractType}', [ContractTypeController::class, 'destroy'])->middleware('permission:contract_type_delete')->name('contract-types.destroy');
+        Route::post('contract-types/reorder', [ContractTypeController::class, 'reorder'])->middleware('permission:contract_type_update')->name('contract-types.reorder');
+        Route::put('contract-types/{contractType}/toggle-status', [ContractTypeController::class, 'toggleStatus'])->middleware('permission:contract_type_update')->name('contract-types.toggle-status');
 
         // Contracts routes
-        Route::get('contracts', [\App\Http\Controllers\ContractController::class, 'index'])->middleware('permission:contract_view_any')->name('contracts.index');
-        Route::get('contracts/create', [\App\Http\Controllers\ContractController::class, 'create'])->middleware('permission:contract_create')->name('contracts.create');
-        Route::post('contracts', [\App\Http\Controllers\ContractController::class, 'store'])->middleware('permission:contract_create')->name('contracts.store');
-        Route::get('contracts/{contract}', [\App\Http\Controllers\ContractController::class, 'show'])->middleware('permission:contract_view')->name('contracts.show');
-        Route::get('contracts/{contract}/edit', [\App\Http\Controllers\ContractController::class, 'edit'])->middleware('permission:contract_update')->name('contracts.edit');
-        Route::put('contracts/{contract}', [\App\Http\Controllers\ContractController::class, 'update'])->middleware('permission:contract_update')->name('contracts.update');
-        Route::delete('contracts/{contract}', [\App\Http\Controllers\ContractController::class, 'destroy'])->middleware('permission:contract_delete')->name('contracts.destroy');
-        Route::post('contracts/{contract}/duplicate', [\App\Http\Controllers\ContractController::class, 'duplicate'])->middleware('permission:contract_create')->name('contracts.duplicate');
-        Route::put('contracts/{contract}/status', [\App\Http\Controllers\ContractController::class, 'changeStatus'])->middleware('permission:contract_change_status')->name('contracts.change-status');
-        Route::get('contracts/{contract}/download', [\App\Http\Controllers\ContractController::class, 'download'])->middleware('permission:contract_download')->name('contracts.download');
-        Route::get('contracts/{contract}/preview', [\App\Http\Controllers\ContractController::class, 'preview'])->middleware('permission:contract_preview')->name('contracts.preview');
+        Route::get('contracts', [ContractController::class, 'index'])->middleware('permission:contract_view_any')->name('contracts.index');
+        Route::get('contracts/create', [ContractController::class, 'create'])->middleware('permission:contract_create')->name('contracts.create');
+        Route::post('contracts', [ContractController::class, 'store'])->middleware('permission:contract_create')->name('contracts.store');
+        Route::get('contracts/{contract}', [ContractController::class, 'show'])->middleware('permission:contract_view')->name('contracts.show');
+        Route::get('contracts/{contract}/edit', [ContractController::class, 'edit'])->middleware('permission:contract_update')->name('contracts.edit');
+        Route::put('contracts/{contract}', [ContractController::class, 'update'])->middleware('permission:contract_update')->name('contracts.update');
+        Route::delete('contracts/{contract}', [ContractController::class, 'destroy'])->middleware('permission:contract_delete')->name('contracts.destroy');
+        Route::post('contracts/{contract}/duplicate', [ContractController::class, 'duplicate'])->middleware('permission:contract_create')->name('contracts.duplicate');
+        Route::put('contracts/{contract}/status', [ContractController::class, 'changeStatus'])->middleware('permission:contract_change_status')->name('contracts.change-status');
+        Route::get('contracts/{contract}/download', [ContractController::class, 'download'])->middleware('permission:contract_download')->name('contracts.download');
+        Route::get('contracts/{contract}/preview', [ContractController::class, 'preview'])->middleware('permission:contract_preview')->name('contracts.preview');
 
         // Contract Notes routes
-        Route::post('contracts/{contract}/notes', [\App\Http\Controllers\ContractController::class, 'noteStore'])->middleware('permission:contract_note_create')->name('contract-notes.store');
-        Route::put('contracts/{contract}/notes/{note}', [\App\Http\Controllers\ContractController::class, 'noteUpdate'])->middleware('permission:contract_note_update')->name('contract-notes.update');
-        Route::delete('contracts/{contract}/notes/{note}', [\App\Http\Controllers\ContractController::class, 'noteDestroy'])->middleware('permission:contract_note_delete')->name('contract-notes.destroy');
+        Route::post('contracts/{contract}/notes', [ContractController::class, 'noteStore'])->middleware('permission:contract_note_create')->name('contract-notes.store');
+        Route::put('contracts/{contract}/notes/{note}', [ContractController::class, 'noteUpdate'])->middleware('permission:contract_note_update')->name('contract-notes.update');
+        Route::delete('contracts/{contract}/notes/{note}', [ContractController::class, 'noteDestroy'])->middleware('permission:contract_note_delete')->name('contract-notes.destroy');
 
         // Contract Comments routes
-        Route::post('contracts/{contract}/comments', [\App\Http\Controllers\ContractController::class, 'commentStore'])->middleware('permission:contract_comment_create')->name('contract-comments.store');
-        Route::put('contract-comments/{comment}', [\App\Http\Controllers\ContractController::class, 'commentUpdate'])->middleware('permission:contract_comment_update')->name('contract-comments.update');
-        Route::delete('contract-comments/{comment}', [\App\Http\Controllers\ContractController::class, 'commentDestroy'])->middleware('permission:contract_comment_delete')->name('contract-comments.destroy');
+        Route::post('contracts/{contract}/comments', [ContractController::class, 'commentStore'])->middleware('permission:contract_comment_create')->name('contract-comments.store');
+        Route::put('contract-comments/{comment}', [ContractController::class, 'commentUpdate'])->middleware('permission:contract_comment_update')->name('contract-comments.update');
+        Route::delete('contract-comments/{comment}', [ContractController::class, 'commentDestroy'])->middleware('permission:contract_comment_delete')->name('contract-comments.destroy');
 
         // Contract Attachments routes
-        Route::post('contracts/{contract}/attachments', [\App\Http\Controllers\ContractController::class, 'fileUpload'])->middleware('permission:contract_attachment_create')->name('contract-attachments.store');
-        Route::delete('contract-attachments/{attachment}', [\App\Http\Controllers\ContractController::class, 'fileDelete'])->middleware('permission:contract_attachment_delete')->name('contract-attachments.destroy');
-        Route::get('contract-attachments/{attachment}/download', [\App\Http\Controllers\ContractController::class, 'fileDownload'])->middleware('permission:contract_attachment_download')->name('contract-attachments.download');
+        Route::post('contracts/{contract}/attachments', [ContractController::class, 'fileUpload'])->middleware('permission:contract_attachment_create')->name('contract-attachments.store');
+        Route::delete('contract-attachments/{attachment}', [ContractController::class, 'fileDelete'])->middleware('permission:contract_attachment_delete')->name('contract-attachments.destroy');
+        Route::get('contract-attachments/{attachment}/download', [ContractController::class, 'fileDownload'])->middleware('permission:contract_attachment_download')->name('contract-attachments.download');
 
         // Contract Signature routes
-        Route::post('contracts/{contract}/signature', [\App\Http\Controllers\ContractController::class, 'signatureStore'])->middleware('permission:contract_signature')->name('contracts.signature.store');
-        Route::post('google-calendar/sync', [\App\Http\Controllers\GoogleCalendarController::class, 'syncEvents'])->name('google-calendar.sync');
+        Route::post('contracts/{contract}/signature', [ContractController::class, 'signatureStore'])->middleware('permission:contract_signature')->name('contracts.signature.store');
+        Route::post('google-calendar/sync', [GoogleCalendarController::class, 'syncEvents'])->name('google-calendar.sync');
 
         // Project Report routes
-        Route::get('project-reports', [\App\Http\Controllers\ProjectReportController::class, 'index'])->middleware('permission:project_report_view_any')->name('project-reports.index');
-        Route::get('project-reports/milestone-report', [\App\Http\Controllers\ProjectReportController::class, 'milestoneReport'])->middleware('permission:project_report_view_any')->name('project-reports.milestone');
-        Route::get('project-reports/milestone/{milestone}/stats', [\App\Http\Controllers\ProjectReportController::class, 'milestoneStats'])->middleware('permission:project_report_view_any')->name('project-reports.milestone.stats');
-        Route::get('project-reports/milestone/{milestone}/export', [\App\Http\Controllers\ProjectReportController::class, 'exportMilestone'])->middleware('permission:project_report_export')->name('project-reports.milestone.export');
-        Route::get('project-reports/{project}', [\App\Http\Controllers\ProjectReportController::class, 'show'])->middleware('permission:project_report_view')->name('project-reports.show');
-        Route::post('project-reports/{project}/tasks', [\App\Http\Controllers\ProjectReportController::class, 'getTasksData'])->middleware('permission:project_report_view')->name('project-reports.tasks');
-        Route::get('project-reports/{project}/export', [\App\Http\Controllers\ProjectReportController::class, 'export'])->middleware('permission:project_report_export')->name('project-reports.export');
+        Route::get('project-reports', [ProjectReportController::class, 'index'])->middleware('permission:project_report_view_any')->name('project-reports.index');
+        Route::get('project-reports/milestone-report', [ProjectReportController::class, 'milestoneReport'])->middleware('permission:project_report_view_any')->name('project-reports.milestone');
+        Route::get('project-reports/milestone/{milestone}/stats', [ProjectReportController::class, 'milestoneStats'])->middleware('permission:project_report_view_any')->name('project-reports.milestone.stats');
+        Route::get('project-reports/milestone/{milestone}/export', [ProjectReportController::class, 'exportMilestone'])->middleware('permission:project_report_export')->name('project-reports.milestone.export');
+        Route::get('project-reports/{project}', [ProjectReportController::class, 'show'])->middleware('permission:project_report_view')->name('project-reports.show');
+        Route::post('project-reports/{project}/tasks', [ProjectReportController::class, 'getTasksData'])->middleware('permission:project_report_view')->name('project-reports.tasks');
+        Route::get('project-reports/{project}/export', [ProjectReportController::class, 'export'])->middleware('permission:project_report_export')->name('project-reports.export');
 
         // ToDo routes
-        Route::get('todos', [\App\Http\Controllers\TodoController::class, 'index'])->middleware('permission:todo_view_any')->name('todos.index');
-        Route::post('todos', [\App\Http\Controllers\TodoController::class, 'store'])->middleware('permission:todo_create')->name('todos.store');
-        Route::get('todos/{todo}', [\App\Http\Controllers\TodoController::class, 'show'])->middleware('permission:todo_view')->name('todos.show');
-        Route::get('todos/{todo}/edit', [\App\Http\Controllers\TodoController::class, 'edit'])->middleware('permission:todo_update')->name('todos.edit');
-        Route::put('todos/{todo}', [\App\Http\Controllers\TodoController::class, 'update'])->middleware('permission:todo_update')->name('todos.update');
-        Route::delete('todos/{todo}', [\App\Http\Controllers\TodoController::class, 'destroy'])->middleware('permission:todo_delete')->name('todos.destroy');
-        Route::patch('todos/{todo}/status', [\App\Http\Controllers\TodoController::class, 'updateStatus'])->middleware('permission:todo_status_update')->name('todos.update-status');
-        Route::post('todos/{todo}/members', [\App\Http\Controllers\TodoController::class, 'updateMembers'])->middleware('permission:todo_manage_members')->name('todos.update-members');
+        Route::get('todos', [TodoController::class, 'index'])->middleware('permission:todo_view_any')->name('todos.index');
+        Route::post('todos', [TodoController::class, 'store'])->middleware('permission:todo_create')->name('todos.store');
+        Route::get('todos/{todo}', [TodoController::class, 'show'])->middleware('permission:todo_view')->name('todos.show');
+        Route::get('todos/{todo}/edit', [TodoController::class, 'edit'])->middleware('permission:todo_update')->name('todos.edit');
+        Route::put('todos/{todo}', [TodoController::class, 'update'])->middleware('permission:todo_update')->name('todos.update');
+        Route::delete('todos/{todo}', [TodoController::class, 'destroy'])->middleware('permission:todo_delete')->name('todos.destroy');
+        Route::patch('todos/{todo}/status', [TodoController::class, 'updateStatus'])->middleware('permission:todo_status_update')->name('todos.update-status');
+        Route::post('todos/{todo}/members', [TodoController::class, 'updateMembers'])->middleware('permission:todo_manage_members')->name('todos.update-members');
 
         // ToDo Comments routes
-        Route::post('todos/{todo}/comments', [\App\Http\Controllers\TodoCommentController::class, 'store'])->middleware('permission:todo_comment_create')->name('todo-comments.store');
-        Route::put('todo-comments/{todoComment}', [\App\Http\Controllers\TodoCommentController::class, 'update'])->middleware('permission:todo_comment_update')->name('todo-comments.update');
-        Route::delete('todo-comments/{todoComment}', [\App\Http\Controllers\TodoCommentController::class, 'destroy'])->middleware('permission:todo_comment_delete')->name('todo-comments.destroy');
+        Route::post('todos/{todo}/comments', [TodoCommentController::class, 'store'])->middleware('permission:todo_comment_create')->name('todo-comments.store');
+        Route::put('todo-comments/{todoComment}', [TodoCommentController::class, 'update'])->middleware('permission:todo_comment_update')->name('todo-comments.update');
+        Route::delete('todo-comments/{todoComment}', [TodoCommentController::class, 'destroy'])->middleware('permission:todo_comment_delete')->name('todo-comments.destroy');
 
         // Todo Attachments
-        Route::post('todos/{todo}/attachments', [\App\Http\Controllers\TodoAttachmentController::class, 'store'])->middleware('permission:todo_attachment_create')->name('todo-attachments.store');
-        Route::delete('todo-attachments/{todoAttachment}', [\App\Http\Controllers\TodoAttachmentController::class, 'destroy'])->middleware('permission:todo_attachment_delete')->name('todo-attachments.destroy');
-        Route::get('todo-attachments/{todoAttachment}/download', [\App\Http\Controllers\TodoAttachmentController::class, 'download'])->middleware('permission:todo_attachment_download')->name('todo-attachments.download');
+        Route::post('todos/{todo}/attachments', [TodoAttachmentController::class, 'store'])->middleware('permission:todo_attachment_create')->name('todo-attachments.store');
+        Route::delete('todo-attachments/{todoAttachment}', [TodoAttachmentController::class, 'destroy'])->middleware('permission:todo_attachment_delete')->name('todo-attachments.destroy');
+        Route::get('todo-attachments/{todoAttachment}/download', [TodoAttachmentController::class, 'download'])->middleware('permission:todo_attachment_download')->name('todo-attachments.download');
     }); // End plan.access middleware group
-        Route::post('impersonate/leave', [ImpersonateController::class, 'leave'])->name('impersonate.leave');
+    Route::post('impersonate/leave', [ImpersonateController::class, 'leave'])->name('impersonate.leave');
 });
 
-
-require __DIR__ . '/settings.php';
-require __DIR__ . '/auth.php';
+require __DIR__.'/settings.php';
+require __DIR__.'/auth.php';
 
 Route::match(['GET', 'POST'], 'payments/easebuzz/success', [EasebuzzPaymentController::class, 'success'])->name('easebuzz.success');
 Route::post('payments/easebuzz/callback', [EasebuzzPaymentController::class, 'callback'])->name('easebuzz.callback');
-
-
-
-
 
 // Cookie consent routes
 Route::post('/cookie-consent/store', [CookieConsentController::class, 'store'])->name('cookie.consent.store');
 Route::get('/cookie-consent/download', [CookieConsentController::class, 'download'])->name('cookie.consent.download');
 
 // Invoice preview route
-
