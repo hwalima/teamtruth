@@ -55,7 +55,7 @@ class InventoryProductController extends Controller
                 'all' => InventoryProduct::query()->count(),
                 'active' => InventoryProduct::query()->where('is_active', true)->count(),
             ],
-            'canManage' => $this->can($company, 'erp.inventory.manage'),
+            'canManage' => $this->can($company, 'erp.inventory.products.manage'),
         ]);
     }
 
@@ -134,7 +134,7 @@ class InventoryProductController extends Controller
                     'currency_code' => $price->currency_code,
                     'valid_from' => $price->valid_from?->toDateString(),
                 ]),
-            'canManage' => $this->can($company, 'erp.inventory.manage'),
+            'canManage' => $this->can($company, 'erp.inventory.products.manage'),
         ]);
     }
 
@@ -465,7 +465,7 @@ class InventoryProductController extends Controller
 
     private function authorize(Company $company): void
     {
-        app(ErpRoleService::class)->authorize($company, request()->user(), 'erp.inventory.manage');
+        app(ErpRoleService::class)->authorize($company, request()->user(), 'erp.inventory.products.manage');
     }
 
     private function audit(Company $company, Request $request, string $event, InventoryProduct $product, array $changes): void

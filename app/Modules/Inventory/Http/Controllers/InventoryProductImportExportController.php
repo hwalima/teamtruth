@@ -51,7 +51,7 @@ class InventoryProductImportExportController extends Controller
     public function previewImport(Request $request): JsonResponse
     {
         $company = app(CompanyContext::class)->requireActiveCompany();
-        app(ErpRoleService::class)->authorize($company, $request->user(), 'erp.inventory.manage');
+        app(ErpRoleService::class)->authorize($company, $request->user(), 'erp.inventory.products.manage');
 
         $validated = $request->validate([
             'file' => ['required', 'file', 'mimes:xlsx,xls,csv', 'max:10240'],
@@ -79,7 +79,7 @@ class InventoryProductImportExportController extends Controller
     public function import(Request $request): JsonResponse
     {
         $company = app(CompanyContext::class)->requireActiveCompany();
-        app(ErpRoleService::class)->authorize($company, $request->user(), 'erp.inventory.manage');
+        app(ErpRoleService::class)->authorize($company, $request->user(), 'erp.inventory.products.manage');
 
         $validated = $request->validate([
             'file' => ['required', 'file', 'mimes:xlsx,xls,csv', 'max:10240'],

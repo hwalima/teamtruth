@@ -517,7 +517,7 @@ For each subsidiary, collect before go-live:
 
 ## 14. Progress Tracker
 
-_Last reviewed: 27 November 2026. 284 automated tests pass._
+_Last reviewed: 30 November 2026. 287 automated tests pass._
 
 Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not started
 
@@ -643,6 +643,7 @@ Found while reviewing the code on 22 November 2026, most valuable first.
 
 ## 18. Change log
 
+- **30 Nov 2026:** Product catalogue rights. Creating, editing, importing and deleting products now has its own permission, *Create, edit, import and delete products* (`erp.inventory.products.manage`), split from *Manage inventory setup* (which keeps units, categories, warehouses and locations). The Procurement Officer role gets it by default, and any role that can manage purchasing or inventory setup has it automatically, so existing procurement roles (including custom ones such as a "Procurement Manager") gain full product CRUD with no migration. View-only inventory roles still cannot change products.
 - **27 Nov 2026:** New ERP look and feel, applied to every ERP page through `resources/css/erp.css` and the shared blocks in `components/hrm/ui.tsx`.
     - **Page:** a slow aurora and grid backdrop, and sections that rise in one after another as a page opens.
     - **Cards:** glass cards with a soft highlight. Clickable cards lift and pick up a gold edge.

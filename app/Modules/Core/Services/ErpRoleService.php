@@ -53,6 +53,7 @@ class ErpRoleService
             'Inventory' => [
                 'erp.inventory.view' => 'View inventory and stock',
                 'erp.inventory.manage' => 'Manage inventory setup',
+                'erp.inventory.products.manage' => 'Create, edit, import and delete products',
                 'erp.stock.manage' => 'Post stock movements',
             ],
             'Finance' => [
@@ -191,13 +192,15 @@ class ErpRoleService
                 'erp.inventory.manage',
                 'erp.stock.manage',
             ],
-            // Day-to-day buying: vendors, quotations, purchase orders and receipts. Paying
-            // suppliers and changing stock setup stay with finance and the stores manager.
+            // Day-to-day buying: vendors, quotations, purchase orders, receipts and the product
+            // catalogue. Paying suppliers and stock setup (warehouses, locations, units) stay
+            // with finance and the stores manager.
             'procurement-officer' => [
                 ...self::BASELINE_PERMISSIONS,
                 'erp.purchase.view',
                 'erp.purchase.manage',
                 'erp.inventory.view',
+                'erp.inventory.products.manage',
             ],
             // Daily transactions: invoices, customer payments, vendor bills and payments, bank
             // lines. No ledger setup, journals, period locks, reports or approving fund requests.
@@ -293,6 +296,13 @@ class ErpRoleService
 
         if (in_array('erp.banking.manage', $permissions, true) || in_array('erp.banking.approve', $permissions, true)) {
             $permissions[] = 'erp.banking.view';
+        }
+
+        // Whoever buys or sets up stock keeps the product catalogue: this lets existing
+        // procurement roles (and custom ones like "Procurement Manager") manage products.
+        if (in_array('erp.purchase.manage', $permissions, true) || in_array('erp.inventory.manage', $permissions, true)) {
+            $permissions[] = 'erp.inventory.products.manage';
+            $permissions[] = 'erp.inventory.view';
         }
 
         return array_values(array_unique($permissions));

@@ -155,13 +155,13 @@ Route::middleware(['auth', 'verified'])->prefix('erp')->name('erp.')->group(func
             ->middleware('erp.permission:erp.inventory.view')
             ->name('inventory.products.index');
         Route::get('inventory/products/create', [\App\Modules\Inventory\Http\Controllers\InventoryProductController::class, 'create'])
-            ->middleware('erp.permission:erp.inventory.manage')
+            ->middleware('erp.permission:erp.inventory.products.manage')
             ->name('inventory.products.create');
         Route::get('inventory/products/pdf', [\App\Modules\Inventory\Http\Controllers\InventoryProductController::class, 'pdf'])
             ->middleware('erp.permission:erp.inventory.view')
             ->name('inventory.products.pdf');
         Route::post('inventory/products', [\App\Modules\Inventory\Http\Controllers\InventoryProductController::class, 'store'])
-            ->middleware('erp.permission:erp.inventory.manage')
+            ->middleware('erp.permission:erp.inventory.products.manage')
             ->name('inventory.products.store');
         Route::get('inventory/products/{product}', [\App\Modules\Inventory\Http\Controllers\InventoryProductController::class, 'show'])
             ->whereNumber('product')
@@ -169,15 +169,15 @@ Route::middleware(['auth', 'verified'])->prefix('erp')->name('erp.')->group(func
             ->name('inventory.products.show');
         Route::get('inventory/products/{product}/edit', [\App\Modules\Inventory\Http\Controllers\InventoryProductController::class, 'edit'])
             ->whereNumber('product')
-            ->middleware('erp.permission:erp.inventory.manage')
+            ->middleware('erp.permission:erp.inventory.products.manage')
             ->name('inventory.products.edit');
         Route::put('inventory/products/{product}', [\App\Modules\Inventory\Http\Controllers\InventoryProductController::class, 'update'])
             ->whereNumber('product')
-            ->middleware('erp.permission:erp.inventory.manage')
+            ->middleware('erp.permission:erp.inventory.products.manage')
             ->name('inventory.products.update');
         Route::delete('inventory/products/{product}', [\App\Modules\Inventory\Http\Controllers\InventoryProductController::class, 'destroy'])
             ->whereNumber('product')
-            ->middleware('erp.permission:erp.inventory.manage')
+            ->middleware('erp.permission:erp.inventory.products.manage')
             ->name('inventory.products.destroy');
         Route::post('inventory/warehouses', [\App\Modules\Inventory\Http\Controllers\InventorySetupController::class, 'storeWarehouse'])
             ->middleware('erp.permission:erp.inventory.manage')
@@ -278,10 +278,10 @@ Route::middleware(['auth', 'verified'])->prefix('erp')->name('erp.')->group(func
             ->middleware('erp.permission:erp.inventory.view')
             ->name('inventory.products.template');
         Route::post('inventory/products/import', [\App\Modules\Inventory\Http\Controllers\InventoryProductImportExportController::class, 'import'])
-            ->middleware('erp.permission:erp.inventory.manage')
+            ->middleware('erp.permission:erp.inventory.products.manage')
             ->name('inventory.products.import');
         Route::post('inventory/products/import/preview', [\App\Modules\Inventory\Http\Controllers\InventoryProductImportExportController::class, 'previewImport'])
-            ->middleware('erp.permission:erp.inventory.manage')
+            ->middleware('erp.permission:erp.inventory.products.manage')
             ->name('inventory.products.import.preview');
 
         Route::get('purchase', [\App\Modules\Purchase\Http\Controllers\PurchaseController::class, 'index'])
