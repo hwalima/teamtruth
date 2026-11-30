@@ -259,8 +259,10 @@ Route::middleware(['auth', 'verified'])->prefix('erp')->name('erp.')->group(func
                 Route::put('accounts/{account}', [$banking, 'updateAccount'])->name('accounts.update');
                 Route::delete('accounts/{account}', [$banking, 'destroyAccount'])->name('accounts.destroy');
                 Route::post('accounts/{account}/transactions', [$banking, 'storeTransaction'])->name('transactions.store');
+                Route::put('transactions/{transaction}', [$banking, 'updateTransaction'])->name('transactions.update');
                 Route::delete('transactions/{transaction}', [$banking, 'destroyTransaction'])->name('transactions.destroy');
                 Route::post('transfers', [$banking, 'storeTransfer'])->name('transfers.store');
+                Route::put('transfers/{transfer}', [$banking, 'updateTransfer'])->name('transfers.update');
                 Route::delete('transfers/{transfer}', [$banking, 'destroyTransfer'])->name('transfers.destroy');
 
                 Route::get('imports', [$imports, 'index'])->name('imports.index');

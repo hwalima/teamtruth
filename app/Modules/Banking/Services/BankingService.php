@@ -15,7 +15,10 @@ use Illuminate\Validation\ValidationException;
 /** Accounts, hand-entered lines and transfers between group companies. */
 class BankingService
 {
-    public function __construct(private BankingAccess $access) {}
+    public function __construct(
+        private BankingAccess $access,
+        private BankingAudit $trail,
+    ) {}
 
     public function createAccount(User $user, array $data): BankAccount
     {
@@ -53,9 +56,23 @@ class BankingService
         } elseif (array_key_exists('opening_balance', $data) && Money::cents($data['opening_balance']) !== Money::cents($account->opening_balance)) {
             throw ValidationException::withMessages(['opening_balance' => 'The opening balance cannot change once the account has lines: every balance on the statement depends on it.']);
         }
+        $snapshot = fn () => array_intersect_key([
+            'account_name' => $account->account_name,
+            'status' => $account->status,
+            'notes' => $account->notes,
+            'currency' => $account->currency,
+            'opening_balance' => Money::decimal(Money::cents($account->opening_balance)),
+            'opening_date' => $account->opening_date?->toDateString(),
+        ], $changes);
+        $before = $snapshot();
         $account->update($changes);
+        $account->refresh();
+        $diff = BankingAudit::diff($before, $snapshot());
+        if ($diff !== []) {
+            $this->trail->account('banking.account.updated', $account, $user, $diff, ['summary' => 'Account '.$account->account_number.' details changed']);
+        }
 
-        return $account->refresh();
+        return $account;
     }
 
     public function deleteAccount(User $user, BankAccount $account): void
@@ -76,31 +93,80 @@ class BankingService
         }
         $isCredit = $data['direction'] === 'credit';
 
-        return DB::transaction(fn () => BankTransaction::query()->create([
-            'account_id' => $account->id,
-            'transaction_date' => $data['transaction_date'],
-            'sequence' => $account->nextSequence(),
-            'type' => filled($data['type'] ?? null) ? trim($data['type']) : ($isCredit ? 'Cash Dep' : 'Cash Wdl'),
-            'description' => $data['description'] ?? null,
-            'reference' => $data['reference'] ?? null,
-            'debit' => Money::decimal($isCredit ? 0 : $amount),
-            'credit' => Money::decimal($isCredit ? $amount : 0),
-            'created_by' => $user->id,
-        ]));
+        return DB::transaction(function () use ($user, $account, $data, $isCredit, $amount) {
+            $line = BankTransaction::query()->create([
+                'account_id' => $account->id,
+                'transaction_date' => $data['transaction_date'],
+                'sequence' => $account->nextSequence(),
+                'type' => filled($data['type'] ?? null) ? trim($data['type']) : ($isCredit ? 'Cash Dep' : 'Cash Wdl'),
+                'description' => $data['description'] ?? null,
+                'reference' => $data['reference'] ?? null,
+                'debit' => Money::decimal($isCredit ? 0 : $amount),
+                'credit' => Money::decimal($isCredit ? $amount : 0),
+                'created_by' => $user->id,
+            ]);
+            $this->trail->line('banking.line.created', $line, $user);
+
+            return $line;
+        });
     }
 
-    /** Only lines entered here: imported lines go with their import, transfers with the transfer. */
-    public function deleteTransaction(User $user, BankTransaction $line): void
+    /**
+     * Changes a hand-entered or imported line. Transfer lines change through
+     * their transfer so both sides stay equal; a reconciled line keeps its
+     * amount and date until the reconciliation is undone. The reason and every
+     * changed value go on the account's paper trail.
+     */
+    public function updateTransaction(User $user, BankTransaction $line, array $data): BankTransaction
     {
         $this->access->authorize($user, $line->account, 'erp.banking.manage');
-        if (! $line->isManual()) {
-            throw ValidationException::withMessages([
-                'transaction' => $line->transfer_id
-                    ? 'This line is part of a transfer. Delete the transfer to remove both sides.'
-                    : 'Imported lines stay as the statement had them. Undo the import to remove them.',
-            ]);
+        if ($line->transfer_id) {
+            throw ValidationException::withMessages(['transaction' => 'This line is part of a transfer. Edit the transfer so both sides change together.']);
         }
-        $line->delete();
+        $amount = Money::cents($data['amount']);
+        if ($amount <= 0) {
+            throw ValidationException::withMessages(['amount' => 'Enter an amount above zero.']);
+        }
+        $isCredit = $data['direction'] === 'credit';
+        $before = BankingAudit::lineValues($line);
+        $after = [
+            'transaction_date' => substr((string) $data['transaction_date'], 0, 10),
+            'type' => filled($data['type'] ?? null) ? trim($data['type']) : null,
+            'description' => filled($data['description'] ?? null) ? trim($data['description']) : null,
+            'reference' => filled($data['reference'] ?? null) ? trim($data['reference']) : null,
+            'debit' => Money::decimal($isCredit ? 0 : $amount),
+            'credit' => Money::decimal($isCredit ? $amount : 0),
+        ];
+        $changes = BankingAudit::diff($before, $after);
+        if ($changes === []) {
+            throw ValidationException::withMessages(['transaction' => 'Nothing was changed.']);
+        }
+        if ($line->reconciled_at !== null && array_intersect(array_keys($changes), ['transaction_date', 'debit', 'credit']) !== []) {
+            throw ValidationException::withMessages(['amount' => 'This line is reconciled, so its date and amount are locked. Undo the reconciliation first.']);
+        }
+
+        DB::transaction(function () use ($user, $line, $after, $changes, $data): void {
+            $line->update($after);
+            $this->trail->line('banking.line.updated', $line, $user, $changes, $data['reason'] ?? null);
+        });
+
+        return $line->refresh();
+    }
+
+    /** Hand-entered or imported lines; transfers go with their transfer. The deleted values stay on the trail. */
+    public function deleteTransaction(User $user, BankTransaction $line, ?string $reason = null): void
+    {
+        $this->access->authorize($user, $line->account, 'erp.banking.manage');
+        if ($line->transfer_id) {
+            throw ValidationException::withMessages(['transaction' => 'This line is part of a transfer. Delete the transfer to remove both sides.']);
+        }
+        if ($line->reconciled_at !== null) {
+            throw ValidationException::withMessages(['transaction' => 'This line is reconciled. Undo the reconciliation before deleting it.']);
+        }
+        DB::transaction(function () use ($user, $line, $reason): void {
+            $this->trail->line('banking.line.deleted', $line, $user, BankingAudit::diff(BankingAudit::lineValues($line), array_fill_keys(array_keys(BankingAudit::LINE_FIELDS), null)), $reason);
+            $line->delete();
+        });
     }
 
     /**
@@ -153,16 +219,73 @@ class BankingService
                     'created_by' => $user->id,
                 ]);
             }
+            $this->trail->transfer('banking.transfer.created', $transfer, $user);
 
             return $transfer;
         });
+    }
+
+    /**
+     * Changes a transfer's date, amount, description or reference on both
+     * statements at once. A transfer paid out for a fund request keeps the
+     * approved amount.
+     */
+    public function updateTransfer(User $user, BankTransfer $transfer, array $data): BankTransfer
+    {
+        $transfer->load(['fromAccount.company:id,name', 'toAccount.company:id,name']);
+        $this->access->authorize($user, $transfer->fromAccount, 'erp.banking.manage');
+        $this->access->authorize($user, $transfer->toAccount, 'erp.banking.manage');
+        $amount = Money::cents($data['amount']);
+        if ($amount <= 0) {
+            throw ValidationException::withMessages(['amount' => 'Enter an amount above zero.']);
+        }
+
+        $before = [
+            'transfer_date' => $transfer->transfer_date->toDateString(),
+            'amount' => Money::decimal(Money::cents($transfer->amount)),
+            'description' => $transfer->description,
+            'reference' => $transfer->reference,
+        ];
+        $after = [
+            'transfer_date' => substr((string) $data['transfer_date'], 0, 10),
+            'amount' => Money::decimal($amount),
+            'description' => filled($data['description'] ?? null) ? trim($data['description']) : null,
+            'reference' => filled($data['reference'] ?? null) ? trim($data['reference']) : null,
+        ];
+        $changes = BankingAudit::diff($before, $after);
+        if ($changes === []) {
+            throw ValidationException::withMessages(['transfer' => 'Nothing was changed.']);
+        }
+        if (isset($changes['amount']) && FundRequest::query()->where('transfer_id', $transfer->id)->exists()) {
+            throw ValidationException::withMessages(['amount' => 'This transfer paid an approved fund request, so its amount cannot change. Delete the transfer and pay the request again instead.']);
+        }
+
+        DB::transaction(function () use ($user, $transfer, $after, $changes, $amount, $data): void {
+            $transfer->update($after);
+            $note = filled($after['description']) ? ' · '.$after['description'] : '';
+            foreach ($transfer->transactions()->get() as $line) {
+                $isOut = (int) $line->account_id === (int) $transfer->from_account_id;
+                $other = $isOut ? $transfer->toAccount : $transfer->fromAccount;
+                $line->update([
+                    'transaction_date' => $after['transfer_date'],
+                    'description' => 'Transfer '.($isOut ? 'to' : 'from')." {$other->company->name} ({$other->account_number}){$note}",
+                    'reference' => $after['reference'],
+                    'debit' => Money::decimal($isOut ? $amount : 0),
+                    'credit' => Money::decimal($isOut ? 0 : $amount),
+                ]);
+            }
+            $this->trail->transfer('banking.transfer.updated', $transfer, $user, $changes, $data['reason'] ?? null);
+        });
+
+        return $transfer->refresh();
     }
 
     public function deleteTransfer(User $user, BankTransfer $transfer): void
     {
         $this->access->authorize($user, $transfer->fromAccount, 'erp.banking.manage');
         $this->access->authorize($user, $transfer->toAccount, 'erp.banking.manage');
-        DB::transaction(function () use ($transfer): void {
+        DB::transaction(function () use ($transfer, $user): void {
+            $this->trail->transfer('banking.transfer.deleted', $transfer, $user);
             // An approved request whose transfer is removed goes back to waiting for its transfer.
             FundRequest::query()->where('transfer_id', $transfer->id)->update([
                 'status' => FundRequest::APPROVED, 'transfer_id' => null, 'transferred_by' => null, 'transferred_at' => null,

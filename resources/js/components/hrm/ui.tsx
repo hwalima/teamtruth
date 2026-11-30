@@ -35,7 +35,17 @@ export function Page({ title, subtitle, actions, children }: { title: string; su
     );
 }
 
-export function Card({ title, actions, children, className = '' }: { title?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string }) {
+export function Card({
+    title,
+    actions,
+    children,
+    className = '',
+}: {
+    title?: ReactNode;
+    actions?: ReactNode;
+    children: ReactNode;
+    className?: string;
+}) {
     return (
         <section className={`bg-card/70 space-y-5 rounded-2xl border p-4 sm:p-6 ${className}`}>
             {(title || actions) && (
@@ -80,7 +90,9 @@ export function Hero({
             <div className="flex flex-wrap items-end justify-between gap-6">
                 <div className="max-w-2xl min-w-0">
                     {eyebrow && (
-                        <div className="erp-hero-chip mb-4 inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs text-white/85">{eyebrow}</div>
+                        <div className="erp-hero-chip mb-4 inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs text-white/85">
+                            {eyebrow}
+                        </div>
                     )}
                     <h1 className="text-3xl font-bold tracking-tight text-white sm:text-4xl">
                         {title}
@@ -101,7 +113,9 @@ export function Hero({
                         const body = (
                             <>
                                 {stat.icon && (
-                                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/10 text-[#E3B448]">{stat.icon}</span>
+                                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/10 text-[#E3B448]">
+                                        {stat.icon}
+                                    </span>
                                 )}
                                 <span className="min-w-0">
                                     <span className="block truncate text-xs text-white/60">{stat.label}</span>
@@ -146,7 +160,17 @@ export function TextInput({
     onChange,
     type = 'text',
     ...rest
-}: { value: string | number | null | undefined; onChange: (value: string) => void; type?: string; placeholder?: string; min?: string | number; max?: string | number; step?: string; required?: boolean }) {
+}: {
+    value: string | number | null | undefined;
+    onChange: (value: string) => void;
+    type?: string;
+    placeholder?: string;
+    min?: string | number;
+    max?: string | number;
+    step?: string;
+    required?: boolean;
+    disabled?: boolean;
+}) {
     return <input type={type} value={value ?? ''} onChange={(e) => onChange(e.target.value)} className={inputClass} {...rest} />;
 }
 
@@ -159,16 +183,18 @@ export function Select({
     onChange,
     options,
     placeholder,
+    disabled,
 }: {
     value: string | number | null | undefined;
     onChange: (value: string) => void;
     options: Options | { value: string | number; label: string }[];
     placeholder?: string;
+    disabled?: boolean;
 }) {
     const list = Array.isArray(options) ? options : Object.entries(options).map(([value, label]) => ({ value, label }));
 
     return (
-        <select value={value ?? ''} onChange={(e) => onChange(e.target.value)} className={inputClass}>
+        <select value={value ?? ''} onChange={(e) => onChange(e.target.value)} className={inputClass} disabled={disabled}>
             {placeholder !== undefined && <option value="">{placeholder}</option>}
             {list.map((option) => (
                 <option key={option.value} value={option.value}>
@@ -253,7 +279,7 @@ export function Pagination<T>({ page }: { page: Paginated<T> }) {
 export function Detail({ label, value }: { label: string; value: ReactNode }) {
     return (
         <div>
-            <dt className="text-muted-foreground text-xs uppercase tracking-wide">{label}</dt>
+            <dt className="text-muted-foreground text-xs tracking-wide uppercase">{label}</dt>
             <dd className="mt-0.5 text-sm">{value === null || value === undefined || value === '' ? '—' : value}</dd>
         </div>
     );

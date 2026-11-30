@@ -353,11 +353,16 @@ class StatementImportService
                     $given = $options['balances'][$account->id] ?? $options['balances'][(string) $account->id] ?? null;
                     $opening = filled($given) ? Money::cents($given) : $this->closingAfterImport($account, $import);
                     $reset[] = ['account_id' => $account->id, 'account_number' => $account->account_number, 'opening_balance' => $opening];
+                    $before = ['opening_balance' => Money::decimal(Money::cents($account->opening_balance)), 'opening_date' => $account->opening_date?->toDateString()];
+                    $removed = $account->transactions()->where('import_id', $import->id)->count();
                     $account->forceFill([
                         'opening_balance' => Money::decimal($opening),
                         'opening_date' => $options['opening_date'],
                         'import_id' => null,
                     ])->save();
+                    app(BankingAudit::class)->account('banking.account.reset', $account, $user, BankingAudit::diff($before, [
+                        'opening_balance' => Money::decimal($opening), 'opening_date' => $options['opening_date'],
+                    ]), ['summary' => "Statement import “{$import->filename}” undone: {$removed} line(s) removed, account starts afresh"]);
                 }
             }
 

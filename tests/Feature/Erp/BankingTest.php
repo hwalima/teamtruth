@@ -249,8 +249,8 @@ test('money moves between companies by transfer, and hand-entered lines can be r
     $manual = $alpha->transactions()->where('description', 'Bank charge')->sole();
     expect($manual->type)->toBe('Cash Wdl');
 
-    $imported = $alpha->transactions()->whereNotNull('import_id')->first();
-    $this->delete(route('erp.banking.transactions.destroy', $imported))->assertSessionHas('error');
+    $transferLine = $alpha->transactions()->whereNotNull('transfer_id')->first();
+    $this->delete(route('erp.banking.transactions.destroy', $transferLine))->assertSessionHas('error');
     $this->delete(route('erp.banking.transactions.destroy', $manual))->assertSessionHas('success');
 
     $this->delete(route('erp.banking.transfers.destroy', BankTransfer::query()->sole()))->assertSessionHasNoErrors();
@@ -334,4 +334,69 @@ test('an account opening in the future shows its statement from the opening date
 
     $this->get(route('erp.banking.accounts.show', $account))->assertOk()
         ->assertInertia(fn ($page) => $page->where('statement.from', now()->addDay()->toDateString())->where('statement.to', now()->addDay()->toDateString()));
+});
+
+test('a line can be edited with a reason, and the change is on the account history', function () {
+    $account = app(BankingService::class)->createAccount($this->user, [
+        'company_id' => $this->company->id, 'bank_name' => 'Sample Bank', 'account_name' => 'Sample Mining', 'currency' => 'USD', 'opening_balance' => 0, 'opening_date' => '2026-12-01',
+    ]);
+    $this->post(route('erp.banking.transactions.store', $account), ['direction' => 'credit', 'transaction_date' => '2026-12-02', 'amount' => '26900', 'description' => 'Gold sales'])->assertSessionHasNoErrors();
+    $line = $account->transactions()->sole();
+
+    $edit = ['direction' => 'credit', 'transaction_date' => '2026-12-03', 'amount' => '26950.50', 'type' => 'Cash Dep', 'description' => 'Gold sales', 'reference' => 'GS-1'];
+    $this->put(route('erp.banking.transactions.update', $line), $edit)->assertSessionHasErrors('reason');
+    $this->put(route('erp.banking.transactions.update', $line), [...$edit, 'reason' => 'Bank slip shows 26,950.50'])->assertSessionHasNoErrors();
+    $this->put(route('erp.banking.transactions.update', $line), [...$edit, 'reason' => 'Again'])->assertSessionHasErrors('transaction');
+
+    expect($line->refresh()->transaction_date->toDateString())->toBe('2026-12-03')
+        ->and($account->balanceCents())->toBe(2695050);
+
+    $this->get(route('erp.banking.accounts.show', $account))->assertOk()->assertInertia(fn ($page) => $page
+        ->where('statement.lines.0.edits', 1)
+        ->where('statement.lines.0.last_edit.by', $this->user->name)
+        ->where('history.0.event', 'banking.line.updated')
+        ->where('history.0.reason', 'Bank slip shows 26,950.50')
+        ->where('history.0.changes', fn ($changes) => collect($changes)->pluck('field')->sort()->values()->all() === ['Credit', 'Date', 'Reference'])
+        ->where('history.1.event', 'banking.line.created'));
+
+    $this->delete(route('erp.banking.transactions.destroy', $line), ['reason' => 'Entered on the wrong account'])->assertSessionHas('success');
+    $this->get(route('erp.banking.accounts.show', $account))->assertInertia(fn ($page) => $page
+        ->where('history.0.event', 'banking.line.deleted')
+        ->where('history.0.reason', 'Entered on the wrong account')
+        ->where('history.0.summary', 'Gold sales · credit 26,950.50 on 3 Dec 2026'));
+});
+
+test('imported lines can be edited and deleted, but a reconciled line keeps its amount', function () {
+    importStatements();
+    $alpha = BankAccount::query()->where('account_number', '200201')->sole();
+    $line = $alpha->transactions()->where('description', 'Fuel')->sole();
+    $line->forceFill(['reconcile_kind' => 'explained', 'reconcile_note' => 'Fuel', 'reconciled_at' => now(), 'reconciled_by' => $this->user->id])->save();
+
+    $base = ['direction' => 'debit', 'transaction_date' => '2026-10-02', 'type' => 'Cash Wdl', 'description' => 'Fuel', 'reference' => null, 'reason' => 'Typo'];
+    $this->put(route('erp.banking.transactions.update', $line), [...$base, 'amount' => '81'])->assertSessionHasErrors('amount');
+    $this->put(route('erp.banking.transactions.update', $line), [...$base, 'amount' => '80.25', 'description' => 'Fuel for drill rig'])->assertSessionHasNoErrors();
+    $this->delete(route('erp.banking.transactions.destroy', $line))->assertSessionHas('error');
+    expect($line->refresh()->description)->toBe('Fuel for drill rig');
+
+    $wages = $alpha->transactions()->where('description', 'Wages')->sole();
+    $this->delete(route('erp.banking.transactions.destroy', $wages))->assertSessionHas('success');
+    expect($alpha->balanceCents())->toBe(-2975 + 30000);
+});
+
+test('a transfer is edited on both statements and both accounts keep the trail', function () {
+    $from = app(BankingService::class)->createAccount($this->user, ['company_id' => $this->company->id, 'bank_name' => 'Sample Bank', 'account_name' => 'Main', 'currency' => 'USD', 'opening_balance' => 1000, 'opening_date' => '2026-12-01']);
+    $to = app(BankingService::class)->createAccount($this->user, ['company_id' => $this->company->id, 'bank_name' => 'Sample Bank', 'account_name' => 'Petty cash', 'currency' => 'USD', 'opening_balance' => 0, 'opening_date' => '2026-12-01']);
+    $this->post(route('erp.banking.transfers.store'), ['from_account_id' => $from->id, 'to_account_id' => $to->id, 'transfer_date' => '2026-12-02', 'amount' => '100', 'description' => 'Float'])->assertSessionHasNoErrors();
+    $transfer = BankTransfer::query()->sole();
+
+    $this->put(route('erp.banking.transfers.update', $transfer), ['transfer_date' => '2026-12-03', 'amount' => '150', 'description' => 'Float', 'reason' => 'Wrong amount keyed'])->assertSessionHasNoErrors();
+
+    expect($from->balanceCents())->toBe(85000)->and($to->balanceCents())->toBe(15000)
+        ->and($to->transactions()->sole()->transaction_date->toDateString())->toBe('2026-12-03');
+    foreach ([$from, $to] as $account) {
+        $this->get(route('erp.banking.accounts.show', $account))->assertInertia(fn ($page) => $page
+            ->where('history.0.event', 'banking.transfer.updated')
+            ->where('history.0.reason', 'Wrong amount keyed')
+            ->where('statement.lines.0.edits', 1));
+    }
 });

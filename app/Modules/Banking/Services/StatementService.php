@@ -43,7 +43,8 @@ class StatementService
 
         $account->transactions()
             ->with('transfer.fromAccount.company:id,name', 'transfer.toAccount.company:id,name')
-            ->whereBetween('transaction_date', [$from, $to])
+            // Through the end of the last day, wherever the date is stored with a time.
+            ->whereBetween('transaction_date', [$from, $to.' 23:59:59'])
             ->orderBy('transaction_date')
             ->orderBy('sequence')
             ->orderBy('id')
@@ -68,6 +69,14 @@ class StatementService
                     'source' => $line->source_sheet !== null ? trim($line->source_sheet).' row '.$line->source_row : null,
                     'kind' => $line->transfer_id ? 'transfer' : ($line->import_id ? 'imported' : 'manual'),
                     'transfer_id' => $line->transfer_id,
+                    'transfer' => $line->transfer ? [
+                        'id' => $line->transfer->id,
+                        'date' => $line->transfer->transfer_date->toDateString(),
+                        'amount' => Money::cents($line->transfer->amount),
+                        'description' => $line->transfer->description,
+                        'reference' => $line->transfer->reference,
+                    ] : null,
+                    'reconciled' => $line->reconciled_at !== null,
                 ];
 
                 // Only lines whose balance the source printed differently. Once a

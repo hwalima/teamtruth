@@ -9,6 +9,7 @@ use App\Modules\Banking\Models\BankTransaction;
 use App\Modules\Banking\Models\BankTransfer;
 use App\Modules\Banking\Models\Money;
 use App\Modules\Banking\Services\BankingAccess;
+use App\Modules\Banking\Services\BankingAudit;
 use App\Modules\Banking\Services\BankingService;
 use App\Modules\Banking\Services\FundRequestService;
 use App\Modules\Banking\Services\StatementService;
@@ -92,7 +93,7 @@ class BankingController extends Controller
         ]);
     }
 
-    public function show(Request $request, BankAccount $account, StatementService $statements): Response
+    public function show(Request $request, BankAccount $account, StatementService $statements, BankingAudit $trail): Response
     {
         $user = $request->user();
         $this->access->authorize($user, $account);
@@ -102,6 +103,18 @@ class BankingController extends Controller
         ]);
         $account->load(['bank:id,name', 'company:id,code,name']);
         $canManage = $this->access->can($user, $account, 'erp.banking.manage');
+        $statement = $statements->statement($account, $filters['from'] ?? null, $filters['to'] ?? null);
+        $history = $trail->history($account, $account->transactions()->pluck('id')->all());
+        // Each line says how often it was changed and by whom last, so edits show on the statement itself.
+        $edits = collect($history)->where('event', 'banking.line.updated')->groupBy('line_id');
+        $transferEdits = collect($history)->where('event', 'banking.transfer.updated')->groupBy('transfer_id');
+        $statement['lines'] = array_map(function (array $line) use ($edits, $transferEdits) {
+            $own = $line['transfer_id'] ? $transferEdits->get($line['transfer_id']) : $edits->get($line['id']);
+            $line['edits'] = $own?->count() ?? 0;
+            $line['last_edit'] = $own ? ['by' => $own->first()['by'], 'at' => $own->first()['at']] : null;
+
+            return $line;
+        }, $statement['lines']);
 
         return Inertia::render('Erp/Banking/Accounts/Show', [
             'account' => [
@@ -116,7 +129,8 @@ class BankingController extends Controller
                 'opening_balance' => Money::cents($account->opening_balance),
                 'opening_date' => $account->opening_date?->toDateString(),
             ],
-            'statement' => $statements->statement($account, $filters['from'] ?? null, $filters['to'] ?? null),
+            'statement' => $statement,
+            'history' => $history,
             'filters' => array_filter($filters),
             'canManage' => $canManage,
             'transferAccounts' => $canManage ? $this->transferAccounts($user, $account) : [],
@@ -182,10 +196,27 @@ class BankingController extends Controller
         return back()->with('success', $data['direction'] === 'credit' ? 'Deposit recorded.' : 'Withdrawal recorded.');
     }
 
+    public function updateTransaction(Request $request, BankTransaction $transaction): RedirectResponse
+    {
+        $data = $request->validate([
+            'direction' => ['required', Rule::in(['credit', 'debit'])],
+            'transaction_date' => ['required', 'date'],
+            'amount' => ['required', 'numeric', 'gt:0'],
+            'type' => ['nullable', 'string', 'max:64'],
+            'description' => ['nullable', 'string', 'max:500'],
+            'reference' => ['nullable', 'string', 'max:64'],
+            'reason' => ['required', 'string', 'min:3', 'max:500'],
+        ], ['reason.required' => 'Say why the line is being changed; it goes on the paper trail.']);
+        $this->banking->updateTransaction($request->user(), $transaction, $data);
+
+        return back()->with('success', 'Line updated. The change is on the account’s history.');
+    }
+
     public function destroyTransaction(Request $request, BankTransaction $transaction): RedirectResponse
     {
+        $reason = $request->validate(['reason' => ['nullable', 'string', 'max:500']])['reason'] ?? null;
         try {
-            $this->banking->deleteTransaction($request->user(), $transaction);
+            $this->banking->deleteTransaction($request->user(), $transaction, $reason);
         } catch (ValidationException $exception) {
             return back()->with('error', collect($exception->errors())->flatten()->first());
         }
@@ -206,6 +237,20 @@ class BankingController extends Controller
         $transfer = $this->banking->transfer($request->user(), $data);
 
         return back()->with('success', 'Transferred '.Money::format(Money::cents($transfer->amount)).'.');
+    }
+
+    public function updateTransfer(Request $request, BankTransfer $transfer): RedirectResponse
+    {
+        $data = $request->validate([
+            'transfer_date' => ['required', 'date'],
+            'amount' => ['required', 'numeric', 'gt:0'],
+            'description' => ['nullable', 'string', 'max:255'],
+            'reference' => ['nullable', 'string', 'max:64'],
+            'reason' => ['required', 'string', 'min:3', 'max:500'],
+        ], ['reason.required' => 'Say why the transfer is being changed; it goes on the paper trail.']);
+        $this->banking->updateTransfer($request->user(), $transfer, $data);
+
+        return back()->with('success', 'Transfer updated on both statements. The change is on each account’s history.');
     }
 
     public function destroyTransfer(Request $request, BankTransfer $transfer): RedirectResponse
