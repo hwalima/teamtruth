@@ -27,15 +27,25 @@ class ResolveActiveCompany
 
         $selectedId = $request->session()->get('active_erp_company_id');
 
-        if ($selectedId === null && $companies->count() === 1) {
-            $company = $companies->first();
-            $request->session()->put('active_erp_company_id', $company->id);
+        if ($selectedId === null) {
+            // A fresh sign-in that opens an ERP link directly (a bookmark, a link in
+            // an email) carries on in the company they last worked in, as /start does.
+            $company = $companies->firstWhere('id', (int) $user->last_erp_company_id)
+                ?? ($companies->count() === 1 ? $companies->first() : null);
+            if ($company) {
+                $request->session()->put('active_erp_company_id', $company->id);
+            }
         } else {
             $company = $companies->firstWhere('id', (int) $selectedId);
         }
 
         if (! $company) {
             $request->session()->forget('active_erp_company_id');
+            if ($request->isMethod('GET') && ! $request->expectsJson() && $companies->isNotEmpty()) {
+                $request->session()->put('url.intended', $request->fullUrl());
+
+                return redirect()->route('erp.companies.index')->with('error', 'Choose the company to work in first.');
+            }
             abort(403, 'Select an active company you belong to before accessing ERP records.');
         }
 

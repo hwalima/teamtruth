@@ -325,3 +325,13 @@ test('undo is refused for accounts in a company the user cannot manage banking f
         ->assertForbidden();
     expect($import->refresh()->status)->toBe(StatementImport::IMPORTED);
 });
+
+test('an account opening in the future shows its statement from the opening date', function () {
+    $account = app(BankingService::class)->createAccount($this->user, [
+        'company_id' => $this->company->id, 'bank_name' => 'Sample Bank', 'account_name' => 'Sample Mining',
+        'currency' => 'USD', 'opening_balance' => 0, 'opening_date' => now()->addDay()->toDateString(),
+    ]);
+
+    $this->get(route('erp.banking.accounts.show', $account))->assertOk()
+        ->assertInertia(fn ($page) => $page->where('statement.from', now()->addDay()->toDateString())->where('statement.to', now()->addDay()->toDateString()));
+});

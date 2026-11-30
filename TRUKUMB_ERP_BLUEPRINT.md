@@ -517,7 +517,7 @@ For each subsidiary, collect before go-live:
 
 ## 14. Progress Tracker
 
-_Last reviewed: 30 November 2026. 290 automated tests pass._
+_Last reviewed: 30 November 2026. 293 automated tests pass._
 
 Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not started
 
@@ -643,6 +643,7 @@ Found while reviewing the code on 22 November 2026, most valuable first.
 
 ## 18. Change log
 
+- **30 Nov 2026:** Direct ERP links after signing in. Opening an ERP page straight from a bookmark or an emailed link used to show a bare 403 ("Select an active company…") until the person went through the home page. It now carries on in the company they last worked in; with several companies and none remembered, it sends them to the company chooser and, once they pick one, on to the page they asked for. Banking statements for an account whose opening date is still ahead (set up before it starts) now show from that date instead of a period that begins the day before.
 - **30 Nov 2026:** Banking: undo an import and start afresh. *Undo import* on a statement import now opens a panel with two choices. **Remove the lines, keep the accounts** deletes every line the import brought in but keeps each account (number, bank, settings and any later lines) and sets its opening balance and opening date to what you enter. The date defaults to the first of next month and each balance to the account's balance at the end of the imported statement. It is refused while an account has hand-entered lines or transfers dated before the new start date, so nothing is counted twice. **Remove the lines and the accounts it opened** is the old undo; it now explains, rather than failing, when an account it would delete is on a fund request. Undo now also checks banking-manage rights in every company whose account it touches. Reconciliation matches on removed lines go with them and their payments return to unreconciled.
 - **30 Nov 2026:** Product catalogue rights. Creating, editing, importing and deleting products now has its own permission, *Create, edit, import and delete products* (`erp.inventory.products.manage`), split from *Manage inventory setup* (which keeps units, categories, warehouses and locations). The Procurement Officer role gets it by default, and any role that can manage purchasing or inventory setup has it automatically, so existing procurement roles (including custom ones such as a "Procurement Manager") gain full product CRUD with no migration. View-only inventory roles still cannot change products.
 - **27 Nov 2026:** New ERP look and feel, applied to every ERP page through `resources/css/erp.css` and the shared blocks in `components/hrm/ui.tsx`.

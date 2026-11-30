@@ -23,7 +23,8 @@ class StatementService
         $from = $from ?: ($first ? CarbonImmutable::parse($first)->toDateString() : now()->toDateString());
         // Up to today by default; later only when lines are dated in the future.
         $today = now()->toDateString();
-        $to = $to ?: max($today, $last ? CarbonImmutable::parse($last)->toDateString() : $today);
+        // An account that opens in the future (set up ahead of its start date) shows from its opening date, not before it.
+        $to = $to ?: max($today, $from, $last ? CarbonImmutable::parse($last)->toDateString() : $today);
         if ($to < $from) {
             [$from, $to] = [$to, $from];
         }

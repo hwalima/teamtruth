@@ -104,6 +104,12 @@ class CompanyController extends Controller
         $request->session()->put('active_erp_company_id', $company->id);
         $request->user()->forceFill(['last_erp_company_id' => $company->id])->saveQuietly();
 
+        // Back to the ERP page they were opening when asked to choose a company.
+        $intended = $request->session()->pull('url.intended');
+        if (is_string($intended) && str_starts_with(parse_url($intended, PHP_URL_PATH) ?? '', '/erp/')) {
+            return redirect()->to($intended)->with('success', __('Now working in :company.', ['company' => $company->name]));
+        }
+
         // Straight into the company's home, as signing in would.
         return app(ErpRoleService::class)->allows($company, $request->user(), 'erp.dashboard.view')
             ? redirect()->route('erp.dashboard')->with('success', __('Now working in :company.', ['company' => $company->name]))

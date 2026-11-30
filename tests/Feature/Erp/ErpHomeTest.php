@@ -127,3 +127,23 @@ test('the company picker shows my role in each company and opening one goes to i
 
     $this->post(route('erp.companies.switch', $other))->assertRedirect(route('erp.dashboard'));
 });
+
+test('a direct ERP link after signing in opens in the company last worked in', function () {
+    $other = Company::create(['code' => 'SMB', 'name' => 'Sample Bakery', 'default_currency' => 'USD']);
+    $user = memberOf($this->company, 'owner');
+    $other->users()->attach($user->id, ['role' => 'owner', 'is_active' => true]);
+    $user->forceFill(['last_erp_company_id' => $other->id])->save();
+
+    $this->actingAs($user)->get(route('erp.banking.index'))->assertOk();
+    expect(session('active_erp_company_id'))->toBe($other->id);
+});
+
+test('with several companies and none chosen, a direct ERP link asks for the company and then carries on', function () {
+    $other = Company::create(['code' => 'SMB', 'name' => 'Sample Bakery', 'default_currency' => 'USD']);
+    $user = memberOf($this->company, 'owner');
+    $other->users()->attach($user->id, ['role' => 'owner', 'is_active' => true]);
+
+    $this->actingAs($user)->get(route('erp.banking.index'))->assertRedirect(route('erp.companies.index'));
+    $this->post(route('erp.companies.switch', $other))->assertRedirect(route('erp.banking.index'));
+    $this->get(route('erp.banking.index'))->assertOk();
+});
