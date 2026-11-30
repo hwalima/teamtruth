@@ -1,5 +1,5 @@
+import { ConfirmDialog } from '@/components/erp/form-dialog';
 import { ActionButton, useConfirmDelete } from '@/components/erp/record-actions';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { router } from '@inertiajs/react';
 import { Ban, Eye, FileText, Send, Trash2, Truck } from 'lucide-react';
 import { useState } from 'react';
@@ -53,7 +53,13 @@ export function OrderActions({
                 />
             )}
             {canManage && showDeliver && order.can_deliver && (
-                <ActionButton icon={Truck} label="Deliver" tone="edit" href={`${route('erp.sales.orders.show', order.id)}#deliver`} showLabel={showLabels} />
+                <ActionButton
+                    icon={Truck}
+                    label="Deliver"
+                    tone="edit"
+                    href={`${route('erp.sales.orders.show', order.id)}#deliver`}
+                    showLabel={showLabels}
+                />
             )}
             {canManage && order.can_invoice && (
                 <ActionButton
@@ -84,39 +90,17 @@ export function OrderActions({
             )}
             {deleteDialog}
 
-            <Dialog open={confirmCancel} onOpenChange={(open) => !open && !busy && setConfirmCancel(false)}>
-                <DialogContent>
-                    <DialogHeader>
-                        <div className="mb-2 flex size-11 items-center justify-center rounded-full bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300">
-                            <Ban className="size-5" />
-                        </div>
-                        <DialogTitle>Cancel {order.document_number}?</DialogTitle>
-                        <DialogDescription>
-                            The order is kept for the record but nothing more can be delivered or invoiced from it. An approval that is still waiting is
-                            withdrawn.
-                        </DialogDescription>
-                    </DialogHeader>
-                    <DialogFooter className="gap-2">
-                        <button
-                            type="button"
-                            onClick={() => setConfirmCancel(false)}
-                            disabled={busy}
-                            className="border-border hover:bg-muted inline-flex h-10 items-center justify-center rounded-xl border px-4 text-sm font-medium"
-                        >
-                            Keep it
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => post(route('erp.sales.orders.cancel', order.id), () => setConfirmCancel(false))}
-                            disabled={busy}
-                            className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-rose-600 px-4 text-sm font-semibold text-white shadow-sm hover:bg-rose-700 disabled:opacity-60"
-                        >
-                            <Ban className="size-4" />
-                            {busy ? 'Cancelling…' : 'Cancel order'}
-                        </button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
+            <ConfirmDialog
+                open={confirmCancel}
+                onClose={() => setConfirmCancel(false)}
+                onConfirm={() => post(route('erp.sales.orders.cancel', order.id), () => setConfirmCancel(false))}
+                busy={busy}
+                icon={Ban}
+                title={`Cancel ${order.document_number}?`}
+                description="The order is kept for the record but nothing more can be delivered or invoiced from it. An approval that is still waiting is withdrawn."
+                confirmLabel={busy ? 'Cancelling…' : 'Cancel order'}
+                cancelLabel="Keep it"
+            />
         </div>
     );
 }

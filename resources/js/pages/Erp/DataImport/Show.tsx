@@ -1,9 +1,27 @@
+import { ConfirmDialog } from '@/components/erp/form-dialog';
+import {
+    Card,
+    Checkbox,
+    dangerButton,
+    Detail,
+    Empty,
+    Field,
+    formatDate,
+    humanize,
+    Page,
+    Pagination,
+    primaryButton,
+    secondaryButton,
+    Select,
+    StatusBadge,
+    TextInput,
+    type Paginated,
+} from '@/components/hrm/ui';
 import { useLiveSearch } from '@/hooks/use-live-search';
 import { router, useForm } from '@inertiajs/react';
+import { DatabaseZap, Undo2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { route } from 'ziggy-js';
-import { Card, Checkbox, dangerButton, Detail, Empty, Field, Page, Pagination, Select, StatusBadge, TextInput, formatDate, humanize, primaryButton, secondaryButton, type Paginated } from '@/components/hrm/ui';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { actionSummary, CompanyBanner, type ImportItem } from './Index';
 
 type Row = {
@@ -71,16 +89,24 @@ export default function DataImportShow({ company, import: item, rows, filters }:
     };
 
     const run = (action: 'commit' | 'undo') => {
-        router.post(route(action === 'commit' ? 'erp.data-import.commit' : 'erp.data-import.undo', item.id), {}, {
-            onStart: () => setConfirming(true),
-            onFinish: () => {
-                setConfirming(false);
-                setDialog(null);
+        router.post(
+            route(action === 'commit' ? 'erp.data-import.commit' : 'erp.data-import.undo', item.id),
+            {},
+            {
+                onStart: () => setConfirming(true),
+                onFinish: () => {
+                    setConfirming(false);
+                    setDialog(null);
+                },
             },
-        });
+        );
     };
 
-    const status = undone ? 'undone' : imported ? `imported ${formatDate(item.imported_at)} by ${item.imported_by ?? '—'}` : 'preview, nothing saved yet';
+    const status = undone
+        ? 'undone'
+        : imported
+          ? `imported ${formatDate(item.imported_at)} by ${item.imported_by ?? '—'}`
+          : 'preview, nothing saved yet';
 
     return (
         <Page
@@ -115,8 +141,8 @@ export default function DataImportShow({ company, import: item, rows, filters }:
             {!undone && <CompanyBanner company={company} done={imported} />}
             {undone && summary.undone && (
                 <Empty>
-                    Undone by {summary.undone.by} on {formatDate(summary.undone.at)}. Removed: {actionSummary(summary.undone.removed) || 'nothing'}. To bring the file into the right
-                    company, switch to it and upload the file again (Original file, above, downloads it).
+                    Undone by {summary.undone.by} on {formatDate(summary.undone.at)}. Removed: {actionSummary(summary.undone.removed) || 'nothing'}.
+                    To bring the file into the right company, switch to it and upload the file again (Original file, above, downloads it).
                 </Empty>
             )}
             {summary.error && <Empty>The last import attempt failed and nothing was saved: {summary.error}</Empty>}
@@ -212,26 +238,21 @@ export default function DataImportShow({ company, import: item, rows, filters }:
                     <Pagination page={rows} />
                 </div>
             </Card>
-            <Dialog open={dialog !== null} onOpenChange={(open) => !open && !confirming && setDialog(null)}>
-                <DialogContent>
-                    <DialogHeader>
-                        <DialogTitle>{dialog === 'undo' ? 'Undo this import?' : `Import into ${company.name}?`}</DialogTitle>
-                        <DialogDescription>
-                            {dialog === 'undo'
-                                ? `This removes what the import created in ${company.name}: its products with their opening stock and vendor prices, and the categories, units, locations and vendors it added that nothing else uses. Records it only updated stay as they are. The import and its file are kept.`
-                                : `${item.total_rows} rows from ${item.file_name} will be saved to ${company.name} (${company.code}). You can undo it afterwards if something is wrong.`}
-                        </DialogDescription>
-                    </DialogHeader>
-                    <DialogFooter>
-                        <button type="button" className={secondaryButton} onClick={() => setDialog(null)} disabled={confirming}>
-                            Cancel
-                        </button>
-                        <button type="button" className={dialog === 'undo' ? dangerButton : primaryButton} onClick={() => dialog && run(dialog)} disabled={confirming}>
-                            {confirming ? 'Working…' : dialog === 'undo' ? 'Yes, undo it' : 'Yes, import'}
-                        </button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
+            <ConfirmDialog
+                open={dialog !== null}
+                onClose={() => setDialog(null)}
+                onConfirm={() => dialog && run(dialog)}
+                busy={confirming}
+                tone={dialog === 'undo' ? 'rose' : 'emerald'}
+                icon={dialog === 'undo' ? Undo2 : DatabaseZap}
+                title={dialog === 'undo' ? 'Undo this import?' : `Import into ${company.name}?`}
+                description={
+                    dialog === 'undo'
+                        ? `This removes what the import created in ${company.name}: its products with their opening stock and vendor prices, and the categories, units, locations and vendors it added that nothing else uses. Records it only updated stay as they are. The import and its file are kept.`
+                        : `${item.total_rows} rows from ${item.file_name} will be saved to ${company.name} (${company.code}). You can undo it afterwards if something is wrong.`
+                }
+                confirmLabel={confirming ? 'Working…' : dialog === 'undo' ? 'Yes, undo it' : 'Yes, import'}
+            />
         </Page>
     );
 }

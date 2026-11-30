@@ -5,6 +5,8 @@ import type { CSSProperties, FormEvent, ReactNode } from 'react';
 
 export type Tone = 'emerald' | 'rose' | 'amber' | 'sky';
 
+const sizes = { md: 'sm:max-w-lg', lg: 'sm:max-w-xl', xl: 'sm:max-w-2xl' } as const;
+
 /** Tailwind classes per tone, written out in full so the build keeps them. */
 export const tones: Record<Tone, { band: string; icon: string; ring: string; text: string; button: string; focus: string; pill: string }> = {
     emerald: {
@@ -87,7 +89,7 @@ export function FormDialog({
     header?: ReactNode;
     onSubmit: (event: FormEvent) => void;
     footer: ReactNode;
-    size?: 'md' | 'lg';
+    size?: 'md' | 'lg' | 'xl';
     children: ReactNode;
 }) {
     const t = tones[tone];
@@ -95,7 +97,7 @@ export function FormDialog({
     return (
         <Dialog open={open} onOpenChange={(value) => !value && !busy && onClose()}>
             <DialogContent
-                className={`flex max-h-[calc(100dvh-1.5rem)] w-[calc(100vw-1.5rem)] flex-col gap-0 overflow-hidden rounded-2xl p-0 ${size === 'lg' ? 'sm:max-w-xl' : 'sm:max-w-lg'}`}
+                className={`flex max-h-[calc(100dvh-1.5rem)] w-[calc(100vw-1.5rem)] flex-col gap-0 overflow-hidden rounded-2xl p-0 ${sizes[size]}`}
             >
                 <form onSubmit={onSubmit} className="flex min-h-0 flex-1 flex-col">
                     <div
@@ -120,7 +122,9 @@ export function FormDialog({
                         {header}
                     </div>
 
-                    <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-5 py-4 sm:px-6 sm:py-5">{children}</div>
+                    <div className="form-dialog-body min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-5 py-4 sm:px-6 sm:py-5">
+                        {children}
+                    </div>
 
                     <div className="bg-muted/30 flex shrink-0 flex-col-reverse gap-2 border-t px-5 py-3 sm:flex-row sm:justify-end sm:px-6 sm:py-4">
                         {footer}
@@ -304,5 +308,60 @@ export function SubmitButton({
             {busy ? <LoaderCircle className="size-4 animate-spin" /> : <Icon className="size-4" />}
             {children}
         </button>
+    );
+}
+
+/** A yes / no question in the same look, e.g. before deleting or cancelling. */
+export function ConfirmDialog({
+    open,
+    onClose,
+    onConfirm,
+    busy = false,
+    tone = 'rose',
+    icon,
+    title,
+    description,
+    confirmLabel,
+    cancelLabel = 'Cancel',
+    children,
+}: {
+    open: boolean;
+    onClose: () => void;
+    onConfirm: () => void;
+    busy?: boolean;
+    tone?: Tone;
+    icon: LucideIcon;
+    title: ReactNode;
+    description?: ReactNode;
+    confirmLabel: ReactNode;
+    cancelLabel?: string;
+    children?: ReactNode;
+}) {
+    return (
+        <FormDialog
+            open={open}
+            onClose={onClose}
+            busy={busy}
+            tone={tone}
+            icon={icon}
+            title={title}
+            onSubmit={(event) => {
+                event.preventDefault();
+                onConfirm();
+            }}
+            footer={
+                <>
+                    <button type="button" className={secondaryButton} onClick={onClose} disabled={busy}>
+                        {cancelLabel}
+                    </button>
+                    <SubmitButton tone={tone} busy={busy} icon={icon}>
+                        {confirmLabel}
+                    </SubmitButton>
+                </>
+            }
+        >
+            {description && <p className="text-muted-foreground text-sm leading-relaxed">{description}</p>}
+            {children}
+        </FormDialog>
     );
 }

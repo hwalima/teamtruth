@@ -1,5 +1,6 @@
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { CancelButton, FormDialog, SubmitButton } from '@/components/erp/form-dialog';
 import { useForm } from '@inertiajs/react';
+import { Pencil, Truck } from 'lucide-react';
 import { useEffect, type FormEvent, type ReactNode } from 'react';
 import { route } from 'ziggy-js';
 
@@ -90,81 +91,67 @@ export function VendorFormDialog({
     };
 
     return (
-        <Dialog open={open} onOpenChange={(value) => !value && !form.processing && onClose()}>
-            <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
-                <DialogHeader>
-                    <DialogTitle>{vendor?.id ? `Edit ${vendor.name}` : 'Add a vendor'}</DialogTitle>
-                    <DialogDescription>Vendors are the suppliers you send orders to and receive bills from.</DialogDescription>
-                </DialogHeader>
-                <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
-                    <Field label="Code" error={form.errors.code}>
-                        <input value={form.data.code} onChange={(e) => form.setData('code', e.target.value)} className={inputClass} required />
-                    </Field>
-                    <Field label="Name" error={form.errors.name}>
-                        <input value={form.data.name} onChange={(e) => form.setData('name', e.target.value)} className={inputClass} required />
-                    </Field>
-                    <Field label="Tax number (TIN / VAT)" error={form.errors.tax_no}>
-                        <input value={form.data.tax_no} onChange={(e) => form.setData('tax_no', e.target.value)} className={inputClass} />
-                    </Field>
-                    <Field label="Phone" error={form.errors.phone}>
-                        <input value={form.data.phone} onChange={(e) => form.setData('phone', e.target.value)} className={inputClass} />
-                    </Field>
-                    <Field label="Email" error={form.errors.email} wide>
-                        <input type="email" value={form.data.email} onChange={(e) => form.setData('email', e.target.value)} className={inputClass} />
-                    </Field>
-                    <Field label="Address" error={form.errors.address} wide>
-                        <textarea
-                            rows={3}
-                            value={form.data.address}
-                            onChange={(e) => form.setData('address', e.target.value)}
-                            className={inputClass}
-                        />
-                    </Field>
-                    <Field label="Payment terms (days)" error={form.errors.payment_terms_days}>
-                        <input
-                            type="number"
-                            min={0}
-                            max={3650}
-                            value={form.data.payment_terms_days}
-                            onChange={(e) => form.setData('payment_terms_days', Number(e.target.value))}
-                            className={inputClass}
-                            required
-                        />
-                    </Field>
-                    <Field label="Currency" error={form.errors.currency_code}>
-                        <select
-                            value={form.data.currency_code}
-                            onChange={(e) => form.setData('currency_code', e.target.value)}
-                            className={inputClass}
-                        >
-                            <option value="">Any currency</option>
-                            {currencies.map((currency) => (
-                                <option key={currency.code} value={currency.code}>
-                                    {currency.code} · {currency.name}
-                                </option>
-                            ))}
-                        </select>
-                    </Field>
-                    <div className="flex justify-end gap-2 sm:col-span-2">
-                        <button
-                            type="button"
-                            onClick={onClose}
-                            disabled={form.processing}
-                            className="border-border hover:bg-muted inline-flex h-10 items-center justify-center rounded-xl border px-4 text-sm font-medium"
-                        >
-                            Cancel
-                        </button>
-                        <button
-                            type="submit"
-                            disabled={form.processing}
-                            className="bg-primary text-primary-foreground inline-flex h-10 items-center justify-center rounded-xl px-4 text-sm font-semibold shadow-sm disabled:opacity-60"
-                        >
-                            {form.processing ? 'Saving…' : vendor?.id ? 'Save changes' : 'Add vendor'}
-                        </button>
-                    </div>
-                </form>
-            </DialogContent>
-        </Dialog>
+        <FormDialog
+            open={open}
+            onClose={onClose}
+            busy={form.processing}
+            tone={vendor?.id ? 'sky' : 'emerald'}
+            icon={vendor?.id ? Pencil : Truck}
+            title={vendor?.id ? `Edit ${vendor.name}` : 'Add a vendor'}
+            description="The suppliers you send orders to and receive bills from."
+            size="xl"
+            onSubmit={submit}
+            footer={
+                <>
+                    <CancelButton onClick={onClose} disabled={form.processing} />
+                    <SubmitButton tone={vendor?.id ? 'sky' : 'emerald'} busy={form.processing}>
+                        {vendor?.id ? 'Save changes' : 'Add vendor'}
+                    </SubmitButton>
+                </>
+            }
+        >
+            <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Code" error={form.errors.code}>
+                    <input value={form.data.code} onChange={(e) => form.setData('code', e.target.value)} className={inputClass} required />
+                </Field>
+                <Field label="Name" error={form.errors.name}>
+                    <input value={form.data.name} onChange={(e) => form.setData('name', e.target.value)} className={inputClass} required />
+                </Field>
+                <Field label="Tax number (TIN / VAT)" error={form.errors.tax_no}>
+                    <input value={form.data.tax_no} onChange={(e) => form.setData('tax_no', e.target.value)} className={inputClass} />
+                </Field>
+                <Field label="Phone" error={form.errors.phone}>
+                    <input value={form.data.phone} onChange={(e) => form.setData('phone', e.target.value)} className={inputClass} />
+                </Field>
+                <Field label="Email" error={form.errors.email} wide>
+                    <input type="email" value={form.data.email} onChange={(e) => form.setData('email', e.target.value)} className={inputClass} />
+                </Field>
+                <Field label="Address" error={form.errors.address} wide>
+                    <textarea rows={3} value={form.data.address} onChange={(e) => form.setData('address', e.target.value)} className={inputClass} />
+                </Field>
+                <Field label="Payment terms (days)" error={form.errors.payment_terms_days}>
+                    <input
+                        type="number"
+                        min={0}
+                        max={3650}
+                        value={form.data.payment_terms_days}
+                        onChange={(e) => form.setData('payment_terms_days', Number(e.target.value))}
+                        className={inputClass}
+                        required
+                    />
+                </Field>
+                <Field label="Currency" error={form.errors.currency_code}>
+                    <select value={form.data.currency_code} onChange={(e) => form.setData('currency_code', e.target.value)} className={inputClass}>
+                        <option value="">Any currency</option>
+                        {currencies.map((currency) => (
+                            <option key={currency.code} value={currency.code}>
+                                {currency.code} · {currency.name}
+                            </option>
+                        ))}
+                    </select>
+                </Field>
+            </div>
+        </FormDialog>
     );
 }
 

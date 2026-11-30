@@ -1,5 +1,5 @@
+import { CancelButton, FormDialog, SubmitButton } from '@/components/erp/form-dialog';
 import { ActionButton, useConfirmDelete } from '@/components/erp/record-actions';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useLiveSearch } from '@/hooks/use-live-search';
 import { router, useForm, usePage } from '@inertiajs/react';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
@@ -49,7 +49,8 @@ export default function CrudList<T extends { id: number }>(props: Props<T>) {
     const [editing, setEditing] = useState<T | null>(null);
     const [open, setOpen] = useState(false);
     const [search, setSearch] = useState(props.search?.value ?? '');
-    const runSearch = () => props.search && router.get(props.search.url, search ? { search } : {}, { preserveState: true, preserveScroll: true, replace: true });
+    const runSearch = () =>
+        props.search && router.get(props.search.url, search ? { search } : {}, { preserveState: true, preserveScroll: true, replace: true });
     useLiveSearch(search, runSearch);
     const form = useForm<FormValues>({ ...props.defaults });
     const errors = form.errors as Record<string, string>;
@@ -151,45 +152,45 @@ export default function CrudList<T extends { id: number }>(props: Props<T>) {
                 </>
             }
         >
-            <Dialog open={open} onOpenChange={(value) => !value && !form.processing && setOpen(false)}>
-                <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
-                    <form onSubmit={submit} className="space-y-4">
-                        <DialogHeader>
-                            <DialogTitle>{editing ? `Edit ${noun}` : `New ${noun}`}</DialogTitle>
-                            <DialogDescription>
-                                {editing ? 'Change the details and save.' : `Fill in the details of the new ${noun}.`}
-                            </DialogDescription>
-                        </DialogHeader>
-                        <div className="grid gap-4 sm:grid-cols-2">
-                            {props.fields.map((field) =>
-                                field.type === 'checkbox' ? (
-                                    <div key={field.name} className="flex items-end pb-2">
-                                        {renderField(field)}
-                                    </div>
-                                ) : (
-                                    <Field
-                                        key={field.name}
-                                        label={field.label}
-                                        error={errors[field.name]}
-                                        className={field.wide || field.type === 'textarea' ? 'sm:col-span-2' : ''}
-                                    >
-                                        {renderField(field)}
-                                    </Field>
-                                ),
-                            )}
-                        </div>
-                        {errors.record && <p className="text-destructive text-sm">{errors.record}</p>}
-                        <DialogFooter className="gap-2">
-                            <button type="button" onClick={() => setOpen(false)} className={secondaryButton} disabled={form.processing}>
-                                Cancel
-                            </button>
-                            <button type="submit" disabled={form.processing} className={primaryButton}>
-                                {form.processing ? 'Saving…' : 'Save'}
-                            </button>
-                        </DialogFooter>
-                    </form>
-                </DialogContent>
-            </Dialog>
+            <FormDialog
+                open={open}
+                onClose={() => setOpen(false)}
+                busy={form.processing}
+                tone={editing ? 'sky' : 'emerald'}
+                icon={editing ? Pencil : Plus}
+                title={editing ? `Edit ${noun}` : `New ${noun}`}
+                description={editing ? 'Change the details and save.' : `Fill in the details of the new ${noun}.`}
+                size="xl"
+                onSubmit={submit}
+                footer={
+                    <>
+                        <CancelButton onClick={() => setOpen(false)} disabled={form.processing} />
+                        <SubmitButton tone={editing ? 'sky' : 'emerald'} busy={form.processing}>
+                            {editing ? 'Save changes' : `Add ${noun}`}
+                        </SubmitButton>
+                    </>
+                }
+            >
+                <div className="grid gap-4 sm:grid-cols-2">
+                    {props.fields.map((field) =>
+                        field.type === 'checkbox' ? (
+                            <div key={field.name} className="flex items-end pb-2">
+                                {renderField(field)}
+                            </div>
+                        ) : (
+                            <Field
+                                key={field.name}
+                                label={field.label}
+                                error={errors[field.name]}
+                                className={field.wide || field.type === 'textarea' ? 'sm:col-span-2' : ''}
+                            >
+                                {renderField(field)}
+                            </Field>
+                        ),
+                    )}
+                </div>
+                {errors.record && <p className="text-destructive text-sm">{errors.record}</p>}
+            </FormDialog>
             {deleteDialog}
 
             {props.children}

@@ -1,7 +1,7 @@
+import { ConfirmDialog } from '@/components/erp/form-dialog';
 import { router } from '@inertiajs/react';
 import { Eye, Pencil, Trash2, type LucideIcon } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
 /** View / edit / delete buttons for a record, and the confirmation before deleting. */
 
@@ -48,7 +48,13 @@ export function ActionButton({
             {content}
         </a>
     ) : (
-        <button type="button" onClick={onClick} className={`${className} disabled:pointer-events-none disabled:opacity-50`} title={label} disabled={disabled}>
+        <button
+            type="button"
+            onClick={onClick}
+            className={`${className} disabled:pointer-events-none disabled:opacity-50`}
+            title={label}
+            disabled={disabled}
+        >
             {content}
         </button>
     );
@@ -99,36 +105,16 @@ export function useConfirmDelete() {
     };
 
     const deleteDialog = (
-        <Dialog open={pending !== null} onOpenChange={(open) => !open && !busy && setPending(null)}>
-            <DialogContent>
-                <DialogHeader>
-                    <div className="mb-2 flex size-11 items-center justify-center rounded-full bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300">
-                        <Trash2 className="size-5" />
-                    </div>
-                    <DialogTitle>{pending?.title}</DialogTitle>
-                    <DialogDescription>{pending?.description ?? 'This cannot be undone.'}</DialogDescription>
-                </DialogHeader>
-                <DialogFooter className="gap-2">
-                    <button
-                        type="button"
-                        onClick={() => setPending(null)}
-                        disabled={busy}
-                        className="border-border hover:bg-muted inline-flex h-10 items-center justify-center rounded-xl border px-4 text-sm font-medium"
-                    >
-                        Cancel
-                    </button>
-                    <button
-                        type="button"
-                        onClick={confirm}
-                        disabled={busy}
-                        className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-rose-600 px-4 text-sm font-semibold text-white shadow-sm hover:bg-rose-700 disabled:opacity-60"
-                    >
-                        <Trash2 className="size-4" />
-                        {busy ? 'Deleting…' : 'Delete'}
-                    </button>
-                </DialogFooter>
-            </DialogContent>
-        </Dialog>
+        <ConfirmDialog
+            open={pending !== null}
+            onClose={() => setPending(null)}
+            onConfirm={confirm}
+            busy={busy}
+            icon={Trash2}
+            title={pending?.title}
+            description={pending?.description ?? 'This cannot be undone.'}
+            confirmLabel={busy ? 'Deleting…' : 'Delete'}
+        />
     );
 
     return { askDelete: setPending, deleteDialog };

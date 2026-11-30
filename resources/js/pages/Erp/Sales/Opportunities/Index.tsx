@@ -1,8 +1,8 @@
+import { CancelButton, FormDialog, SubmitButton } from '@/components/erp/form-dialog';
 import { ListToolbar } from '@/components/erp/list-toolbar';
 import { ActionButton, useConfirmDelete } from '@/components/erp/record-actions';
 import { OPPORTUNITY_STATUS_LABELS, money, type OpportunityStatus } from '@/components/erp/sales';
-import { Empty, Field, Pagination, StatusBadge, formatDate, inputClass, primaryButton, secondaryButton, toDateInput, type Paginated } from '@/components/hrm/ui';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Empty, Field, Pagination, StatusBadge, formatDate, inputClass, primaryButton, toDateInput, type Paginated } from '@/components/hrm/ui';
 import { Link, router, useForm, usePage } from '@inertiajs/react';
 import { FilePlus2, Pencil, Plus, RotateCcw, Trash2, Trophy, XCircle } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
@@ -44,11 +44,19 @@ export default function OpportunitiesIndex({ company, opportunities, filters, co
     const flowError = editing === null ? (pageErrors.opportunity ?? pageErrors.status) : undefined;
 
     const setStatus = (opportunity: Opportunity, status: OpportunityStatus) =>
-        router.post(route('erp.sales.opportunities.status', opportunity.id), { status }, { preserveScroll: true, onStart: () => setBusy(true), onFinish: () => setBusy(false) });
+        router.post(
+            route('erp.sales.opportunities.status', opportunity.id),
+            { status },
+            { preserveScroll: true, onStart: () => setBusy(true), onFinish: () => setBusy(false) },
+        );
 
     const total = Object.values(counts).reduce((sum, count) => sum + count, 0);
     const tabs = [
-        ...(Object.keys(OPPORTUNITY_STATUS_LABELS) as OpportunityStatus[]).map((key) => ({ key, label: OPPORTUNITY_STATUS_LABELS[key], count: counts[key] })),
+        ...(Object.keys(OPPORTUNITY_STATUS_LABELS) as OpportunityStatus[]).map((key) => ({
+            key,
+            label: OPPORTUNITY_STATUS_LABELS[key],
+            count: counts[key],
+        })),
         { key: 'all', label: 'All', count: total },
     ];
 
@@ -57,7 +65,12 @@ export default function OpportunitiesIndex({ company, opportunities, filters, co
             <div className="flex flex-wrap items-center justify-end gap-1.5">
                 {opportunity.status === 'open' ? (
                     <>
-                        <ActionButton icon={FilePlus2} label="New quotation" tone="view" href={route('erp.sales.quotations.create', { opportunity: opportunity.id })} />
+                        <ActionButton
+                            icon={FilePlus2}
+                            label="New quotation"
+                            tone="view"
+                            href={route('erp.sales.quotations.create', { opportunity: opportunity.id })}
+                        />
                         <ActionButton icon={Pencil} label="Edit" tone="edit" onClick={() => setEditing(opportunity)} />
                         <ActionButton icon={Trophy} label="Mark won" disabled={busy} onClick={() => setStatus(opportunity, 'won')} />
                         <ActionButton icon={XCircle} label="Mark lost" disabled={busy} onClick={() => setStatus(opportunity, 'lost')} />
@@ -70,7 +83,9 @@ export default function OpportunitiesIndex({ company, opportunities, filters, co
                         icon={Trash2}
                         label="Delete"
                         tone="delete"
-                        onClick={() => askDelete({ url: route('erp.sales.opportunities.destroy', opportunity.id), title: `Delete “${opportunity.title}”?` })}
+                        onClick={() =>
+                            askDelete({ url: route('erp.sales.opportunities.destroy', opportunity.id), title: `Delete “${opportunity.title}”?` })
+                        }
                     />
                 )}
             </div>
@@ -79,14 +94,22 @@ export default function OpportunitiesIndex({ company, opportunities, filters, co
     const closeDate = (opportunity: Opportunity) => {
         if (!opportunity.close_date) return <span className="text-muted-foreground">—</span>;
         const late = opportunity.status === 'open' && opportunity.close_date.slice(0, 10) < today;
-        return <span className={late ? 'font-medium text-amber-700 dark:text-amber-400' : ''}>{formatDate(opportunity.close_date)}{late && ' · overdue'}</span>;
+        return (
+            <span className={late ? 'font-medium text-amber-700 dark:text-amber-400' : ''}>
+                {formatDate(opportunity.close_date)}
+                {late && ' · overdue'}
+            </span>
+        );
     };
 
     const who = (opportunity: Opportunity) => opportunity.customer?.name ?? opportunity.lead?.name ?? 'No customer yet';
 
     const quotesLink = (opportunity: Opportunity) =>
         opportunity.quotations_count > 0 && (
-            <Link href={route('erp.sales.quotations.index', { search: opportunity.customer?.name ?? '' })} className="text-primary text-xs hover:underline">
+            <Link
+                href={route('erp.sales.quotations.index', { search: opportunity.customer?.name ?? '' })}
+                className="text-primary text-xs hover:underline"
+            >
                 {opportunity.quotations_count} quotation{opportunity.quotations_count === 1 ? '' : 's'}
             </Link>
         );
@@ -102,7 +125,9 @@ export default function OpportunitiesIndex({ company, opportunities, filters, co
                         · {company.name}
                     </p>
                     <h1 className="text-2xl font-semibold">Opportunities</h1>
-                    <p className="text-muted-foreground mt-1 text-sm">Possible deals, what they are worth and how likely they are. Quote them from here.</p>
+                    <p className="text-muted-foreground mt-1 text-sm">
+                        Possible deals, what they are worth and how likely they are. Quote them from here.
+                    </p>
                 </div>
                 {canManage && (
                     <button type="button" onClick={() => setEditing('new')} className={`${primaryButton} gap-2`}>
@@ -129,7 +154,9 @@ export default function OpportunitiesIndex({ company, opportunities, filters, co
             />
 
             {opportunities.data.length === 0 ? (
-                <Empty>{filters.search ? `No opportunities match “${filters.search}”.` : 'No opportunities here yet. Add one, or make one from a lead.'}</Empty>
+                <Empty>
+                    {filters.search ? `No opportunities match “${filters.search}”.` : 'No opportunities here yet. Add one, or make one from a lead.'}
+                </Empty>
             ) : (
                 <section className="bg-card/70 overflow-hidden rounded-xl border">
                     <ul className="divide-y md:hidden">
@@ -177,7 +204,9 @@ export default function OpportunitiesIndex({ company, opportunities, filters, co
                                             <StatusBadge value={opportunity.status} label={OPPORTUNITY_STATUS_LABELS[opportunity.status]} />
                                         </td>
                                         <td className="px-4 py-3">{closeDate(opportunity)}</td>
-                                        <td className="px-4 py-3 text-right font-medium tabular-nums">{money(currency, opportunity.expected_value)}</td>
+                                        <td className="px-4 py-3 text-right font-medium tabular-nums">
+                                            {money(currency, opportunity.expected_value)}
+                                        </td>
                                         <td className="px-4 py-3 text-right tabular-nums">{opportunity.probability}%</td>
                                         {canManage && <td className="px-4 py-3">{actions(opportunity)}</td>}
                                     </tr>
@@ -257,73 +286,78 @@ function OpportunityDialog({
     };
 
     return (
-        <Dialog open onOpenChange={(open) => !open && !form.processing && onClose()}>
-            <DialogContent className="max-h-[90vh] overflow-y-auto">
-                <form onSubmit={submit} className="space-y-4">
-                    <DialogHeader>
-                        <DialogTitle>{opportunity ? 'Edit opportunity' : 'New opportunity'}</DialogTitle>
-                        <DialogDescription>A possible deal: who it is with, what it could be worth and when you expect to close it.</DialogDescription>
-                    </DialogHeader>
-                    {errors.opportunity && <p className="text-destructive text-sm">{errors.opportunity}</p>}
-                    <Field label="Title" error={form.errors.title}>
-                        <input className={inputClass} value={form.data.title} onChange={(e) => form.setData('title', e.target.value)} required autoFocus />
-                    </Field>
-                    <Field label="Customer" error={form.errors.customer_id}>
-                        <select className={inputClass} value={form.data.customer_id} onChange={(e) => form.setData('customer_id', e.target.value)}>
-                            <option value="">Not a customer yet</option>
-                            {customers.map((customer) => (
-                                <option key={customer.id} value={customer.id}>
-                                    {customer.name} ({customer.code})
-                                </option>
-                            ))}
-                        </select>
-                    </Field>
-                    <div className="grid gap-4 sm:grid-cols-3">
-                        <Field label={`Expected value (${currency})`} error={form.errors.expected_value}>
-                            <input
-                                type="number"
-                                min="0"
-                                step="0.01"
-                                inputMode="decimal"
-                                className={inputClass}
-                                value={form.data.expected_value}
-                                onChange={(e) => form.setData('expected_value', e.target.value)}
-                            />
-                        </Field>
-                        <Field label="Chance (%)" error={form.errors.probability}>
-                            <input
-                                type="number"
-                                min="0"
-                                max="100"
-                                className={inputClass}
-                                value={form.data.probability}
-                                onChange={(e) => form.setData('probability', e.target.value)}
-                            />
-                        </Field>
-                        <Field label="Expected close" error={form.errors.close_date}>
-                            <input type="date" className={inputClass} value={form.data.close_date} onChange={(e) => form.setData('close_date', e.target.value)} />
-                        </Field>
-                    </div>
-                    <Field label="Assigned to" error={form.errors.assigned_to}>
-                        <select className={inputClass} value={form.data.assigned_to} onChange={(e) => form.setData('assigned_to', e.target.value)}>
-                            <option value="">Unassigned</option>
-                            {members.map((member) => (
-                                <option key={member.id} value={member.id}>
-                                    {member.name}
-                                </option>
-                            ))}
-                        </select>
-                    </Field>
-                    <DialogFooter className="gap-2">
-                        <button type="button" onClick={onClose} className={secondaryButton} disabled={form.processing}>
-                            Cancel
-                        </button>
-                        <button type="submit" className={primaryButton} disabled={form.processing}>
-                            {form.processing ? 'Saving…' : opportunity ? 'Save changes' : 'Add opportunity'}
-                        </button>
-                    </DialogFooter>
-                </form>
-            </DialogContent>
-        </Dialog>
+        <FormDialog
+            onClose={onClose}
+            busy={form.processing}
+            tone={opportunity ? 'sky' : 'emerald'}
+            icon={opportunity ? Pencil : Trophy}
+            title={opportunity ? 'Edit opportunity' : 'New opportunity'}
+            description="A possible deal: who it is with, what it could be worth and when you expect to close it."
+            onSubmit={submit}
+            footer={
+                <>
+                    <CancelButton onClick={onClose} disabled={form.processing} />
+                    <SubmitButton tone={opportunity ? 'sky' : 'emerald'} busy={form.processing}>
+                        {opportunity ? 'Save changes' : 'Add opportunity'}
+                    </SubmitButton>
+                </>
+            }
+        >
+            {errors.opportunity && <p className="text-destructive text-sm">{errors.opportunity}</p>}
+            <Field label="Title" error={form.errors.title}>
+                <input className={inputClass} value={form.data.title} onChange={(e) => form.setData('title', e.target.value)} required autoFocus />
+            </Field>
+            <Field label="Customer" error={form.errors.customer_id}>
+                <select className={inputClass} value={form.data.customer_id} onChange={(e) => form.setData('customer_id', e.target.value)}>
+                    <option value="">Not a customer yet</option>
+                    {customers.map((customer) => (
+                        <option key={customer.id} value={customer.id}>
+                            {customer.name} ({customer.code})
+                        </option>
+                    ))}
+                </select>
+            </Field>
+            <div className="grid gap-4 sm:grid-cols-3">
+                <Field label={`Expected value (${currency})`} error={form.errors.expected_value}>
+                    <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        inputMode="decimal"
+                        className={inputClass}
+                        value={form.data.expected_value}
+                        onChange={(e) => form.setData('expected_value', e.target.value)}
+                    />
+                </Field>
+                <Field label="Chance (%)" error={form.errors.probability}>
+                    <input
+                        type="number"
+                        min="0"
+                        max="100"
+                        className={inputClass}
+                        value={form.data.probability}
+                        onChange={(e) => form.setData('probability', e.target.value)}
+                    />
+                </Field>
+                <Field label="Expected close" error={form.errors.close_date}>
+                    <input
+                        type="date"
+                        className={inputClass}
+                        value={form.data.close_date}
+                        onChange={(e) => form.setData('close_date', e.target.value)}
+                    />
+                </Field>
+            </div>
+            <Field label="Assigned to" error={form.errors.assigned_to}>
+                <select className={inputClass} value={form.data.assigned_to} onChange={(e) => form.setData('assigned_to', e.target.value)}>
+                    <option value="">Unassigned</option>
+                    {members.map((member) => (
+                        <option key={member.id} value={member.id}>
+                            {member.name}
+                        </option>
+                    ))}
+                </select>
+            </Field>
+        </FormDialog>
     );
 }
