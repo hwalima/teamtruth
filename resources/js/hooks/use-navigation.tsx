@@ -38,7 +38,6 @@ import {
     ShoppingCart,
     Ticket,
     TrendingUp,
-    UserCheck,
     Users,
     Video,
 } from 'lucide-react';
@@ -101,7 +100,7 @@ export function useNavigation() {
 
             // System Control
             if (hasPermission(permissions, 'settings_view')) {
-                items.push({ title: t('Settings'), href: route('settings'), icon: Settings, group: t('System Control') });
+                items.push({ title: t('System Settings'), href: route('settings'), icon: Settings, group: t('System Administration') });
             }
 
             return items;
@@ -222,20 +221,20 @@ export function useNavigation() {
 
             // Communications & Content
             if (hasPermission(permissions, 'note_view_any') || hasPermission(permissions, 'note_view')) {
-                items.push({ title: t('Notes'), href: route('notes.index'), icon: FileIcon, group: t('Communications & Content') });
+                items.push({ title: t('Notes'), href: route('notes.index'), icon: FileIcon, group: t('Workspace Tools') });
             }
             if (hasPermission(permissions, 'zoom_meeting_view_any') && globalSettings?.is_zoom_meeting_test === '1') {
-                items.push({ title: t('Zoom Meetings'), href: route('zoom-meetings.index'), icon: Video, group: t('Communications & Content') });
+                items.push({ title: t('Zoom Meetings'), href: route('zoom-meetings.index'), icon: Video, group: t('Workspace Tools') });
             }
             if (hasPermission(permissions, 'google_meeting_view_any') && globalSettings?.is_google_meeting_test === '1') {
-                items.push({ title: t('Google Meetings'), href: route('google-meetings.index'), icon: Video, group: t('Communications & Content') });
+                items.push({ title: t('Google Meetings'), href: route('google-meetings.index'), icon: Video, group: t('Workspace Tools') });
             }
             if (hasPermission(permissions, 'media_view_any') || hasPermission(permissions, 'media_view')) {
-                items.push({ title: t('Media Library'), href: route('media-library'), icon: Image, group: t('Communications & Content') });
+                items.push({ title: t('Media Library'), href: route('media-library'), icon: Image, group: t('Workspace Tools') });
             }
 
             // ICT Ticketing System
-            items.push({ title: t('Group Issue Reporting'), href: route('ict-tickets.index'), icon: HelpCircle, group: t('ICT Support') });
+            items.push({ title: t('Report an ICT Issue'), href: route('ict-tickets.index'), icon: HelpCircle, group: t('Workspace Tools') });
 
             return items;
         };
@@ -250,28 +249,28 @@ export function useNavigation() {
                         title: t('Notification Templates'),
                         href: route('notification-templates.index'),
                         icon: Bell,
-                        group: t('System Control'),
+                        group: t('System Administration'),
                     });
                 }
                 if (hasPermission(permissions, 'settings_view')) {
-                    items.push({ title: t('Settings'), href: route('settings'), icon: Settings, group: t('System Control') });
+                    items.push({ title: t('System Settings'), href: route('settings'), icon: Settings, group: t('System Administration') });
                 }
                 return items;
             }
 
             // System Control
             if (hasPermission(permissions, 'currency_view_any') || hasPermission(permissions, 'currency_view')) {
-                items.push({ title: t('Currency'), href: route('currencies.index'), icon: DollarSign, group: t('System Control') });
+                items.push({ title: t('Currency'), href: route('currencies.index'), icon: DollarSign, group: t('System Administration') });
             }
             if (hasPermission(permissions, 'email_template_view_any') || hasPermission(permissions, 'email_template_view')) {
-                items.push({ title: t('Email Templates'), href: route('email-templates.index'), icon: Mail, group: t('System Control') });
+                items.push({ title: t('Email Templates'), href: route('email-templates.index'), icon: Mail, group: t('System Administration') });
             }
             if (hasPermission(permissions, 'notification_template_view_any') || hasPermission(permissions, 'notification_template_view')) {
                 items.push({
                     title: t('Notification Templates'),
                     href: route('notification-templates.index'),
                     icon: Bell,
-                    group: t('System Control'),
+                    group: t('System Administration'),
                 });
             }
             if (
@@ -279,7 +278,7 @@ export function useNavigation() {
                 hasPermission(permissions, 'settings_update') ||
                 hasPermission(permissions, 'settings_brand')
             ) {
-                items.push({ title: t('Settings'), href: route('settings'), icon: Settings, group: t('System Control') });
+                items.push({ title: t('System Settings'), href: route('settings'), icon: Settings, group: t('System Administration') });
             }
 
             return items;
@@ -321,12 +320,201 @@ export function useNavigation() {
         const getNonSaasNavItems = (): NavItem[] => [...buildCommonNavItems(), ...buildSystemItems()];
 
         // ─── ERP ─────────────────────────────────────────────────────────────────
+        // Grouped by the job people come to do, so each role finds its pages together:
+        // everyone (Overview), sales, buying and stores, finance, HR, projects, and the
+        // company administrator. Each link only shows with the permission for its page.
         const getErpNavItems = (): NavItem[] => {
             const items: NavItem[] = [];
+            const purchase = route('erp.purchase.index');
+            const accounting = route('erp.accounting.index');
+            const reports = route('erp.accounting.financial-reports.index');
+
+            // Overview: what every staff member uses.
             if (canUseErp('erp.dashboard.view')) {
                 items.push({ title: t('ERP Home'), href: route('erp.dashboard'), icon: Home, group: t('Overview') });
             }
+            if (canUseErp('erp.approvals.view')) {
+                items.push({ title: t('My Approvals'), href: route('erp.approvals.index'), icon: ShieldCheck, group: t('Overview') });
+            }
+            if (canUseErp('erp.requisitions.view')) {
+                items.push({ title: t('Requisitions'), href: route('erp.requisitions.index'), icon: ClipboardList, group: t('Overview') });
+            }
+            // Every member can see their own leave; the HR team gets the full Leave menu under People & HR.
+            const managesLeave = canUseErp('erp.hrm.leave.manage') || canUseErp('erp.hrm.employee.view');
+            if (canUseErp('erp.hrm.leave.view') && !managesLeave) {
+                items.push({ title: t('My Leave'), href: route('erp.hrm.leave.requests.index'), icon: CalendarDays, group: t('Overview') });
+            }
+            if (canUseErp('erp.hrm.self_service.view') && !canUseErp('erp.hrm.self_service.manage')) {
+                items.push({
+                    title: t('My Requests'),
+                    href: route('erp.hrm.self-service.index'),
+                    icon: HeartHandshake,
+                    group: t('Overview'),
+                });
+            }
 
+            // Sales & Customers
+            if (canUseErp('erp.sales.view')) {
+                items.push({
+                    title: t('Sales'),
+                    icon: TrendingUp,
+                    group: t('Sales & Customers'),
+                    children: [
+                        { title: t('Overview'), href: route('erp.sales.index') },
+                        { title: t('Leads'), href: route('erp.sales.leads.index') },
+                        { title: t('Opportunities'), href: route('erp.sales.opportunities.index') },
+                        { title: t('Quotations'), href: route('erp.sales.quotations.index') },
+                        { title: t('Sales Orders'), href: route('erp.sales.orders.index') },
+                    ],
+                });
+                if (canUseErp('erp.invoicing.view')) {
+                    items.push({ title: t('Customers'), href: route('erp.invoicing.customers.index'), icon: Users, group: t('Sales & Customers') });
+                }
+            }
+
+            // Procurement & Stores: buying, then the stock it brings in.
+            if (canUseErp('erp.purchase.view')) {
+                items.push({
+                    title: t('Procurement'),
+                    icon: ShoppingCart,
+                    group: t('Procurement & Stores'),
+                    children: [
+                        { title: t('Overview'), href: purchase },
+                        { title: t('Approved Requisitions'), href: `${purchase}#requisitions` },
+                        { title: t('RFQs & Quotations'), href: `${purchase}#rfqs` },
+                        { title: t('Purchase Orders & Receipts'), href: `${purchase}#orders` },
+                        { title: t('Vendors'), href: route('erp.purchase.vendors.index') },
+                    ],
+                });
+            }
+            if (canUseErp('erp.inventory.view')) {
+                items.push({
+                    title: t('Inventory'),
+                    icon: Boxes,
+                    group: t('Procurement & Stores'),
+                    children: [
+                        { title: t('Products'), href: route('erp.inventory.products.index') },
+                        { title: t('Stock on Hand & Movements'), href: route('erp.inventory.stock.index') },
+                        { title: t('Stock Valuation'), href: route('erp.inventory.valuation') },
+                        { title: t('Categories, Units & Warehouses'), href: route('erp.inventory.setup') },
+                    ],
+                });
+            }
+
+            // Finance: money coming in, going out, in the bank, and the books.
+            if (canUseErp('erp.invoicing.view')) {
+                items.push({
+                    title: t('Receivables'),
+                    icon: FileCheck,
+                    group: t('Finance'),
+                    children: [
+                        { title: t('Invoices'), href: route('erp.invoicing.index') },
+                        { title: t('Credit Notes'), href: route('erp.invoicing.credit-notes.index') },
+                        { title: t('Recurring Invoices'), href: route('erp.invoicing.recurring.index') },
+                        { title: t('Customer Statements'), href: route('erp.invoicing.statements.index') },
+                        ...(!canUseErp('erp.sales.view') ? [{ title: t('Customers'), href: route('erp.invoicing.customers.index') }] : []),
+                        { title: t('Payment Terms'), href: route('erp.invoicing.payment-terms.index') },
+                    ],
+                });
+            }
+            if (canUseErp('erp.purchase.view') && (canUseErp('erp.purchase.bills') || canUseErp('erp.accounting.view'))) {
+                items.push({
+                    title: t('Payables'),
+                    icon: Receipt,
+                    group: t('Finance'),
+                    children: [
+                        { title: t('Vendor Bills'), href: `${purchase}#bills` },
+                        { title: t('Vendor Payments'), href: `${purchase}#payments` },
+                    ],
+                });
+            }
+            if (canUseErp('erp.banking.view')) {
+                items.push({
+                    title: t('Banking'),
+                    icon: Banknote,
+                    group: t('Finance'),
+                    children: [
+                        { title: t('Dashboard'), href: route('erp.banking.dashboard') },
+                        { title: t('Accounts & Statements'), href: route('erp.banking.index') },
+                        { title: t('Fund Requests'), href: route('erp.banking.fund-requests.index') },
+                        ...(canUseErp('erp.banking.manage') ? [{ title: t('Import Statements'), href: route('erp.banking.imports.index') }] : []),
+                    ],
+                });
+            }
+            if (canUseErp('erp.accounting.view')) {
+                items.push({
+                    title: t('Accounting'),
+                    icon: Landmark,
+                    group: t('Finance'),
+                    children: [
+                        { title: t('Journal Entries'), href: `${accounting}#journal-entries` },
+                        { title: t('Chart of Accounts'), href: `${accounting}#chart-of-accounts` },
+                        { title: t('General Ledger'), href: `${accounting}#general-ledger` },
+                        { title: t('Fiscal Periods'), href: `${accounting}#fiscal-periods` },
+                        ...(canUseErp('erp.settings.view') ? [{ title: t('Exchange Rates'), href: route('erp.settings.exchange-rates.index') }] : []),
+                    ],
+                });
+                items.push({
+                    title: t('Financial Reports'),
+                    icon: BarChart,
+                    group: t('Finance'),
+                    children: [
+                        { title: t('Profit & Loss'), href: `${accounting}#profit-loss` },
+                        { title: t('Trial Balance'), href: `${accounting}#trial-balance` },
+                        { title: t('Balance Sheet'), href: `${reports}?report=balance-sheet` },
+                        { title: t('Aged Receivables'), href: `${reports}?report=aged-receivables` },
+                        { title: t('Aged Payables'), href: `${reports}?report=aged-payables` },
+                        { title: t('Stock Valuation'), href: route('erp.inventory.valuation') },
+                    ],
+                });
+            }
+
+            // People & HR: the HR team's work. Every member's own leave sits under Overview.
+            const people = t('People & HR');
+            if (canUseErp('erp.hrm.employee.view')) {
+                items.push({ title: t('Employees'), href: route('erp.hrm.employees.index'), icon: Users, group: people });
+            }
+            if (canUseErp('erp.hrm.leave.view') && managesLeave) {
+                items.push({
+                    title: t('Leave'),
+                    icon: CalendarDays,
+                    group: people,
+                    children: [
+                        { title: t('Leave Requests'), href: route('erp.hrm.leave.requests.index') },
+                        { title: t('Leave Balances'), href: route('erp.hrm.leave.balances.index') },
+                        ...(canUseErp('erp.hrm.leave.manage')
+                            ? [
+                                  { title: t('Leave Types'), href: route('erp.hrm.leave.types.index') },
+                                  { title: t('Public Holidays'), href: route('erp.hrm.leave.holidays.index') },
+                              ]
+                            : []),
+                    ],
+                });
+            }
+            if (canUseErp('erp.hrm.contract.view')) {
+                items.push({ title: t('Contracts'), href: route('erp.hrm.contracts.index'), icon: FileSignature, group: people });
+            }
+            if (canUseErp('erp.hrm.disciplinary.view')) {
+                items.push({ title: t('Disciplinary'), href: route('erp.hrm.disciplinary.index'), icon: ClipboardCheck, group: people });
+            }
+            if (canUseErp('erp.hrm.self_service.manage')) {
+                items.push({ title: t('Staff Requests'), href: route('erp.hrm.self-service.index'), icon: HeartHandshake, group: people });
+            }
+            if (canUseErp('erp.hrm.organization.view')) {
+                items.push({
+                    title: t('Organization'),
+                    icon: Briefcase,
+                    group: people,
+                    children: [
+                        { title: t('Departments'), href: route('erp.hrm.organization.departments.index') },
+                        { title: t('Positions'), href: route('erp.hrm.organization.positions.index') },
+                        { title: t('Grades'), href: route('erp.hrm.organization.grades.index') },
+                        { title: t('Cost Centers'), href: route('erp.hrm.organization.cost-centers.index') },
+                    ],
+                });
+            }
+
+            // Projects
             if (canUseErp('erp.project_management.view')) {
                 const projectItems: NavItem[] = [];
                 if (hasPermission(permissions, 'dashboard_view')) {
@@ -347,163 +535,44 @@ export function useNavigation() {
                 if (hasPermission(permissions, 'todo_view_any')) {
                     projectItems.push({ title: t('ToDos'), href: route('todos.index') });
                 }
+                if (hasPermission(permissions, 'task_view_any')) {
+                    projectItems.push({ title: t('Team Workload'), href: route('workload.index') });
+                }
                 if (hasPermission(permissions, 'project_report_view_any')) {
                     projectItems.push({ title: t('Project Reports'), href: route('project-reports.index') });
                     projectItems.push({ title: t('Milestone Report'), href: route('project-reports.milestone') });
                 }
-                if (hasPermission(permissions, 'task_view_any')) {
-                    projectItems.push({ title: t('Team Workload'), href: route('workload.index') });
+                if (projectItems.length > 0) {
+                    items.push({ title: t('Project Management'), icon: FolderOpen, group: t('Projects'), children: projectItems });
                 }
                 if (hasPermission(permissions, 'timesheet_view_any')) {
-                    projectItems.push({ title: t('Timesheets'), href: route('timesheets.index') });
-                }
-                if (projectItems.length > 0) {
-                    items.push({ title: t('Project Management'), icon: FolderOpen, group: t('Modules'), children: projectItems });
+                    items.push({ title: t('Timesheets'), href: route('timesheets.index'), icon: Clock, group: t('Projects') });
                 }
             }
 
-            if (canUseErp('erp.requisitions.view')) {
-                items.push({ title: t('Requisitions & Approvals'), href: route('erp.requisitions.index'), icon: ClipboardList, group: t('Modules') });
-            }
-            if (canUseErp('erp.inventory.view')) {
-                items.push({
-                    title: t('Inventory'),
-                    icon: Boxes,
-                    group: t('Modules'),
-                    children: [
-                        { title: t('Products'), href: route('erp.inventory.products.index') },
-                        { title: t('Categories, Units & Warehouses'), href: route('erp.inventory.setup') },
-                        { title: t('Stock on Hand & Movements'), href: route('erp.inventory.stock.index') },
-                        { title: t('Stock Valuation'), href: route('erp.inventory.valuation') },
-                    ],
-                });
-            }
-            if (canUseErp('erp.purchase.view')) {
-                items.push({
-                    title: t('Procurement'),
-                    icon: ShoppingCart,
-                    group: t('Modules'),
-                    children: [
-                        { title: t('Overview'), href: route('erp.purchase.index') },
-                        { title: t('Vendors'), href: route('erp.purchase.vendors.index') },
-                    ],
-                });
-            }
-            if (canUseErp('erp.accounting.view')) {
-                items.push({
-                    title: t('Finance & Accounting'),
-                    icon: Landmark,
-                    group: t('Modules'),
-                    children: [
-                        { title: t('Overview'), href: route('erp.accounting.index') },
-                        { title: t('Financial Reports'), href: route('erp.accounting.financial-reports.index') },
-                    ],
-                });
-            }
-            if (canUseErp('erp.banking.view')) {
-                items.push({
-                    title: t('Banking'),
-                    icon: Banknote,
-                    group: t('Modules'),
-                    children: [
-                        { title: t('Dashboard'), href: route('erp.banking.dashboard') },
-                        { title: t('Accounts & Statements'), href: route('erp.banking.index') },
-                        { title: t('Fund Requests'), href: route('erp.banking.fund-requests.index') },
-                        ...(canUseErp('erp.banking.manage') ? [{ title: t('Import Statements'), href: route('erp.banking.imports.index') }] : []),
-                    ],
-                });
-            }
-            if (canUseErp('erp.invoicing.view')) {
-                items.push({
-                    title: t('Invoicing'),
-                    icon: FileCheck,
-                    group: t('Modules'),
-                    children: [
-                        { title: t('Invoices'), href: route('erp.invoicing.index') },
-                        { title: t('Credit Notes'), href: route('erp.invoicing.credit-notes.index') },
-                        { title: t('Recurring Invoices'), href: route('erp.invoicing.recurring.index') },
-                        { title: t('Customers'), href: route('erp.invoicing.customers.index') },
-                        { title: t('Payment Terms'), href: route('erp.invoicing.payment-terms.index') },
-                    ],
-                });
-            }
-            if (canUseErp('erp.sales.view')) {
-                items.push({
-                    title: t('Sales'),
-                    icon: TrendingUp,
-                    group: t('Modules'),
-                    children: [
-                        { title: t('Overview'), href: route('erp.sales.index') },
-                        { title: t('Leads'), href: route('erp.sales.leads.index') },
-                        { title: t('Opportunities'), href: route('erp.sales.opportunities.index') },
-                        { title: t('Quotations'), href: route('erp.sales.quotations.index') },
-                        { title: t('Sales Orders'), href: route('erp.sales.orders.index') },
-                    ],
-                });
-            }
-            {
-                // Every member sees their own leave and self-service requests; the rest follows their HRM permissions.
-                const hrmItems: NavItem[] = [];
-                if (canUseErp('erp.hrm.employee.view')) {
-                    hrmItems.push({ title: t('Employees'), href: route('erp.hrm.employees.index'), icon: Users });
-                }
-                if (canUseErp('erp.hrm.leave.view')) {
-                    hrmItems.push({
-                        title: t('Leave Management'),
-                        icon: CalendarDays,
-                        children: [
-                            { title: t('Leave Requests'), href: route('erp.hrm.leave.requests.index') },
-                            { title: t('Leave Balances'), href: route('erp.hrm.leave.balances.index') },
-                            ...(canUseErp('erp.hrm.leave.manage')
-                                ? [
-                                      { title: t('Leave Types'), href: route('erp.hrm.leave.types.index') },
-                                      { title: t('Public Holidays'), href: route('erp.hrm.leave.holidays.index') },
-                                  ]
-                                : []),
-                        ],
-                    });
-                }
-                if (canUseErp('erp.hrm.contract.view')) {
-                    hrmItems.push({ title: t('Contracts'), href: route('erp.hrm.contracts.index'), icon: FileSignature });
-                }
-                if (canUseErp('erp.hrm.organization.view')) {
-                    hrmItems.push({
-                        title: t('Organization'),
-                        icon: Briefcase,
-                        children: [
-                            { title: t('Departments'), href: route('erp.hrm.organization.departments.index') },
-                            { title: t('Positions'), href: route('erp.hrm.organization.positions.index') },
-                            { title: t('Grades'), href: route('erp.hrm.organization.grades.index') },
-                            { title: t('Cost Centers'), href: route('erp.hrm.organization.cost-centers.index') },
-                        ],
-                    });
-                }
-                if (canUseErp('erp.hrm.disciplinary.view')) {
-                    hrmItems.push({ title: t('Disciplinary'), href: route('erp.hrm.disciplinary.index'), icon: ClipboardCheck });
-                }
-                if (canUseErp('erp.hrm.self_service.view')) {
-                    hrmItems.push({ title: t('Self Service'), href: route('erp.hrm.self-service.index'), icon: HeartHandshake });
-                }
-                if (hrmItems.length > 0) {
-                    items.push({ title: t('Human Resources'), icon: UserCheck, group: t('Modules'), children: hrmItems });
-                }
-            }
-            if (canUseErp('erp.approvals.view')) {
-                items.push({ title: t('My Approvals'), href: route('erp.approvals.index'), icon: ShieldCheck, group: t('Modules') });
-            }
-
+            // Company administration: who is in the company, what they may do, and how documents look.
+            const admin = t('Company Administration');
             if (canUseErp('erp.companies.manage')) {
-                items.push({ title: t('Company'), href: route('erp.companies.index'), icon: Building2, group: t('Company Settings') });
+                items.push({ title: t('Company'), href: route('erp.companies.index'), icon: Building2, group: admin });
             }
             if (canUseErp('erp.members.manage')) {
-                items.push({ title: t('Members'), href: route('erp.companies.members.index'), icon: Users, group: t('Company Settings') });
+                items.push({ title: t('Members'), href: route('erp.companies.members.index'), icon: Users, group: admin });
             }
             if (canUseErp('erp.roles.manage')) {
+                items.push({ title: t('Roles & Permissions'), href: route('erp.settings.roles.index'), icon: ShieldCheck, group: admin });
+            }
+            if (canUseErp('erp.settings.view') && canUseErp('erp.approvals.manage')) {
+                items.push({ title: t('Approval Workflows'), href: route('erp.approvals.workflows.index'), icon: CheckSquare, group: admin });
+            }
+            if (canUseErp('erp.settings.view')) {
                 items.push({
-                    title: t('Roles & Permissions'),
-                    href: route('erp.settings.roles.index'),
-                    icon: ShieldCheck,
-                    group: t('Company Settings'),
+                    title: t('Documents & Branding'),
+                    icon: Settings,
+                    group: admin,
+                    children: [
+                        { title: t('Company Branding'), href: route('erp.settings.branding.edit') },
+                        { title: t('Signatories'), href: route('erp.settings.signatories.index') },
+                    ],
                 });
             }
             if (
@@ -511,18 +580,7 @@ export function useNavigation() {
                     canUseErp(permission),
                 )
             ) {
-                items.push({ title: t('Data Import (Odoo)'), href: route('erp.data-import.index'), icon: FileUp, group: t('Company Settings') });
-            }
-            if (canUseErp('erp.settings.view')) {
-                const settings = [
-                    { title: t('Company Branding'), href: route('erp.settings.branding.edit') },
-                    { title: t('Exchange Rates'), href: route('erp.settings.exchange-rates.index') },
-                    { title: t('Signatories'), href: route('erp.settings.signatories.index') },
-                ];
-                if (canUseErp('erp.approvals.manage')) {
-                    settings.push({ title: t('Approval Workflows'), href: route('erp.approvals.workflows.index') });
-                }
-                items.push({ title: t('Settings'), icon: Settings, group: t('Company Settings'), children: settings });
+                items.push({ title: t('Data Import (Odoo)'), href: route('erp.data-import.index'), icon: FileUp, group: admin });
             }
 
             // Workspace-wide tools stay reachable from inside the ERP.

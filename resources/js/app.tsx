@@ -127,6 +127,19 @@ createInertiaApp({
         // Initial render
         root.render(renderApp(props));
 
+        // A link straight to a section (a menu link such as /erp/purchase#bills, opened
+        // fresh or from a bookmark) scrolls there once the page has drawn.
+        if (window.location.hash.length > 1) {
+            const target = decodeURIComponent(window.location.hash.slice(1));
+            let tries = 0;
+            const scrollToSection = () => {
+                const section = document.getElementById(target);
+                if (section) section.scrollIntoView();
+                else if (++tries < 20) window.setTimeout(scrollToSection, 100);
+            };
+            window.setTimeout(scrollToSection, 50);
+        }
+
         // Update global page data on navigation and re-render with new settings
         router.on('navigate', (event) => {
             try {

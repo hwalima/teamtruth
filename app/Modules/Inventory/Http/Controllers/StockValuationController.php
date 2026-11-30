@@ -24,7 +24,8 @@ class StockValuationController extends Controller
     public function index(Request $request, LedgerAccountResolver $resolver): Response
     {
         $company = app(CompanyContext::class)->requireActiveCompany();
-        app(ErpRoleService::class)->authorize($company, $request->user(), 'erp.inventory.view');
+        $roles = app(ErpRoleService::class);
+        $roles->authorize($company, $request->user(), $roles->allows($company, $request->user(), 'erp.accounting.view') ? 'erp.accounting.view' : 'erp.inventory.view');
 
         $delta = fn (string $column, string $sign) => DB::table('stock_move_lines as l')
             ->join('stock_moves as m', 'm.id', '=', 'l.stock_move_id')

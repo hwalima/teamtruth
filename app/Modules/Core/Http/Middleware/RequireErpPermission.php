@@ -13,7 +13,13 @@ class RequireErpPermission
     public function handle(Request $request, Closure $next, string $permission): Response
     {
         $company = app(CompanyContext::class)->requireActiveCompany();
-        app(ErpRoleService::class)->authorize($company, $request->user(), $permission);
+        $roles = app(ErpRoleService::class);
+
+        // "a|b" lets in anyone holding either permission (e.g. stock valuation
+        // serves both the stores and finance).
+        $any = explode('|', $permission);
+        $allowed = collect($any)->first(fn (string $one) => $roles->allows($company, $request->user(), $one));
+        $roles->authorize($company, $request->user(), $allowed ?? $any[0]);
 
         return $next($request);
     }

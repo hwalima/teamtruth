@@ -298,7 +298,7 @@ Route::middleware(['auth', 'verified'])->prefix('erp')->name('erp.')->group(func
             ->middleware('erp.permission:erp.stock.manage')
             ->name('inventory.stock.movements.store');
         Route::get('inventory/valuation', [StockValuationController::class, 'index'])
-            ->middleware('erp.permission:erp.inventory.view')
+            ->middleware('erp.permission:erp.inventory.view|erp.accounting.view')
             ->name('inventory.valuation');
         Route::post('inventory/valuation/post', [StockValuationController::class, 'postPending'])
             ->middleware('erp.permission:erp.stock.manage')

@@ -3,20 +3,29 @@ import { type NavItem } from '@/types';
 import { Link, usePage } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
-import { useTranslation } from 'react-i18next';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger } from '@/components/ui/dropdown-menu';
-import { Badge } from '@/components/ui/badge';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 
 // Store expanded menu state in localStorage
 const STORAGE_KEY = 'nav_expanded_items';
 
 export function NavMain({ items = [], position, sidebarStyle = 'plain' }: { items: NavItem[]; position: 'left' | 'right'; sidebarStyle?: string }) {
-    const { t } = useTranslation();
     const page = usePage();
     const { state, isMobile, setOpenMobile } = useSidebar();
     // On mobile the sidebar is always shown full-width — never treat it as collapsed
     const effectiveState = isMobile ? 'expanded' : state;
     const [expandedItems, setExpandedItems] = useState<Record<string, boolean>>({});
+    // The section the page is scrolled to (#bills), so its menu link shows as the current one.
+    const [hash, setHash] = useState(() => (typeof window === 'undefined' ? '' : window.location.hash));
+    useEffect(() => {
+        const sync = () => setHash(window.location.hash);
+        sync();
+        window.addEventListener('hashchange', sync);
+        window.addEventListener('popstate', sync);
+        return () => {
+            window.removeEventListener('hashchange', sync);
+            window.removeEventListener('popstate', sync);
+        };
+    }, [page.url]);
 
     // Reset and update expanded state when URL changes
     useEffect(() => {
@@ -27,7 +36,7 @@ export function NavMain({ items = [], position, sidebarStyle = 'plain' }: { item
         const processMenuItems = (menuItems: NavItem[], parentKey?: string) => {
             menuItems.forEach(item => {
                 // If this is the active item or contains the active item
-                const isItemActive = isActive(item.href);
+                const isItemActive = isActive(item);
                 const hasActiveChild = item.children && isChildActive(item.children);
 
                 // If this item or its children are active, expand it
@@ -59,7 +68,7 @@ export function NavMain({ items = [], position, sidebarStyle = 'plain' }: { item
         } catch (e) {
             console.error('Error saving navigation state:', e);
         }
-    }, [page.url, items]); // Re-run when URL changes or items change
+    }, [page.url, hash, items]); // Re-run when URL changes or items change
 
     // Helper function to check nested children for active items
     const checkNestedChildren = (
@@ -69,7 +78,7 @@ export function NavMain({ items = [], position, sidebarStyle = 'plain' }: { item
     ) => {
         children.forEach(child => {
             const childKey = `${level}-${child.title}`;
-            const isChildItemActive = isActive(child.href);
+            const isChildItemActive = isActive(child);
             const hasActiveChild = child.children && isChildActive(child.children);
 
             if (child.children && (isChildItemActive || hasActiveChild)) {
@@ -95,36 +104,51 @@ export function NavMain({ items = [], position, sidebarStyle = 'plain' }: { item
         }
     };
 
-    const isActive = (href?: string) => {
-        if (!href) return false;
+    // Only one link is active: the one that matches the current page best. A
+    // longer path beats a shorter one, and a link to a section (#bills) or a
+    // report (?report=aged-payables) beats the plain page when it matches.
+    const matchScore = (href: string): number => {
+        const origin = typeof window === 'undefined' ? 'http://localhost' : window.location.origin;
+        const target = new URL(href, origin);
+        const current = new URL(page.url, origin);
+        const path = target.pathname.replace(/\/$/, '');
+        const currentPath = current.pathname.replace(/\/$/, '');
+        if (path !== currentPath && !currentPath.startsWith(path + '/')) return -1;
 
-        // Extract pathname from href if it's a full URL
-        const hrefPath = href.startsWith('http') ? new URL(href).pathname : href;
-
-        // Get current path without query parameters or hash
-        const currentPath = page.url.split('?')[0].split('#')[0];
-
-        // Normalize paths by removing trailing slashes
-        const normalizedHref = hrefPath.replace(/\/$/, '');
-        const normalizedCurrent = currentPath.replace(/\/$/, '');
-
-        // Check exact match first
-        if (normalizedCurrent === normalizedHref) {
-            return true;
+        let score = path.length * 10 + (path === currentPath ? 5 : 0);
+        const wanted = [...target.searchParams.entries()];
+        if (wanted.length > 0) {
+            score += wanted.every(([key, value]) => current.searchParams.get(key) === value) ? 4 : -3;
         }
-
-        // Check if current path is a sub-path of href
-        // This handles cases like /coupons/123 when href is /coupons
-        if (normalizedCurrent.startsWith(normalizedHref + '/')) {
-            return true;
+        if (target.hash) {
+            score += target.hash === hash ? 4 : -3;
         }
-
-        return false;
+        return score;
     };
+
+    const activeItem = (() => {
+        let best: NavItem | null = null;
+        let bestScore = -1;
+        const visit = (list: NavItem[]) =>
+            list.forEach((item) => {
+                if (item.href && item.target !== '_blank') {
+                    const score = matchScore(item.href);
+                    if (score > bestScore) {
+                        best = item;
+                        bestScore = score;
+                    }
+                }
+                if (item.children) visit(item.children);
+            });
+        visit(items);
+        return best as NavItem | null;
+    })();
+
+    const isActive = (item?: NavItem) => item !== undefined && item === activeItem;
 
     const isChildActive = (children?: NavItem[]): boolean => {
         if (!children) return false;
-        return children.some(child => isActive(child.href) || isChildActive(child.children));
+        return children.some(child => isActive(child) || isChildActive(child.children));
     };
 
     const isColored = sidebarStyle === 'colored' || sidebarStyle === 'gradient';
@@ -160,7 +184,7 @@ export function NavMain({ items = [], position, sidebarStyle = 'plain' }: { item
                         ) : (
                             // Regular submenu item
                             <SidebarMenuSubItem>
-                                <SidebarMenuSubButton asChild isActive={isActive(child.href)} className={activeClass}>
+                                <SidebarMenuSubButton asChild isActive={isActive(child)} className={activeClass}>
                                     <Link
                                         href={child.href || '#'}
                                         preserveState={false}
@@ -272,7 +296,7 @@ export function NavMain({ items = [], position, sidebarStyle = 'plain' }: { item
                         ) : (
                             // Regular item without children
                             <SidebarMenuItem>
-                                <SidebarMenuButton asChild isActive={isActive(item.href)} tooltip={{ children: item.title }} className={activeClass}>
+                                <SidebarMenuButton asChild isActive={isActive(item)} tooltip={{ children: item.title }} className={activeClass}>
                                     {item.target === '_blank' ? (
                                         <a
                                             href={item.href || '#'}

@@ -380,7 +380,7 @@ export default function AccountingIndex({
             </section>
 
             <section className="grid gap-5 xl:grid-cols-[1.35fr_.85fr]">
-                <Panel title="Post manual journal entry" icon={<FilePlus2 className="h-4 w-4" />}>
+                <Panel id="new-entry" title="Post manual journal entry" icon={<FilePlus2 className="h-4 w-4" />}>
                     {journals.length === 0 || postingAccounts.length === 0 || fiscalYears.length === 0 ? (
                         <Empty>Set up at least one posting account, journal, and open fiscal year before posting an entry.</Empty>
                     ) : (
@@ -518,7 +518,7 @@ export default function AccountingIndex({
                     )}
                 </Panel>
 
-                <Panel title="Chart of accounts" icon={<Landmark className="h-4 w-4" />}>
+                <Panel id="chart-of-accounts" title="Chart of accounts" icon={<Landmark className="h-4 w-4" />}>
                     <div className="divide-border/70 max-h-[36rem] divide-y overflow-y-auto">
                         {accounts.map((account) => (
                             <div key={account.id} className={`py-2.5 text-sm ${account.parent ? 'pl-5' : ''}`}>
@@ -536,7 +536,7 @@ export default function AccountingIndex({
                 </Panel>
             </section>
 
-            <Panel title="Trial balance" icon={<ChartNoAxesCombined className="h-4 w-4" />}>
+            <Panel id="trial-balance" title="Trial balance" icon={<ChartNoAxesCombined className="h-4 w-4" />}>
                 <form
                     className="flex flex-wrap items-end gap-3"
                     onSubmit={(event) => {
@@ -598,7 +598,7 @@ export default function AccountingIndex({
                 )}
             </Panel>
 
-            <Panel title="Profit & loss" icon={<ChartNoAxesCombined className="h-4 w-4" />}>
+            <Panel id="profit-loss" title="Profit & loss" icon={<ChartNoAxesCombined className="h-4 w-4" />}>
                 <form
                     className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_auto]"
                     onSubmit={(event) => {
@@ -656,7 +656,7 @@ export default function AccountingIndex({
                 )}
             </Panel>
 
-            <Panel title="General ledger" icon={<BookOpenCheck className="h-4 w-4" />}>
+            <Panel id="general-ledger" title="General ledger" icon={<BookOpenCheck className="h-4 w-4" />}>
                 <form
                     className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-4"
                     onSubmit={(event) => {
@@ -776,7 +776,7 @@ export default function AccountingIndex({
                 {generalLedger.accounts.length === 0 && <Empty>No posted account activity in this date range.</Empty>}
             </Panel>
 
-            <Panel title="Fiscal periods" icon={<CalendarDays className="h-4 w-4" />}>
+            <Panel id="fiscal-periods" title="Fiscal periods" icon={<CalendarDays className="h-4 w-4" />}>
                 {fiscalYears.map((year) => (
                     <div key={year.id} className="border-border/70 space-y-3 border-b py-4 last:border-0">
                         <h3 className="font-semibold">
@@ -820,7 +820,7 @@ export default function AccountingIndex({
                 {fiscalYears.length === 0 && <Empty>No fiscal years set up.</Empty>}
             </Panel>
 
-            <Panel title="Posted journal entries" icon={<BookOpenCheck className="h-4 w-4" />}>
+            <Panel id="journal-entries" title="Posted journal entries" icon={<BookOpenCheck className="h-4 w-4" />}>
                 <div className="space-y-3">
                     {entries.map((entry) => (
                         <article
@@ -909,9 +909,9 @@ function localDate(date: Date) {
     return new Date(date.getTime() - offset).toISOString().slice(0, 10);
 }
 
-function Panel({ title, icon, children }: { title: string; icon: ReactNode; children: ReactNode }) {
+function Panel({ id, title, icon, children }: { id?: string; title: string; icon: ReactNode; children: ReactNode }) {
     return (
-        <section className="bg-card/70 space-y-4 rounded-2xl border border-white/60 p-5 shadow-[0_8px_32px_rgba(0,26,77,0.06)] backdrop-blur-xl transition-shadow hover:shadow-[0_12px_40px_rgba(0,26,77,0.09)] sm:p-6 dark:border-white/10">
+        <section id={id} className="scroll-mt-20 bg-card/70 space-y-4 rounded-2xl border border-white/60 p-5 shadow-[0_8px_32px_rgba(0,26,77,0.06)] backdrop-blur-xl transition-shadow hover:shadow-[0_12px_40px_rgba(0,26,77,0.09)] sm:p-6 dark:border-white/10">
             <div className="flex items-center gap-3">
                 <span className="bg-primary/15 text-primary flex h-9 w-9 shrink-0 items-center justify-center rounded-xl">{icon}</span>
                 <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
