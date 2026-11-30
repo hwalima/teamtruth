@@ -65,6 +65,7 @@ class StatementImportController extends Controller
                 'result' => $import->result,
             ],
             'plan' => $import->status === StatementImport::PREVIEW ? $this->imports->plan($import, $user) : [],
+            'undoAccounts' => $import->status === StatementImport::IMPORTED ? $this->imports->undoAccounts($import) : [],
             'companies' => $access->companies($user, 'erp.banking.manage')->map->only(['id', 'code', 'name'])->values(),
         ]);
     }
@@ -91,13 +92,21 @@ class StatementImportController extends Controller
     public function undo(Request $request, StatementImport $import): RedirectResponse
     {
         $this->belongs($import);
+        $options = $request->validate([
+            'keep_accounts' => ['sometimes', 'boolean'],
+            'opening_date' => ['required_if_accepted:keep_accounts', 'nullable', 'date'],
+            'balances' => ['sometimes', 'array'],
+            'balances.*' => ['nullable', 'numeric'],
+        ]);
         try {
-            $this->imports->undo($import, $request->user());
+            $this->imports->undo($import, $request->user(), $options);
         } catch (ValidationException $exception) {
             return back()->with('error', collect($exception->errors())->flatten()->first());
         }
 
-        return back()->with('success', 'Import undone: its lines and the accounts it opened were removed. Companies it created were kept.');
+        return back()->with('success', ($options['keep_accounts'] ?? false)
+            ? 'Import undone: its lines were removed and each account now starts afresh from '.date('j M Y', strtotime($options['opening_date'])).'.'
+            : 'Import undone: its lines and the accounts it opened were removed. Companies it created were kept.');
     }
 
     private function belongs(StatementImport $import): void

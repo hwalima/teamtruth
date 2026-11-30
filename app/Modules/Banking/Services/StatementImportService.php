@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Modules\Banking\Models\Bank;
 use App\Modules\Banking\Models\BankAccount;
 use App\Modules\Banking\Models\BankTransaction;
+use App\Modules\Banking\Models\FundRequest;
 use App\Modules\Banking\Models\Money;
 use App\Modules\Banking\Models\StatementImport;
 use App\Modules\Core\Models\Company;
@@ -269,35 +270,139 @@ class StatementImportService
     }
 
     /**
-     * Removes the lines this import added, and the accounts it opened while
-     * nothing else has been posted to them. Companies it created are kept.
+     * Every account this import put lines on (opened by it or already there),
+     * with what undoing would touch.
+     *
+     * @return list<array<string, mixed>>
      */
-    public function undo(StatementImport $import, User $user): StatementImport
+    public function undoAccounts(StatementImport $import): array
+    {
+        $ids = collect($import->result['sheets'] ?? [])->pluck('account_id')
+            ->merge(BankAccount::query()->where('import_id', $import->id)->pluck('id'))
+            ->map(fn ($id) => (int) $id)->unique()->values();
+
+        return BankAccount::query()->with('company:id,code,name')->whereIn('id', $ids)->orderBy('account_number')->get()
+            ->map(fn (BankAccount $account) => [
+                'id' => $account->id,
+                'account_number' => $account->account_number,
+                'account_name' => $account->account_name,
+                'company' => $account->company?->name,
+                'opened_by_import' => (int) $account->import_id === (int) $import->id,
+                'balance' => $this->closingAfterImport($account, $import),
+                'imported_lines' => $account->transactions()->where('import_id', $import->id)->count(),
+                'reconciled_lines' => $account->transactions()->where('import_id', $import->id)->whereNotNull('reconciled_at')->count(),
+                'other_lines' => $this->otherLines($account, $import)->count(),
+            ])->all();
+    }
+
+    /**
+     * Removes the lines this import added. By default the accounts it opened go
+     * too, while nothing else has been posted to them. With keep_accounts every
+     * account stays and starts afresh: its opening balance and date are set to
+     * what is given (the balance defaults to the account's balance before the
+     * lines go). Companies the import created are always kept.
+     *
+     * @param  array{keep_accounts?: bool, opening_date?: string|null, balances?: array<int|string, string|int|float|null>}  $options
+     */
+    public function undo(StatementImport $import, User $user, array $options = []): StatementImport
     {
         if ($import->status !== StatementImport::IMPORTED) {
             throw ValidationException::withMessages(['import' => 'Only an imported statement can be undone.']);
         }
 
-        $accountIds = BankAccount::query()->where('import_id', $import->id)->pluck('id');
-        foreach ($accountIds as $id) {
-            $account = BankAccount::query()->find($id);
-            if ($account && $account->transactions()->where(fn ($q) => $q->whereNull('import_id')->orWhere('import_id', '!=', $import->id))->exists()) {
-                throw ValidationException::withMessages([
-                    'import' => "Account {$account->account_number} has transactions or transfers added after this import. Delete those first, then undo.",
-                ]);
+        $keep = (bool) ($options['keep_accounts'] ?? false);
+        $accounts = BankAccount::query()->with('company:id,name')
+            ->whereIn('id', collect($this->undoAccounts($import))->pluck('id'))->get();
+        foreach ($accounts as $account) {
+            $this->access->authorize($user, $account, 'erp.banking.manage');
+        }
+
+        if ($keep) {
+            $openingDate = $options['opening_date'] ?? null;
+            if (blank($openingDate)) {
+                throw ValidationException::withMessages(['opening_date' => 'Choose the date the accounts start afresh from.']);
+            }
+            foreach ($accounts as $account) {
+                $earlier = $this->otherLines($account, $import)->whereDate('transaction_date', '<', $openingDate)->count();
+                if ($earlier > 0) {
+                    throw ValidationException::withMessages([
+                        'import' => "Account {$account->account_number} has {$earlier} hand-entered line(s) or transfer(s) dated before ".date('j M Y', strtotime($openingDate)).'. They would count twice against the new opening balance, so delete them first, then undo.',
+                    ]);
+                }
+            }
+        } else {
+            foreach ($accounts->where('import_id', $import->id) as $account) {
+                if ($this->otherLines($account, $import)->exists()) {
+                    throw ValidationException::withMessages([
+                        'import' => "Account {$account->account_number} has transactions or transfers added after this import. Delete those first, or keep the accounts when you undo.",
+                    ]);
+                }
+                $requests = FundRequest::query()->where('from_account_id', $account->id)->orWhere('to_account_id', $account->id)->count();
+                if ($requests > 0) {
+                    throw ValidationException::withMessages([
+                        'import' => "Account {$account->account_number} is on {$requests} fund request(s), so it cannot be deleted. Keep the accounts when you undo.",
+                    ]);
+                }
             }
         }
 
-        DB::transaction(function () use ($import, $user, $accountIds): void {
+        DB::transaction(function () use ($import, $user, $keep, $accounts, $options): void {
+            $reset = [];
+            if ($keep) {
+                foreach ($accounts as $account) {
+                    $given = $options['balances'][$account->id] ?? $options['balances'][(string) $account->id] ?? null;
+                    $opening = filled($given) ? Money::cents($given) : $this->closingAfterImport($account, $import);
+                    $reset[] = ['account_id' => $account->id, 'account_number' => $account->account_number, 'opening_balance' => $opening];
+                    $account->forceFill([
+                        'opening_balance' => Money::decimal($opening),
+                        'opening_date' => $options['opening_date'],
+                        'import_id' => null,
+                    ])->save();
+                }
+            }
+
+            // Reconciliation matches on these lines go with them (cascade), freeing the payments.
             BankTransaction::query()->where('import_id', $import->id)->delete();
-            BankAccount::query()->whereIn('id', $accountIds)->delete();
+            if (! $keep) {
+                BankAccount::query()->whereIn('id', $accounts->where('import_id', $import->id)->pluck('id'))->delete();
+            }
+
             $import->update([
                 'status' => StatementImport::UNDONE,
-                'result' => [...($import->result ?? []), 'undone_by' => $user->id, 'undone_at' => now()->toIso8601String()],
+                'result' => [
+                    ...($import->result ?? []),
+                    'undone_by' => $user->id,
+                    'undone_at' => now()->toIso8601String(),
+                    'kept_accounts' => $keep,
+                    'opening_date' => $keep ? $options['opening_date'] : null,
+                    'accounts_reset' => $reset,
+                ],
             ]);
         });
 
         return $import->refresh();
+    }
+
+    /** Lines on the account that did not come from this import: hand-entered, transfers, other imports. */
+    private function otherLines(BankAccount $account, StatementImport $import)
+    {
+        return $account->transactions()->where(fn ($q) => $q->whereNull('import_id')->orWhere('import_id', '!=', $import->id));
+    }
+
+    /**
+     * The account's balance at the end of this import's statement: its opening
+     * balance plus every line up to the import's last date. Lines entered for
+     * later dates are left out, so they are not counted twice after a reset.
+     */
+    private function closingAfterImport(BankAccount $account, StatementImport $import): int
+    {
+        $last = $account->transactions()->where('import_id', $import->id)->max('transaction_date');
+        $totals = $account->transactions()
+            ->when($last, fn ($q) => $q->whereDate('transaction_date', '<=', substr((string) $last, 0, 10)))
+            ->selectRaw('COALESCE(SUM(credit), 0) AS credits, COALESCE(SUM(debit), 0) AS debits')
+            ->first();
+
+        return Money::cents($account->opening_balance) + Money::cents($totals->credits) - Money::cents($totals->debits);
     }
 
     private function createCompany(User $user, string $name, ?string $code): Company

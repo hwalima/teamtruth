@@ -267,3 +267,61 @@ test('accounts of companies without banking access stay hidden', function () {
 
     $this->actingAs($other)->get(route('erp.banking.accounts.show', $gamma))->assertForbidden();
 });
+
+test('undoing an import can keep the accounts and start them afresh from a date', function () {
+    $import = importStatements();
+    $alpha = BankAccount::query()->where('account_number', '200201')->sole();
+    $others = BankAccount::query()->whereKeyNot($alpha->id)->get();
+    $closings = $others->mapWithKeys(fn (BankAccount $a) => [$a->id => $a->balanceCents()]);
+    // A December line entered already must survive and not be counted in the new opening balance.
+    app(BankingService::class)->recordTransaction($this->user, $alpha, ['direction' => 'credit', 'transaction_date' => '2026-12-02', 'amount' => '40']);
+
+    $this->get(route('erp.banking.imports.show', $import))->assertOk()
+        ->assertInertia(fn ($page) => $page->has('undoAccounts', 3)->where('undoAccounts.0.other_lines', 1)->where('undoAccounts.0.balance', -2975));
+
+    $this->post(route('erp.banking.imports.undo', $import), [
+        'keep_accounts' => true, 'opening_date' => '2026-12-01', 'balances' => [$alpha->id => '1500.00'],
+    ])->assertSessionHasNoErrors()->assertSessionHas('success');
+
+    $alpha->refresh();
+    expect($import->refresh()->status)->toBe(StatementImport::UNDONE)
+        ->and($import->result['kept_accounts'])->toBeTrue()
+        ->and(BankAccount::query()->count())->toBe(3)
+        ->and(BankTransaction::query()->whereNotNull('import_id')->count())->toBe(0)
+        ->and($alpha->opening_date->toDateString())->toBe('2026-12-01')
+        ->and($alpha->import_id)->toBeNull()
+        ->and($alpha->balanceCents())->toBe(154000);
+    foreach ($others as $account) {
+        expect($account->refresh()->balanceCents())->toBe($closings[$account->id])
+            ->and($account->transactions()->count())->toBe(0);
+    }
+
+    // The same file can be brought in again later, and the account page still works.
+    $this->get(route('erp.banking.accounts.show', $alpha))->assertOk();
+    $this->post(route('erp.banking.imports.store'), ['file' => statementWorkbook()])->assertSessionHasNoErrors();
+});
+
+test('keeping the accounts is refused while other lines sit before the new start date', function () {
+    $import = importStatements();
+    $alpha = BankAccount::query()->where('account_number', '200201')->sole();
+    app(BankingService::class)->recordTransaction($this->user, $alpha, ['direction' => 'debit', 'transaction_date' => '2026-11-15', 'amount' => '10']);
+
+    $this->post(route('erp.banking.imports.undo', $import), ['keep_accounts' => true, 'opening_date' => '2026-12-01'])
+        ->assertSessionHas('error', fn ($message) => str_contains($message, 'dated before 1 Dec 2026'));
+    $this->post(route('erp.banking.imports.undo', $import), ['keep_accounts' => true])->assertSessionHasErrors('opening_date');
+
+    expect($import->refresh()->status)->toBe(StatementImport::IMPORTED)
+        ->and(BankTransaction::query()->whereNotNull('import_id')->count())->toBeGreaterThan(0);
+});
+
+test('undo is refused for accounts in a company the user cannot manage banking for', function () {
+    $import = importStatements();
+    $other = User::factory()->create();
+    $this->company->users()->attach($other->id, ['role' => 'owner', 'is_active' => true]);
+
+    // Two of the accounts belong to companies the import created for the first user only.
+    $this->actingAs($other)->withSession(['active_erp_company_id' => $this->company->id])
+        ->post(route('erp.banking.imports.undo', $import), ['keep_accounts' => true, 'opening_date' => '2026-12-01'])
+        ->assertForbidden();
+    expect($import->refresh()->status)->toBe(StatementImport::IMPORTED);
+});

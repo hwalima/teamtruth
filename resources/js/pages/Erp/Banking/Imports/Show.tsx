@@ -1,5 +1,5 @@
 import { balanceClass, money, shortDate } from '@/components/banking/money';
-import { Card, Checkbox, Field, Page, Select, StatusBadge, primaryButton, secondaryButton } from '@/components/hrm/ui';
+import { Card, Checkbox, Field, Page, Select, StatusBadge, dangerButton, inputClass, primaryButton, secondaryButton } from '@/components/hrm/ui';
 import { router } from '@inertiajs/react';
 import { CheckCircle2, Info, TriangleAlert, Undo2 } from 'lucide-react';
 import { useState } from 'react';
@@ -43,15 +43,37 @@ type Result = {
     sheets: { index: number; sheet: string; company_name: string; account_id: number; account_number: string; lines: number }[];
     companies_created: number[];
     accounts_created: number[];
+    kept_accounts?: boolean;
+    opening_date?: string | null;
+};
+
+type UndoAccount = {
+    id: number;
+    account_number: string;
+    account_name: string;
+    company: string | null;
+    opened_by_import: boolean;
+    balance: number;
+    imported_lines: number;
+    reconciled_lines: number;
+    other_lines: number;
 };
 
 type Props = {
     import: { id: number; filename: string; status: string; imported_at: string | null; sheets: Sheet[]; result: Result | null };
     plan: Plan[];
+    undoAccounts?: UndoAccount[];
     companies: { id: number; code: string; name: string }[];
 };
 
-export default function StatementImportShow({ import: item, plan, companies }: Props) {
+/** The first day of next month, as YYYY-MM-DD. */
+function nextMonthStart(): string {
+    const now = new Date();
+    const first = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+    return `${first.getFullYear()}-${String(first.getMonth() + 1).padStart(2, '0')}-01`;
+}
+
+export default function StatementImportShow({ import: item, plan, undoAccounts = [], companies }: Props) {
     const preview = item.status === 'preview';
     const planFor = (index: number) => plan.find((p) => p.index === index);
     const [choices, setChoices] = useState<Record<number, { include: boolean; company: string }>>(() =>
@@ -63,10 +85,24 @@ export default function StatementImportShow({ import: item, plan, companies }: P
 
     const commit = () =>
         router.post(route('erp.banking.imports.commit', item.id), { choices }, { onStart: () => setBusy(true), onFinish: () => setBusy(false) });
+    const [undoOpen, setUndoOpen] = useState(false);
+    const [keepAccounts, setKeepAccounts] = useState(true);
+    const [openingDate, setOpeningDate] = useState(nextMonthStart);
+    const [balances, setBalances] = useState<Record<number, string>>(() =>
+        Object.fromEntries(undoAccounts.map((a) => [a.id, (a.balance / 100).toFixed(2)])),
+    );
+    const importedLines = undoAccounts.reduce((sum, a) => sum + a.imported_lines, 0);
+    const reconciledLines = undoAccounts.reduce((sum, a) => sum + a.reconciled_lines, 0);
     const undo = () => {
-        if (window.confirm('Undo this import? Its lines and the accounts it opened are removed. Companies it created are kept.')) {
-            router.post(route('erp.banking.imports.undo', item.id));
-        }
+        const message = keepAccounts
+            ? `Remove ${importedLines.toLocaleString()} imported line(s) and start ${undoAccounts.length} account(s) afresh from ${shortDate(openingDate)}? This cannot be undone.`
+            : 'Undo this import? Its lines and the accounts it opened are removed. Companies it created are kept. This cannot be undone.';
+        if (!window.confirm(message)) return;
+        router.post(
+            route('erp.banking.imports.undo', item.id),
+            keepAccounts ? { keep_accounts: true, opening_date: openingDate, balances } : { keep_accounts: false },
+            { onStart: () => setBusy(true), onFinish: () => setBusy(false), preserveScroll: true },
+        );
     };
 
     return (
@@ -84,7 +120,7 @@ export default function StatementImportShow({ import: item, plan, companies }: P
                         </button>
                     )}
                     {item.status === 'imported' && (
-                        <button type="button" className={secondaryButton} onClick={undo}>
+                        <button type="button" className={secondaryButton} onClick={() => setUndoOpen(!undoOpen)} aria-expanded={undoOpen}>
                             <Undo2 className="mr-1.5 size-4" /> Undo import
                         </button>
                     )}
@@ -106,12 +142,101 @@ export default function StatementImportShow({ import: item, plan, companies }: P
                     <p>
                         {item.status === 'imported'
                             ? `Imported ${item.imported_at ? new Date(item.imported_at).toLocaleString() : ''}.`
-                            : 'This import was undone.'}
+                            : item.result?.kept_accounts
+                              ? `This import was undone. Its lines were removed and the accounts start afresh from ${shortDate(item.result.opening_date)}.`
+                              : 'This import was undone.'}
                         {item.result &&
                             item.result.companies_created.length > 0 &&
                             ` ${item.result.companies_created.length} new company(ies) were created.`}
                     </p>
                 </div>
+            )}
+
+            {item.status === 'imported' && undoOpen && (
+                <Card title="Undo this import">
+                    <div className="grid gap-2 text-sm sm:grid-cols-2">
+                        <Choice
+                            checked={keepAccounts}
+                            onSelect={() => setKeepAccounts(true)}
+                            title="Remove the lines, keep the accounts"
+                            text="Each account keeps its number and settings and starts afresh from the date below, with the opening balance you set."
+                        />
+                        <Choice
+                            checked={!keepAccounts}
+                            onSelect={() => setKeepAccounts(false)}
+                            title="Remove the lines and the accounts it opened"
+                            text="Accounts this import opened are deleted. Accounts that were already here keep their other lines."
+                        />
+                    </div>
+
+                    {keepAccounts && (
+                        <>
+                            <Field label="Accounts start afresh from" className="max-w-xs">
+                                <input type="date" className={inputClass} value={openingDate} onChange={(e) => setOpeningDate(e.target.value)} />
+                            </Field>
+                            <div className="overflow-x-auto rounded-lg border">
+                                <table className="w-full text-sm">
+                                    <thead className="bg-muted/40 text-left">
+                                        <tr>
+                                            <th className="px-3 py-2 font-medium">Account</th>
+                                            <th className="px-3 py-2 text-right font-medium">Lines removed</th>
+                                            <th className="px-3 py-2 text-right font-medium">Balance at end of statement</th>
+                                            <th className="px-3 py-2 font-medium">Opening balance on {shortDate(openingDate)}</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {undoAccounts.map((a) => (
+                                            <tr key={a.id} className="border-t">
+                                                <td className="px-3 py-2">
+                                                    <div className="font-medium">
+                                                        {a.account_number} · {a.account_name}
+                                                    </div>
+                                                    <div className="text-muted-foreground text-xs">
+                                                        {a.company}
+                                                        {a.other_lines > 0 && ` · ${a.other_lines} other line(s) stay`}
+                                                    </div>
+                                                </td>
+                                                <td className="px-3 py-2 text-right tabular-nums">{a.imported_lines.toLocaleString()}</td>
+                                                <td className="px-3 py-2 text-right tabular-nums">{money(a.balance)}</td>
+                                                <td className="px-3 py-2">
+                                                    <input
+                                                        type="number"
+                                                        step="0.01"
+                                                        inputMode="decimal"
+                                                        aria-label={`Opening balance for ${a.account_number}`}
+                                                        className={`${inputClass} min-w-32 text-right tabular-nums`}
+                                                        value={balances[a.id] ?? ''}
+                                                        onChange={(e) => setBalances({ ...balances, [a.id]: e.target.value })}
+                                                    />
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                            <p className="text-muted-foreground text-xs">
+                                Enter each account&rsquo;s balance as the bank shows it at the start of {shortDate(openingDate)}. It starts as the
+                                balance at the end of this statement.
+                            </p>
+                        </>
+                    )}
+
+                    {reconciledLines > 0 && (
+                        <p className="flex gap-2 text-sm text-amber-800 dark:text-amber-300">
+                            <TriangleAlert className="mt-0.5 size-4 shrink-0" /> {reconciledLines} of these line(s) were reconciled. Their matches are
+                            removed and the payments go back to unreconciled.
+                        </p>
+                    )}
+
+                    <div className="flex flex-wrap gap-2">
+                        <button type="button" className={dangerButton} onClick={undo} disabled={busy || (keepAccounts && !openingDate)}>
+                            {busy ? 'Removing…' : keepAccounts ? `Remove ${importedLines.toLocaleString()} line(s) and start afresh` : 'Undo import'}
+                        </button>
+                        <button type="button" className={secondaryButton} onClick={() => setUndoOpen(false)} disabled={busy}>
+                            Cancel
+                        </button>
+                    </div>
+                </Card>
             )}
 
             {item.sheets.map((sheet) => {
@@ -259,6 +384,18 @@ export default function StatementImportShow({ import: item, plan, companies }: P
                 );
             })}
         </Page>
+    );
+}
+
+function Choice({ checked, onSelect, title, text }: { checked: boolean; onSelect: () => void; title: string; text: string }) {
+    return (
+        <label className={`flex cursor-pointer gap-3 rounded-xl border p-3 transition-colors ${checked ? 'border-primary bg-primary/5' : 'hover:bg-muted/40'}`}>
+            <input type="radio" name="undo-mode" className="mt-1" checked={checked} onChange={onSelect} />
+            <span>
+                <span className="block font-medium">{title}</span>
+                <span className="text-muted-foreground block text-xs">{text}</span>
+            </span>
+        </label>
     );
 }
 
