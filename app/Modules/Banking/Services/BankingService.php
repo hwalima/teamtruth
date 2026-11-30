@@ -132,7 +132,9 @@ class BankingService
         $before = BankingAudit::lineValues($line);
         $after = [
             'transaction_date' => substr((string) $data['transaction_date'], 0, 10),
-            'type' => filled($data['type'] ?? null) ? trim($data['type']) : null,
+            // The type is not asked for: a bank's own type (from an import) stays, a standard one follows the direction.
+            'type' => filled($data['type'] ?? null) ? trim($data['type'])
+                : (in_array($line->type, [null, '', 'Cash Dep', 'Cash Wdl'], true) ? ($isCredit ? 'Cash Dep' : 'Cash Wdl') : $line->type),
             'description' => filled($data['description'] ?? null) ? trim($data['description']) : null,
             'reference' => filled($data['reference'] ?? null) ? trim($data['reference']) : null,
             'debit' => Money::decimal($isCredit ? 0 : $amount),

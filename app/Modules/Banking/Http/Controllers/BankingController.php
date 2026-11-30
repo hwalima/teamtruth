@@ -128,6 +128,7 @@ class BankingController extends Controller
                 'company' => $account->company->only(['id', 'code', 'name']),
                 'opening_balance' => Money::cents($account->opening_balance),
                 'opening_date' => $account->opening_date?->toDateString(),
+                'balance' => $account->balanceCents(),
             ],
             'statement' => $statement,
             'history' => $history,
