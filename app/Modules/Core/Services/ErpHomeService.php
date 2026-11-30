@@ -162,7 +162,7 @@ class ErpHomeService
         // Projects: the person's own tasks.
         if ($user !== null && $allows('erp.project_management.view') && $user->can('task_view_any')) {
             $mine = Task::query()->where('assigned_to', $user->id)->where(fn ($query) => $query->whereNull('progress')->orWhere('progress', '<', 100));
-            $late = (clone $mine)->whereNotNull('due_date')->whereDate('due_date', '<', $today)->count();
+            $late = (clone $mine)->whereNotNull('end_date')->whereDate('end_date', '<', $today)->count();
             $tiles[] = $this->tile('my-tasks', 'Projects', 'My open tasks', (string) $mine->count(), $late > 0 ? "{$late} overdue" : null, route('tasks.index'), $late > 0);
         }
 

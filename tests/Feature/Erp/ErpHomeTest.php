@@ -1,6 +1,11 @@
 <?php
 
+use App\Models\Permission;
+use App\Models\Project;
+use App\Models\Task;
+use App\Models\TaskStage;
 use App\Models\User;
+use App\Models\Workspace;
 use App\Modules\Accounting\Models\AccountingAccount;
 use App\Modules\Accounting\Models\AccountingJournal;
 use App\Modules\Accounting\Models\FiscalPeriod;
@@ -200,4 +205,30 @@ test('with several companies and none chosen, a direct ERP link asks for the com
     $this->actingAs($user)->get(route('erp.banking.index'))->assertRedirect(route('erp.companies.index'));
     $this->post(route('erp.companies.switch', $other))->assertRedirect(route('erp.banking.index'));
     $this->get(route('erp.banking.index'))->assertOk();
+});
+
+test('people who work on projects see their open tasks and how many are late', function () {
+    $owner = memberOf($this->company, 'owner');
+    Permission::firstOrCreate(['name' => 'task_view_any', 'guard_name' => 'web'], ['module' => 'tasks']);
+    $owner->givePermissionTo('task_view_any');
+    $workspace = Workspace::create(['name' => 'Ops', 'slug' => 'ops', 'owner_id' => $owner->id]);
+    $stage = TaskStage::firstOrCreate(['workspace_id' => $workspace->id, 'name' => 'To Do'], ['color' => '#999999', 'order' => 1]);
+    $project = Project::create(['workspace_id' => $workspace->id, 'title' => 'Plant upgrade', 'status' => 'active', 'priority' => 'medium', 'created_by' => $owner->id]);
+    $task = fn (array $values) => Task::create([
+        'project_id' => $project->id, 'task_stage_id' => $stage->id, 'title' => 'Sample task', 'priority' => 'medium',
+        'assigned_to' => $owner->id, 'created_by' => $owner->id, ...$values,
+    ]);
+    $task(['end_date' => now()->subDays(2)->toDateString(), 'progress' => 40]);
+    $task(['end_date' => now()->addDays(5)->toDateString(), 'progress' => 0]);
+    $task(['end_date' => now()->subDays(9)->toDateString(), 'progress' => 100]);
+    $task(['assigned_to' => User::factory()->create()->id, 'progress' => 0]);
+
+    $this->actingAs($owner)->withSession(['active_erp_company_id' => $this->company->id])
+        ->get(route('erp.dashboard'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('tiles', function ($tiles) {
+                $mine = collect($tiles)->firstWhere('key', 'my-tasks');
+
+                return $mine['value'] === '2' && $mine['hint'] === '1 overdue' && $mine['group'] === 'Projects';
+            }));
 });
