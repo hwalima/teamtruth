@@ -12,6 +12,7 @@ use App\Modules\Inventory\Models\InventoryCategory;
 use App\Modules\Inventory\Models\InventoryProduct;
 use App\Modules\Inventory\Models\InventoryUnit;
 use App\Modules\Inventory\Models\StockMoveLine;
+use App\Modules\Inventory\Services\StockValuationService;
 use App\Modules\Purchase\Models\PurchaseVendorPriceList;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\QueryException;
@@ -119,6 +120,8 @@ class InventoryProductController extends Controller
                     'from' => $line->sourceLocation?->name,
                     'to' => $line->destinationLocation?->name,
                     'quantity' => $line->quantity,
+                    'unit_cost' => $line->unit_cost,
+                    'value' => $line->value,
                     'lot_code' => $line->lot_code,
                 ]),
             'vendorPrices' => PurchaseVendorPriceList::query()
@@ -150,6 +153,7 @@ class InventoryProductController extends Controller
                 'image_url' => $this->imageUrl($product),
             ],
             'hasStock' => $this->hasMovements($product),
+            'costLocked' => bccomp(app(StockValuationService::class)->onHand($company, $product->id), '0', 4) > 0,
         ]);
     }
 
@@ -165,11 +169,16 @@ class InventoryProductController extends Controller
                 'tracking' => $validated['tracking'] !== $product->tracking,
                 'type' => $validated['type'] !== $product->type && ($validated['type'] === 'service' || $product->type === 'service'),
             ]);
+            $onHand = app(StockValuationService::class)->onHand($company, $product->id);
+            if (bccomp($onHand, '0', 4) > 0 && bccomp(StockValuationService::round((string) ($validated['cost_price'] ?? '0')), StockValuationService::round((string) ($product->cost_price ?? '0')), 4) !== 0) {
+                $locked['cost_price'] = true;
+            }
             if ($locked !== []) {
-                throw ValidationException::withMessages(array_map(
-                    fn () => __('This product already has stock movements, so this cannot change. Create a new product instead.'),
-                    $locked,
-                ));
+                $messages = array_map(fn () => __('This product already has stock movements, so this cannot change. Create a new product instead.'), $locked);
+                if (isset($locked['cost_price'])) {
+                    $messages['cost_price'] = __('The cost is the average of the stock on hand, so it moves only as stock comes in. Count stock out and back in at the new cost to change it.');
+                }
+                throw ValidationException::withMessages($messages);
             }
         }
 

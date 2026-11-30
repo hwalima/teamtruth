@@ -144,6 +144,7 @@ use App\Modules\Inventory\Http\Controllers\InventoryProductImportExportControlle
 use App\Modules\Inventory\Http\Controllers\InventorySetupController;
 use App\Modules\Inventory\Http\Controllers\StockMovementController;
 use App\Modules\Inventory\Http\Controllers\StockReportExportController;
+use App\Modules\Inventory\Http\Controllers\StockValuationController;
 use App\Modules\Invoicing\Http\Controllers\CreditNoteController;
 use App\Modules\Invoicing\Http\Controllers\CustomerController;
 use App\Modules\Invoicing\Http\Controllers\CustomerStatementController;
@@ -296,6 +297,12 @@ Route::middleware(['auth', 'verified'])->prefix('erp')->name('erp.')->group(func
         Route::post('inventory/stock/movements', [StockMovementController::class, 'store'])
             ->middleware('erp.permission:erp.stock.manage')
             ->name('inventory.stock.movements.store');
+        Route::get('inventory/valuation', [StockValuationController::class, 'index'])
+            ->middleware('erp.permission:erp.inventory.view')
+            ->name('inventory.valuation');
+        Route::post('inventory/valuation/post', [StockValuationController::class, 'postPending'])
+            ->middleware('erp.permission:erp.stock.manage')
+            ->name('inventory.valuation.post');
 
         Route::get('data-import', [DataImportController::class, 'index'])
             ->name('data-import.index');

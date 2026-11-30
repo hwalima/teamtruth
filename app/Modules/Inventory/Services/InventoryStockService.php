@@ -58,6 +58,9 @@ class InventoryStockService
                 }
             }
 
+            $valuation = app(StockValuationService::class);
+            $cost = $valuation->cost($company, $product, $source, $destination, $quantity, isset($data['unit_cost']) ? (string) $data['unit_cost'] : null);
+
             $documentNumber = app(SequenceService::class)->next(
                 $company,
                 'stock_move',
@@ -78,8 +81,15 @@ class InventoryStockService
                 'from_location_id' => $source?->id,
                 'to_location_id' => $destination?->id,
                 'quantity' => $quantity,
+                'unit_cost' => $cost['unit_cost'],
+                'value' => $cost['value'],
                 'lot_code' => $lotCode,
             ]);
+            if (bccomp($cost['average'], StockValuationService::round((string) ($product->cost_price ?? '0')), 4) !== 0) {
+                $product->forceFill(['cost_price' => $cost['average']])->save();
+            }
+            $movement->setRelation('lines', collect([$line]));
+            $valuation->post($movement, $actor);
 
             app(AuditLogService::class)->record(
                 $company,
@@ -94,6 +104,9 @@ class InventoryStockService
                         'to_location_id' => $destination?->id,
                         'quantity' => $quantity,
                         'lot_code' => $lotCode,
+                        'unit_cost' => $cost['unit_cost'],
+                        'value' => $cost['value'],
+                        'valuation_status' => $movement->valuation_status,
                     ],
                 ],
                 actor: $actor,

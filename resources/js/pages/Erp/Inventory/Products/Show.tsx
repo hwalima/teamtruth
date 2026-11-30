@@ -1,7 +1,7 @@
+import { ActionButton, useConfirmDelete } from '@/components/erp/record-actions';
+import { Card, Detail, Empty, formatDate, humanize, Page, secondaryButton } from '@/components/hrm/ui';
 import { ArrowLeft, Pencil, Trash2 } from 'lucide-react';
 import { route } from 'ziggy-js';
-import { ActionButton, useConfirmDelete } from '@/components/erp/record-actions';
-import { Card, Detail, Empty, Page, formatDate, humanize, secondaryButton } from '@/components/hrm/ui';
 import { ActiveBadge, money, ProductThumb, quantity, type ProductItem } from './Index';
 
 type Props = {
@@ -23,9 +23,18 @@ type Props = {
         from: string | null;
         to: string | null;
         quantity: string;
+        unit_cost: string | null;
+        value: string | null;
         lot_code: string | null;
     }[];
-    vendorPrices: { id: number; vendor: string | null; min_quantity: string; price: string; currency_code: string | null; valid_from: string | null }[];
+    vendorPrices: {
+        id: number;
+        vendor: string | null;
+        min_quantity: string;
+        price: string;
+        currency_code: string | null;
+        valid_from: string | null;
+    }[];
     canManage: boolean;
 };
 
@@ -61,7 +70,9 @@ export default function ProductShow({ product, stock, movements, vendorPrices, c
                     <a href={route('erp.inventory.products.index')} className={secondaryButton}>
                         <ArrowLeft className="mr-2 size-4" /> All products
                     </a>
-                    {canManage && <ActionButton icon={Pencil} label="Edit" tone="edit" href={route('erp.inventory.products.edit', product.id)} showLabel />}
+                    {canManage && (
+                        <ActionButton icon={Pencil} label="Edit" tone="edit" href={route('erp.inventory.products.edit', product.id)} showLabel />
+                    )}
                     {canManage && (
                         <ActionButton
                             icon={Trash2}
@@ -105,13 +116,22 @@ export default function ProductShow({ product, stock, movements, vendorPrices, c
                         <Detail label="Category" value={product.category?.name} />
                         <Detail label="Unit" value={product.unit ? `${product.unit.name} (${product.unit.abbreviation})` : null} />
                         <Detail label="Type" value={product.type_label} />
-                        <Detail label="Cost price" value={money(product.cost_price)} />
-                        <Detail label="Costing method" value={product.costing_method === 'fifo' ? 'FIFO' : humanize(product.costing_method)} />
+                        <Detail label="Average cost" value={money(product.cost_price)} />
+                        <Detail
+                            label="Stock value"
+                            value={product.type === 'service' ? '—' : money(String(Math.round(total * Number(product.cost_price ?? 0) * 100) / 100))}
+                        />
+                        <Detail
+                            label="Costing method"
+                            value={product.costing_method === 'fifo' ? 'FIFO (valued at average cost for now)' : humanize(product.costing_method)}
+                        />
                         <Detail label="Tracking" value={product.tracking === 'none' ? 'No tracking' : `By ${product.tracking}`} />
                         <Detail label="Created" value={formatDate(product.created_at)} />
                         <Detail label="Last changed" value={formatDate(product.updated_at)} />
                     </dl>
-                    {product.description && <p className="text-muted-foreground mt-5 border-t pt-4 text-sm whitespace-pre-line">{product.description}</p>}
+                    {product.description && (
+                        <p className="text-muted-foreground mt-5 border-t pt-4 text-sm whitespace-pre-line">{product.description}</p>
+                    )}
                 </Card>
             </div>
 
@@ -183,7 +203,8 @@ export default function ProductShow({ product, stock, movements, vendorPrices, c
                                     <th className="px-3 py-2">Document</th>
                                     <th className="px-3 py-2">Operation</th>
                                     <th className="px-3 py-2">From → To</th>
-                                    <th className="px-4 py-2 text-right sm:px-6">Quantity</th>
+                                    <th className="px-3 py-2 text-right">Quantity</th>
+                                    <th className="px-4 py-2 text-right sm:px-6">Value</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y">
@@ -198,9 +219,15 @@ export default function ProductShow({ product, stock, movements, vendorPrices, c
                                         <td className="text-muted-foreground px-3 py-2">
                                             {line.from ?? '—'} → {line.to ?? '—'}
                                         </td>
-                                        <td className="px-4 py-2 text-right tabular-nums sm:px-6">
+                                        <td className="px-3 py-2 text-right tabular-nums">
                                             {quantity(line.quantity)} {unit}
                                             {line.lot_code && <div className="text-muted-foreground text-xs">Lot {line.lot_code}</div>}
+                                        </td>
+                                        <td className="px-4 py-2 text-right tabular-nums sm:px-6">
+                                            {line.value === null ? '—' : money(line.value)}
+                                            {line.unit_cost !== null && (
+                                                <div className="text-muted-foreground text-xs">at {money(line.unit_cost)}</div>
+                                            )}
                                         </td>
                                     </tr>
                                 ))}

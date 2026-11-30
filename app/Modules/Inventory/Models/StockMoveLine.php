@@ -17,12 +17,14 @@ class StockMoveLine extends Model
         'from_location_id',
         'to_location_id',
         'quantity',
+        'unit_cost',
+        'value',
         'lot_code',
     ];
 
     protected function casts(): array
     {
-        return ['quantity' => 'decimal:4'];
+        return ['quantity' => 'decimal:4', 'unit_cost' => 'decimal:4', 'value' => 'decimal:4'];
     }
 
     public function stockMove(): BelongsTo

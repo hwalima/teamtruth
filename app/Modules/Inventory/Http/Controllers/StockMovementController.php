@@ -106,6 +106,7 @@ class StockMovementController extends Controller
             'lot_code' => ['nullable', 'string', 'max:120'],
             'reference' => ['nullable', 'string', 'max:255'],
             'moved_at' => ['nullable', 'date'],
+            'unit_cost' => ['nullable', 'numeric', 'min:0', 'decimal:0,4', 'max:9999999999999'],
         ]);
 
         $stockService->postMovement($company, $request->user(), $validated);

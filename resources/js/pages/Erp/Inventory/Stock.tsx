@@ -71,29 +71,32 @@ export default function Stock({ company, products, locations, balances, movement
         quantity: '',
         lot_code: '',
         reference: '',
+        unit_cost: '',
     });
     const errors = form.errors as Record<string, string>;
     const selectedProduct = products.find((product) => product.id.toString() === form.data.product_id);
-    const sourceUsages = form.data.operation === 'receipt'
-        ? ['supplier']
-        : form.data.operation === 'adjustment'
-            ? ['internal', 'adjustment']
-            : ['internal'];
-    const destinationUsages = form.data.operation === 'receipt'
-        ? ['internal']
-        : form.data.operation === 'issue'
-            ? ['customer', 'department']
-            : form.data.operation === 'transfer'
+    const sourceUsages =
+        form.data.operation === 'receipt' ? ['supplier'] : form.data.operation === 'adjustment' ? ['internal', 'adjustment'] : ['internal'];
+    const destinationUsages =
+        form.data.operation === 'receipt'
+            ? ['internal']
+            : form.data.operation === 'issue'
+              ? ['customer', 'department']
+              : form.data.operation === 'transfer'
                 ? ['internal']
                 : form.data.operation === 'adjustment'
-                    ? ['internal', 'adjustment']
-                    : ['scrap'];
+                  ? ['internal', 'adjustment']
+                  : ['scrap'];
+    const comingIn =
+        form.data.operation === 'receipt' ||
+        (form.data.operation === 'adjustment' &&
+            locations.find((location) => location.id.toString() === form.data.from_location_id)?.usage === 'adjustment');
     const sourceLocations = locations.filter((location) => sourceUsages.includes(location.usage));
     const destinationLocations = locations.filter((location) => destinationUsages.includes(location.usage));
     const submit = (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         form.post(route('erp.inventory.stock.movements.store'), {
-            onSuccess: () => form.reset('quantity', 'lot_code', 'reference'),
+            onSuccess: () => form.reset('quantity', 'lot_code', 'reference', 'unit_cost'),
         });
     };
 
@@ -103,21 +106,34 @@ export default function Stock({ company, products, locations, balances, movement
                 <div>
                     <p className="text-muted-foreground text-sm">{company.code}</p>
                     <h1 className="text-2xl font-semibold">{company.name} stock</h1>
-                    <p className="text-muted-foreground mt-2 text-sm">Posted stock moves are the source of truth; on-hand quantities are calculated from the movement history.</p>
+                    <p className="text-muted-foreground mt-2 text-sm">
+                        Posted stock moves are the source of truth; on-hand quantities are calculated from the movement history.
+                    </p>
                 </div>
-                <a href={route('erp.inventory.setup')} className="text-primary text-sm underline">Inventory setup</a>
+                <div className="flex gap-4">
+                    <a href={route('erp.inventory.valuation')} className="text-primary text-sm underline">
+                        Stock valuation
+                    </a>
+                    <a href={route('erp.inventory.setup')} className="text-primary text-sm underline">
+                        Inventory setup
+                    </a>
+                </div>
             </header>
 
             {products.length === 0 || locations.length === 0 ? (
                 <section className="rounded-md border p-4 text-sm">
-                    Add at least one product and warehouse location before posting stock movements.
-                    {' '}<a href={route('erp.inventory.setup')} className="text-primary underline">Open inventory setup</a>
+                    Add at least one product and warehouse location before posting stock movements.{' '}
+                    <a href={route('erp.inventory.setup')} className="text-primary underline">
+                        Open inventory setup
+                    </a>
                 </section>
             ) : (
                 <section className="space-y-4 rounded-md border p-4">
                     <div>
                         <h2 className="text-lg font-medium">Post a stock movement</h2>
-                        <p className="text-muted-foreground text-xs">Receipts add stock; issues, transfers, and scrap require sufficient stock at the source.</p>
+                        <p className="text-muted-foreground text-xs">
+                            Receipts add stock; issues, transfers, and scrap require sufficient stock at the source.
+                        </p>
                     </div>
                     <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                         <SelectField
@@ -134,10 +150,12 @@ export default function Stock({ company, products, locations, balances, movement
                         <SelectField
                             label="Product"
                             value={form.data.product_id}
-                            options={products.filter((product) => product.type !== 'service').map((product) => ({
-                                value: product.id.toString(),
-                                label: `${product.sku} — ${product.name} (${product.unit.abbreviation})`,
-                            }))}
+                            options={products
+                                .filter((product) => product.type !== 'service')
+                                .map((product) => ({
+                                    value: product.id.toString(),
+                                    label: `${product.sku} — ${product.name} (${product.unit.abbreviation})`,
+                                }))}
                             onChange={(value) => form.setData('product_id', value)}
                             error={errors.product_id}
                             required
@@ -175,8 +193,26 @@ export default function Stock({ company, products, locations, balances, movement
                                 required
                             />
                         )}
-                        <TextField label="Reference (optional)" value={form.data.reference} onChange={(value) => form.setData('reference', value)} error={errors.reference} />
-                        <button type="submit" disabled={form.processing || products.every((product) => product.type === 'service')} className="bg-primary text-primary-foreground self-end rounded-md px-4 py-2 text-sm font-medium disabled:opacity-50">
+                        {comingIn && (
+                            <TextField
+                                label="Unit cost (blank keeps the average)"
+                                type="number"
+                                value={form.data.unit_cost}
+                                onChange={(value) => form.setData('unit_cost', value)}
+                                error={errors.unit_cost}
+                            />
+                        )}
+                        <TextField
+                            label="Reference (optional)"
+                            value={form.data.reference}
+                            onChange={(value) => form.setData('reference', value)}
+                            error={errors.reference}
+                        />
+                        <button
+                            type="submit"
+                            disabled={form.processing || products.every((product) => product.type === 'service')}
+                            className="bg-primary text-primary-foreground self-end rounded-md px-4 py-2 text-sm font-medium disabled:opacity-50"
+                        >
                             Post movement
                         </button>
                     </form>
@@ -190,15 +226,27 @@ export default function Stock({ company, products, locations, balances, movement
                 </header>
                 <div className="overflow-x-auto rounded-md border">
                     <table className="w-full text-left text-sm">
-                        <thead><tr className="bg-muted/40 border-b"><th className="px-3 py-2">SKU</th><th className="px-3 py-2">Product</th><th className="px-3 py-2">Warehouse / location</th><th className="px-3 py-2">Lot / serial</th><th className="px-3 py-2 text-right">Quantity</th></tr></thead>
+                        <thead>
+                            <tr className="bg-muted/40 border-b">
+                                <th className="px-3 py-2">SKU</th>
+                                <th className="px-3 py-2">Product</th>
+                                <th className="px-3 py-2">Warehouse / location</th>
+                                <th className="px-3 py-2">Lot / serial</th>
+                                <th className="px-3 py-2 text-right">Quantity</th>
+                            </tr>
+                        </thead>
                         <tbody>
                             {balances.map((balance, index) => (
                                 <tr key={`${balance.product_id}-${balance.location_id}-${balance.lot_code ?? 'none'}-${index}`} className="border-b">
                                     <td className="px-3 py-2">{balance.sku}</td>
                                     <td className="px-3 py-2">{balance.product_name}</td>
-                                    <td className="px-3 py-2">{balance.warehouse} / {balance.location}</td>
+                                    <td className="px-3 py-2">
+                                        {balance.warehouse} / {balance.location}
+                                    </td>
                                     <td className="px-3 py-2">{balance.lot_code ?? '—'}</td>
-                                    <td className="px-3 py-2 text-right">{balance.quantity} {balance.unit}</td>
+                                    <td className="px-3 py-2 text-right">
+                                        {balance.quantity} {balance.unit}
+                                    </td>
                                 </tr>
                             ))}
                         </tbody>
@@ -217,7 +265,16 @@ export default function Stock({ company, products, locations, balances, movement
                 </header>
                 <div className="overflow-x-auto rounded-md border">
                     <table className="w-full text-left text-sm">
-                        <thead><tr className="bg-muted/40 border-b"><th className="px-3 py-2">Document</th><th className="px-3 py-2">Type</th><th className="px-3 py-2">Product</th><th className="px-3 py-2">Movement</th><th className="px-3 py-2">Reference</th><th className="px-3 py-2">Date</th></tr></thead>
+                        <thead>
+                            <tr className="bg-muted/40 border-b">
+                                <th className="px-3 py-2">Document</th>
+                                <th className="px-3 py-2">Type</th>
+                                <th className="px-3 py-2">Product</th>
+                                <th className="px-3 py-2">Movement</th>
+                                <th className="px-3 py-2">Reference</th>
+                                <th className="px-3 py-2">Date</th>
+                            </tr>
+                        </thead>
                         <tbody>
                             {movements.map((movement) => {
                                 const line = movement.lines[0];
@@ -225,10 +282,12 @@ export default function Stock({ company, products, locations, balances, movement
                                     <tr key={movement.id} className="border-b">
                                         <td className="px-3 py-2 font-medium">{movement.document_number}</td>
                                         <td className="px-3 py-2">{operationLabels[movement.operation] ?? movement.operation}</td>
-                                        <td className="px-3 py-2">{line?.product.sku} — {line?.product.name}</td>
                                         <td className="px-3 py-2">
-                                            {line?.source_location?.code ?? 'External'} → {line?.destination_location?.code ?? 'External'}
-                                            {' '}({line?.quantity} {line?.product.unit.abbreviation})
+                                            {line?.product.sku} — {line?.product.name}
+                                        </td>
+                                        <td className="px-3 py-2">
+                                            {line?.source_location?.code ?? 'External'} → {line?.destination_location?.code ?? 'External'} (
+                                            {line?.quantity} {line?.product.unit.abbreviation})
                                         </td>
                                         <td className="px-3 py-2">{movement.reference ?? '—'}</td>
                                         <td className="px-3 py-2">{new Date(movement.moved_at).toLocaleDateString()}</td>
@@ -241,7 +300,9 @@ export default function Stock({ company, products, locations, balances, movement
                     {movements.length === 100 && <p className="text-muted-foreground p-3 text-xs">Showing the most recent 100 movements.</p>}
                 </div>
             </section>
-            <a href={route('erp.dashboard')} className="text-primary inline-block text-sm underline">Back to ERP dashboard</a>
+            <a href={route('erp.dashboard')} className="text-primary inline-block text-sm underline">
+                Back to ERP dashboard
+            </a>
         </main>
     );
 }
@@ -292,8 +353,17 @@ function SelectField({
     return (
         <label className="grid gap-1 text-sm">
             {label}
-            <select required={required} value={value} onChange={(event) => onChange(event.target.value)} className="bg-background rounded-md border px-3 py-2">
-                {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+            <select
+                required={required}
+                value={value}
+                onChange={(event) => onChange(event.target.value)}
+                className="bg-background rounded-md border px-3 py-2"
+            >
+                {options.map((option) => (
+                    <option key={option.value} value={option.value}>
+                        {option.label}
+                    </option>
+                ))}
             </select>
             {error && <span className="text-destructive">{error}</span>}
         </label>
@@ -318,7 +388,15 @@ function TextField({
     return (
         <label className="grid gap-1 text-sm">
             {label}
-            <input required={required} type={type} min={type === 'number' ? '0.0001' : undefined} step={type === 'number' ? '0.0001' : undefined} value={value} onChange={(event) => onChange(event.target.value)} className="bg-background rounded-md border px-3 py-2" />
+            <input
+                required={required}
+                type={type}
+                min={type === 'number' ? '0.0001' : undefined}
+                step={type === 'number' ? '0.0001' : undefined}
+                value={value}
+                onChange={(event) => onChange(event.target.value)}
+                className="bg-background rounded-md border px-3 py-2"
+            />
             {error && <span className="text-destructive">{error}</span>}
         </label>
     );

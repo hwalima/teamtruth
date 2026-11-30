@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Modules\Accounting\Models\AccountingAccount;
 use App\Modules\Accounting\Models\AccountingJournal;
 use App\Modules\Accounting\Services\AccountingPostingService;
+use App\Modules\Accounting\Services\LedgerAccountResolver;
 use App\Modules\Core\Models\ApprovalWorkflow;
 use App\Modules\Core\Models\Company;
 use App\Modules\Core\Services\ApprovalWorkflowService;
@@ -426,6 +427,7 @@ class PurchaseService
                 'quantity' => $quantity,
                 'lot_code' => $lotCode,
                 'reference' => $order->document_number,
+                'unit_cost' => $this->receiptUnitCost($company, $order, $orderLine),
             ]);
             PurchaseReceiptLine::query()->create([
                 'company_id' => $company->id,
@@ -1123,6 +1125,22 @@ class PurchaseService
     }
 
     /**
+     * The order price of one unit in the company currency, which values the
+     * received stock. Without a rate on the day the stock keeps its average.
+     */
+    private function receiptUnitCost(Company $company, PurchaseOrder $order, PurchaseOrderLine $orderLine): ?string
+    {
+        $price = (string) $orderLine->unit_price;
+        $currency = strtoupper((string) ($order->currency_code ?: $company->default_currency));
+        if ($currency === strtoupper((string) $company->default_currency)) {
+            return $price;
+        }
+        $rate = app(ExchangeRateService::class)->rateFor($currency, $company->default_currency, now())?->rate;
+
+        return $rate === null ? null : bcmul($price, (string) $rate, 8);
+    }
+
+    /**
      * Post an approved bill to accounting (creates journal entry).
      */
     public function postBill(PurchaseBill $bill, User $actor): PurchaseBill {
@@ -1140,50 +1158,73 @@ class PurchaseService
                 throw ValidationException::withMessages(['bill' => __('This bill has already been posted.')]);
             }
 
-            // Determine the payable account (from vendor or company default)
+            $resolver = app(LedgerAccountResolver::class);
             $payableAccount = $this->resolvePayableAccount($bill);
-            $journal = $this->resolvePurchaseJournal($bill);
+            $journal = $resolver->purchaseJournal($company)
+                ?? throw ValidationException::withMessages(['bill' => __('No active purchase or general journal is set up for this company.')]);
+            $goodsReceived = $resolver->goodsReceivedAccount($company);
+            $orderLines = $bill->purchaseOrder?->lines()->with('product:id,type')->get()->keyBy('id') ?? collect();
 
-            // Create journal entry lines
-            $entryLines = [];
-            $sortOrder = 1;
-
-            // Credit: Accounts Payable
-            $entryLines[] = [
+            $entryLines = [[
                 'account_id' => $payableAccount->id,
-                'description' => 'Vendor bill: ' . $bill->document_number . ' - ' . $bill->vendor->name,
-                'currency_debit' => '0.0000',
-                'currency_credit' => (string) $bill->total_amount,
-                'sort_order' => $sortOrder++,
-            ];
+                'description' => mb_substr('Vendor bill: '.$bill->document_number.' - '.$bill->vendor->name, 0, 255),
+                'debit' => '0.0000',
+                'credit' => (string) $bill->total_amount,
+            ]];
+            $debit = function (AccountingAccount $account, string $amount, string $description) use (&$entryLines): void {
+                $cmp = bccomp($amount, '0', 4);
+                if ($cmp === 0) {
+                    return;
+                }
+                $entryLines[] = [
+                    'account_id' => $account->id,
+                    'description' => mb_substr($description, 0, 255),
+                    'debit' => $cmp > 0 ? $amount : '0.0000',
+                    'credit' => $cmp > 0 ? '0.0000' : bcmul($amount, '-1', 4),
+                ];
+            };
 
-            // Debit: Expense/Inventory accounts per line
+            $tax = '0.0000';
             foreach ($bill->lines as $line) {
-                $expenseAccount = $this->resolveExpenseAccount($line, $bill->purchaseOrder);
+                $net = bcsub((string) $line->line_total, (string) $line->tax_amount, 4);
+                $tax = bcadd($tax, (string) $line->tax_amount, 4);
+                $orderLine = $line->purchase_order_line_id ? $orderLines->get($line->purchase_order_line_id) : null;
+                $isStock = $orderLine !== null && $orderLine->product !== null && $orderLine->product->type !== 'service';
+
+                if ($isStock && $goodsReceived !== null && ! $line->account_code) {
+                    // The receipt credited goods received at the order price; clear
+                    // that, and send any price difference to cost of sales.
+                    $received = bcmul((string) $line->quantity, (string) $orderLine->unit_price, 4);
+                    $debit($goodsReceived, $received, $line->name.' (received)');
+                    $difference = bcsub($net, $received, 4);
+                    if (bccomp($difference, '0', 4) !== 0) {
+                        $debit($resolver->costOfSalesAccount($company) ?? $goodsReceived, $difference, $line->name.' (price difference)');
+                    }
+
+                    continue;
+                }
+
+                $expenseAccount = $this->resolveExpenseAccount($line, $bill->purchaseOrder) ?? $resolver->expenseAccount($company);
                 if (! $expenseAccount) {
                     throw ValidationException::withMessages([
                         'account' => __('No expense account configured for bill line: :name', ['name' => $line->name]),
                     ]);
                 }
-
-                $entryLines[] = [
-                    'account_id' => $expenseAccount->id,
-                    'description' => $line->name,
-                    'currency_debit' => (string) $line->line_total,
-                    'currency_credit' => '0.0000',
-                    'sort_order' => $sortOrder++,
-                ];
+                $debit($expenseAccount, $net, $line->name);
             }
 
-            // Post the journal entry
-            $entry = app(AccountingPostingService::class)->postManualEntry($actor, [
+            if (bccomp($tax, '0', 4) !== 0) {
+                // Input tax is claimed back against the tax owed.
+                $debit($resolver->taxPayableAccount($company), $tax, 'Tax on '.$bill->document_number);
+            }
+
+            $entry = app(AccountingPostingService::class)->postSourceEntry($actor, $bill, [
                 'journal_id' => $journal->id,
                 'entry_date' => $bill->bill_date,
                 'currency_code' => $bill->currency_code,
-                'description' => 'Vendor bill: ' . $bill->document_number,
+                'description' => 'Vendor bill: '.$bill->document_number,
                 'reference' => $bill->document_number,
             ], $entryLines);
-
             // Update bill with posting info
             $bill->journal_id = $entry->journal_id;
             $bill->account_id = $payableAccount->id;
@@ -1217,38 +1258,7 @@ class PurchaseService
             return $bill->vendor->account;
         }
 
-        // Fall back to company default payable account
-        $account = AccountingAccount::query()
-            ->where('company_id', $bill->company_id)
-            ->where('code', 'LIKE', '2%') // Liabilities typically start with 2
-            ->where('name', 'LIKE', '%payable%')
-            ->where('is_active', true)
-            ->where('is_group', false)
-            ->first();
-
-        if (! $account) {
-            throw new RuntimeException('No accounts payable account configured for this company.');
-        }
-
-        return $account;
-    }
-
-    /**
-     * Resolve the purchase journal for a bill.
-     */
-    private function resolvePurchaseJournal(PurchaseBill $bill): AccountingJournal
-    {
-        $journal = AccountingJournal::query()
-            ->where('company_id', $bill->company_id)
-            ->where('type', 'purchase')
-            ->where('is_active', true)
-            ->first();
-
-        if (! $journal) {
-            throw new RuntimeException('No active purchase journal configured for this company.');
-        }
-
-        return $journal;
+        return app(LedgerAccountResolver::class)->payableAccount($bill->company ?? app(CompanyContext::class)->requireActiveCompany());
     }
 
     /**

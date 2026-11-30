@@ -1,8 +1,8 @@
+import { Card, Checkbox, Field, Page, Select, TextArea, TextInput, primaryButton, secondaryButton, type Options } from '@/components/hrm/ui';
 import { useForm } from '@inertiajs/react';
 import { ArrowLeft, ImagePlus, Lock, Save, X } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { route } from 'ziggy-js';
-import { Card, Checkbox, Field, Page, Select, TextArea, TextInput, primaryButton, secondaryButton, type Options } from '@/components/hrm/ui';
 
 type Product = {
     id: number;
@@ -28,9 +28,10 @@ type Props = {
     units: { value: number; label: string }[];
     types: Options;
     hasStock: boolean;
+    costLocked?: boolean;
 };
 
-export default function ProductForm({ product, categories, units, types, hasStock }: Props) {
+export default function ProductForm({ product, categories, units, types, hasStock, costLocked = false }: Props) {
     const editing = product !== null;
     const form = useForm({
         _method: (editing ? 'put' : 'post') as string,
@@ -62,7 +63,10 @@ export default function ProductForm({ product, categories, units, types, hasStoc
     const submit = (event: FormEvent) => {
         event.preventDefault();
         form.transform((data) => ({ ...data, remove_image: data.remove_image ? 1 : 0, is_active: data.is_active ? 1 : 0 }));
-        form.post(editing ? route('erp.inventory.products.update', product.id) : route('erp.inventory.products.store'), { forceFormData: true, preserveScroll: true });
+        form.post(editing ? route('erp.inventory.products.update', product.id) : route('erp.inventory.products.store'), {
+            forceFormData: true,
+            preserveScroll: true,
+        });
     };
 
     const pickImage = (file: File | null) => {
@@ -85,7 +89,10 @@ export default function ProductForm({ product, categories, units, types, hasStoc
             title={editing ? `Edit ${product.name}` : 'New product'}
             subtitle={editing ? product.sku : 'Add an item you buy, stock or sell.'}
             actions={
-                <a href={editing ? route('erp.inventory.products.show', product.id) : route('erp.inventory.products.index')} className={secondaryButton}>
+                <a
+                    href={editing ? route('erp.inventory.products.show', product.id) : route('erp.inventory.products.index')}
+                    className={secondaryButton}
+                >
                     <ArrowLeft className="mr-2 size-4" /> Back
                 </a>
             }
@@ -107,7 +114,12 @@ export default function ProductForm({ product, categories, units, types, hasStoc
                                 <TextInput value={form.data.barcode} onChange={(v) => form.setData('barcode', v)} />
                             </Field>
                             <Field label="Category" error={form.errors.category_id}>
-                                <Select value={form.data.category_id} onChange={(v) => form.setData('category_id', v)} options={categories} placeholder="No category" />
+                                <Select
+                                    value={form.data.category_id}
+                                    onChange={(v) => form.setData('category_id', v)}
+                                    options={categories}
+                                    placeholder="No category"
+                                />
                             </Field>
                             <Field label="Description" error={form.errors.description} className="sm:col-span-2">
                                 <TextArea value={form.data.description} onChange={(v) => form.setData('description', v)} rows={4} />
@@ -120,7 +132,9 @@ export default function ProductForm({ product, categories, units, types, hasStoc
                             <Field label="Type" error={form.errors.type}>
                                 <Select
                                     value={form.data.type}
-                                    onChange={(v) => form.setData((data) => ({ ...data, type: v, tracking: v === 'service' ? 'none' : data.tracking }))}
+                                    onChange={(v) =>
+                                        form.setData((data) => ({ ...data, type: v, tracking: v === 'service' ? 'none' : data.tracking }))
+                                    }
                                     options={types}
                                 />
                                 {hasStock && locked}
@@ -128,7 +142,11 @@ export default function ProductForm({ product, categories, units, types, hasStoc
                             <Field label="Unit of measure" error={form.errors.unit_id}>
                                 {hasStock ? (
                                     <>
-                                        <Select value={form.data.unit_id} onChange={() => undefined} options={units.filter((u) => String(u.value) === form.data.unit_id)} />
+                                        <Select
+                                            value={form.data.unit_id}
+                                            onChange={() => undefined}
+                                            options={units.filter((u) => String(u.value) === form.data.unit_id)}
+                                        />
                                         {locked}
                                     </>
                                 ) : (
@@ -138,15 +156,30 @@ export default function ProductForm({ product, categories, units, types, hasStoc
                             <Field label="Tracking" error={form.errors.tracking}>
                                 {hasStock || isService ? (
                                     <>
-                                        <Select value={form.data.tracking} onChange={() => undefined} options={{ [form.data.tracking]: trackingLabel(form.data.tracking) }} />
+                                        <Select
+                                            value={form.data.tracking}
+                                            onChange={() => undefined}
+                                            options={{ [form.data.tracking]: trackingLabel(form.data.tracking) }}
+                                        />
                                         {hasStock && locked}
                                     </>
                                 ) : (
-                                    <Select value={form.data.tracking} onChange={(v) => form.setData('tracking', v)} options={{ none: 'No tracking', lot: 'By lot', serial: 'By serial number' }} />
+                                    <Select
+                                        value={form.data.tracking}
+                                        onChange={(v) => form.setData('tracking', v)}
+                                        options={{ none: 'No tracking', lot: 'By lot', serial: 'By serial number' }}
+                                    />
                                 )}
                             </Field>
                             <Field label="Costing method" error={form.errors.costing_method}>
-                                <Select value={form.data.costing_method} onChange={(v) => form.setData('costing_method', v)} options={{ average: 'Average cost', fifo: 'FIFO' }} />
+                                <Select
+                                    value={form.data.costing_method}
+                                    onChange={(v) => form.setData('costing_method', v)}
+                                    options={{ average: 'Average cost', fifo: 'FIFO' }}
+                                />
+                                {form.data.costing_method === 'fifo' && (
+                                    <span className="text-muted-foreground mt-1 block text-xs">Valued at average cost for now.</span>
+                                )}
                             </Field>
                         </div>
                     </Card>
@@ -172,7 +205,12 @@ export default function ProductForm({ product, categories, units, types, hasStoc
                                     <ImagePlus className="text-primary size-8" />
                                     <span className="font-medium">Choose a picture</span>
                                     <span className="text-muted-foreground text-xs">JPG, PNG, GIF or WebP, up to 4 MB</span>
-                                    <input type="file" accept="image/jpeg,image/png,image/gif,image/webp" className="sr-only" onChange={(e) => pickImage(e.target.files?.[0] ?? null)} />
+                                    <input
+                                        type="file"
+                                        accept="image/jpeg,image/png,image/gif,image/webp"
+                                        className="sr-only"
+                                        onChange={(e) => pickImage(e.target.files?.[0] ?? null)}
+                                    />
                                 </label>
                             )}
                             {form.errors.image && <p className="text-destructive text-xs">{form.errors.image}</p>}
@@ -182,17 +220,42 @@ export default function ProductForm({ product, categories, units, types, hasStoc
                     <Card title="Prices">
                         <div className="grid gap-4">
                             <Field label="Sales price" error={form.errors.sale_price}>
-                                <TextInput type="number" min="0" step="0.01" value={form.data.sale_price} onChange={(v) => form.setData('sale_price', v)} />
+                                <TextInput
+                                    type="number"
+                                    min="0"
+                                    step="0.01"
+                                    value={form.data.sale_price}
+                                    onChange={(v) => form.setData('sale_price', v)}
+                                />
                             </Field>
-                            <Field label="Cost price" error={form.errors.cost_price}>
-                                <TextInput type="number" min="0" step="0.01" value={form.data.cost_price} onChange={(v) => form.setData('cost_price', v)} />
+                            <Field label={costLocked ? 'Average cost' : 'Cost price'} error={form.errors.cost_price}>
+                                {costLocked ? (
+                                    <>
+                                        <TextInput type="number" value={form.data.cost_price} onChange={() => undefined} disabled />
+                                        <span className="text-muted-foreground mt-1 inline-flex items-center gap-1 text-xs">
+                                            <Lock className="size-3" /> Moves with the stock received while stock is on hand
+                                        </span>
+                                    </>
+                                ) : (
+                                    <TextInput
+                                        type="number"
+                                        min="0"
+                                        step="0.01"
+                                        value={form.data.cost_price}
+                                        onChange={(v) => form.setData('cost_price', v)}
+                                    />
+                                )}
                             </Field>
                         </div>
                     </Card>
 
                     <Card>
                         <div className="space-y-4">
-                            <Checkbox label="Active (can be bought, stocked and sold)" checked={form.data.is_active} onChange={(v) => form.setData('is_active', v)} />
+                            <Checkbox
+                                label="Active (can be bought, stocked and sold)"
+                                checked={form.data.is_active}
+                                onChange={(v) => form.setData('is_active', v)}
+                            />
                             <button type="submit" className={`${primaryButton} w-full`} disabled={form.processing}>
                                 <Save className="mr-2 size-4" />
                                 {form.processing ? 'Saving…' : editing ? 'Save changes' : 'Create product'}

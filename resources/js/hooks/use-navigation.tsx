@@ -374,6 +374,7 @@ export function useNavigation() {
                         { title: t('Products'), href: route('erp.inventory.products.index') },
                         { title: t('Categories, Units & Warehouses'), href: route('erp.inventory.setup') },
                         { title: t('Stock on Hand & Movements'), href: route('erp.inventory.stock.index') },
+                        { title: t('Stock Valuation'), href: route('erp.inventory.valuation') },
                     ],
                 });
             }

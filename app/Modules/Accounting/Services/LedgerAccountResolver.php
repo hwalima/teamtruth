@@ -92,6 +92,67 @@ class LedgerAccountResolver
             ]);
     }
 
+    /**
+     * Stock on hand (an asset). Null when the chart has none, so stock
+     * valuation can wait instead of failing the stock move.
+     */
+    public function inventoryAccount(Company $company): ?AccountingAccount
+    {
+        return $this->findAccount($company, ['code' => '1300', 'account_type' => 'asset'])
+            ?? $this->findAccount($company, ['account_type' => 'asset', 'name' => '%inventor%'])
+            ?? $this->findAccount($company, ['account_type' => 'asset', 'name' => '%stock%']);
+    }
+
+    /** Goods received but not yet billed by the supplier (a liability). */
+    public function goodsReceivedAccount(Company $company): ?AccountingAccount
+    {
+        return $this->findAccount($company, ['account_type' => 'liability', 'name' => '%not invoiced%'])
+            ?? $this->findAccount($company, ['account_type' => 'liability', 'name' => '%not billed%'])
+            ?? $this->findAccount($company, ['account_type' => 'liability', 'name' => '%GRNI%'])
+            ?? $this->findAccount($company, ['code' => '2100', 'account_type' => 'liability']);
+    }
+
+    public function costOfSalesAccount(Company $company): ?AccountingAccount
+    {
+        return $this->findAccount($company, ['code' => '5000', 'account_type' => 'expense'])
+            ?? $this->findAccount($company, ['account_type' => 'expense', 'name' => '%cost of goods%'])
+            ?? $this->findAccount($company, ['account_type' => 'expense', 'name' => '%cost of sales%']);
+    }
+
+    /** Stock counted in or written off; falls back to cost of sales. */
+    public function stockAdjustmentAccount(Company $company): ?AccountingAccount
+    {
+        return $this->findAccount($company, ['account_type' => 'expense', 'name' => '%stock adjust%'])
+            ?? $this->findAccount($company, ['account_type' => 'expense', 'name' => '%inventory adjust%'])
+            ?? $this->findAccount($company, ['account_type' => 'expense', 'name' => '%write%off%'])
+            ?? $this->costOfSalesAccount($company);
+    }
+
+    /** Stock issued to a department for its own use; falls back to cost of sales. */
+    public function consumptionAccount(Company $company): ?AccountingAccount
+    {
+        return $this->findAccount($company, ['account_type' => 'expense', 'name' => '%consum%'])
+            ?? $this->costOfSalesAccount($company);
+    }
+
+    /** Where a bill line goes when it names no account and is not stock. */
+    public function expenseAccount(Company $company): ?AccountingAccount
+    {
+        return $this->findAccount($company, ['code' => '6000', 'account_type' => 'expense'])
+            ?? $this->findAccount($company, ['account_type' => 'expense', 'name' => '%general%'])
+            ?? $this->findAccount($company, ['account_type' => 'expense']);
+    }
+
+    public function stockJournal(Company $company): ?AccountingJournal
+    {
+        return $this->findJournal($company, 'general') ?? $this->findJournal($company, null);
+    }
+
+    public function purchaseJournal(Company $company): ?AccountingJournal
+    {
+        return $this->findJournal($company, 'purchase') ?? $this->findJournal($company, 'general') ?? $this->findJournal($company, null);
+    }
+
     public function salesJournal(Company $company): AccountingJournal
     {
         return $this->journal($company, 'sales', 'No active sales journal is configured for this company.');
