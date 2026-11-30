@@ -1,8 +1,7 @@
 import { SignaturePad } from '@/components/banking/signature-pad';
-import { Field, Select, TextArea, TextInput, primaryButton, secondaryButton } from '@/components/hrm/ui';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { AmountInput, CancelButton, FancyField, FieldError, FormDialog, SubmitButton, fancyInput, rise } from '@/components/erp/form-dialog';
 import { useForm } from '@inertiajs/react';
-import { ShieldCheck } from 'lucide-react';
+import { ArrowLeftRight, CalendarDays, FileText, Hash, Landmark, ShieldCheck } from 'lucide-react';
 import type { FormEvent } from 'react';
 import { route } from 'ziggy-js';
 
@@ -65,110 +64,138 @@ export function TransferDialog({
         form.post(route('erp.banking.transfers.store'), { preserveScroll: true, onSuccess: close });
     };
 
+    const tone = needsApproval ? 'amber' : 'sky';
+    const errors = form.errors as Record<string, string | undefined>;
+    const select = (value: string, onChange: (value: string) => void, list: typeof options) => (
+        <select value={value} onChange={(e) => onChange(e.target.value)} className={`${fancyInput} pl-10`}>
+            <option value="">Choose…</option>
+            {list.map((o) => (
+                <option key={o.value} value={o.value}>
+                    {o.label}
+                </option>
+            ))}
+        </select>
+    );
+
     return (
-        <Dialog open={open} onOpenChange={(value) => !value && !form.processing && close()}>
-            <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-xl">
-                <form onSubmit={submit} className="space-y-4">
-                    <DialogHeader>
-                        <DialogTitle>{needsApproval ? 'Request funds from another company' : 'Move funds'}</DialogTitle>
-                        <DialogDescription>
-                            {needsApproval
-                                ? `${from?.company} must approve and sign before the money can move.`
-                                : 'Within one company the transfer is made at once: a debit on one statement and a credit on the other.'}
-                        </DialogDescription>
-                    </DialogHeader>
-                    <div className="grid gap-3 sm:grid-cols-2">
-                        {!fromAccount && (
-                            <Field label="From account" error={form.errors.from_account_id} className="sm:col-span-2">
-                                <Select
-                                    value={form.data.from_account_id}
-                                    onChange={(v) => form.setData('from_account_id', v)}
-                                    options={options}
-                                    placeholder="Choose…"
-                                />
-                            </Field>
-                        )}
-                        <Field label="To account" error={form.errors.to_account_id} className="sm:col-span-2">
-                            <Select
-                                value={form.data.to_account_id}
-                                onChange={(v) => form.setData('to_account_id', v)}
-                                options={options.filter((o) => o.value !== form.data.from_account_id)}
-                                placeholder="Choose…"
-                            />
-                        </Field>
-                        {fromAccount && form.errors.from_account_id && (
-                            <p className="text-destructive text-xs sm:col-span-2">{form.errors.from_account_id}</p>
-                        )}
+        <FormDialog
+            open={open}
+            onClose={close}
+            busy={form.processing}
+            tone={tone}
+            icon={needsApproval ? ShieldCheck : ArrowLeftRight}
+            title={needsApproval ? 'Request funds' : 'Move funds'}
+            description={
+                needsApproval
+                    ? `${from?.company} must approve and sign before the money can move.`
+                    : fromAccount
+                      ? `From ${fromAccount.label}`
+                      : 'Within one company the transfer is made at once.'
+            }
+            size="lg"
+            onSubmit={submit}
+            footer={
+                <>
+                    <CancelButton onClick={close} disabled={form.processing} />
+                    <SubmitButton
+                        tone={tone}
+                        busy={form.processing}
+                        icon={needsApproval ? ShieldCheck : ArrowLeftRight}
+                        disabled={(needsApproval && !form.data.purpose.trim()) || (needsApproval && !form.data.signature && !savedSignatureUrl)}
+                    >
+                        {needsApproval ? 'Sign and send for approval' : 'Transfer'}
+                    </SubmitButton>
+                </>
+            }
+        >
+            <div className="grid gap-4 sm:grid-cols-2" style={rise(0)}>
+                {!fromAccount && (
+                    <FancyField label="From account" icon={Landmark} error={errors.from_account_id} className="sm:col-span-2">
+                        {select(form.data.from_account_id, (v) => form.setData('from_account_id', v), options)}
+                    </FancyField>
+                )}
+                <FancyField label="To account" icon={Landmark} error={errors.to_account_id} className="sm:col-span-2">
+                    {select(
+                        form.data.to_account_id,
+                        (v) => form.setData('to_account_id', v),
+                        options.filter((o) => o.value !== form.data.from_account_id),
+                    )}
+                </FancyField>
+                {fromAccount && <FieldError message={errors.from_account_id} />}
+            </div>
 
-                        {needsApproval && (
-                            <div className="flex gap-3 rounded-xl border border-amber-300/70 bg-amber-50 p-3 text-sm text-amber-900 sm:col-span-2 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
-                                <ShieldCheck className="mt-0.5 size-4 shrink-0" />
-                                <span>
-                                    {from?.company}'s manager gets an email and approves it under <strong>Fund requests</strong>. You are told when it
-                                    is approved, and then you make the transfer to {to?.company}.
-                                </span>
-                            </div>
-                        )}
+            {needsApproval && (
+                <div
+                    className="flex gap-3 rounded-2xl border border-amber-300/70 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200"
+                    style={rise(1)}
+                >
+                    <ShieldCheck className="mt-0.5 size-4 shrink-0" />
+                    <span>
+                        {from?.company}'s manager gets an email and approves it under <strong>Fund requests</strong>. You are told when it is
+                        approved, and then you make the transfer to {to?.company}.
+                    </span>
+                </div>
+            )}
 
-                        <Field label={needsApproval ? `Amount${from?.currency ? ` (${from.currency})` : ''}` : 'Amount'} error={form.errors.amount}>
-                            <TextInput
-                                type="number"
-                                step="0.01"
-                                min="0.01"
-                                value={form.data.amount}
-                                onChange={(v) => form.setData('amount', v)}
-                                required
-                            />
-                        </Field>
-                        {!needsApproval && (
-                            <Field label="Date" error={form.errors.transfer_date}>
-                                <TextInput type="date" value={form.data.transfer_date} onChange={(v) => form.setData('transfer_date', v)} required />
-                            </Field>
-                        )}
+            <div style={rise(2)}>
+                <AmountInput
+                    value={form.data.amount}
+                    onChange={(v) => form.setData('amount', v)}
+                    currency={from?.currency}
+                    tone={tone}
+                    invalid={Boolean(errors.amount)}
+                />
+                <FieldError message={errors.amount} />
+            </div>
 
-                        {needsApproval ? (
-                            <>
-                                <Field label="What is it for?" error={form.errors.purpose} className="sm:col-span-2">
-                                    <TextArea value={form.data.purpose} onChange={(v) => form.setData('purpose', v)} rows={3} />
-                                </Field>
-                                <div className="grid gap-1.5 text-sm sm:col-span-2">
-                                    <span className="text-foreground/85 font-medium">Your signature</span>
-                                    <SignaturePad
-                                        savedSignatureUrl={savedSignatureUrl}
-                                        onChange={(value) => form.setData('signature', value)}
-                                        error={form.errors.signature}
-                                    />
-                                </div>
-                            </>
-                        ) : (
-                            <>
-                                <Field label="Description" error={form.errors.description}>
-                                    <TextInput value={form.data.description} onChange={(v) => form.setData('description', v)} />
-                                </Field>
-                                <Field label="Reference" error={form.errors.reference}>
-                                    <TextInput value={form.data.reference} onChange={(v) => form.setData('reference', v)} />
-                                </Field>
-                            </>
-                        )}
+            {needsApproval ? (
+                <>
+                    <FancyField label="What is it for?" error={errors.purpose} style={rise(3)}>
+                        <textarea
+                            value={form.data.purpose}
+                            onChange={(e) => form.setData('purpose', e.target.value)}
+                            rows={3}
+                            className={fancyInput}
+                        />
+                    </FancyField>
+                    <div className="grid gap-1.5" style={rise(4)}>
+                        <span className="text-muted-foreground text-xs font-medium tracking-wide uppercase">Your signature</span>
+                        <SignaturePad
+                            savedSignatureUrl={savedSignatureUrl}
+                            onChange={(value) => form.setData('signature', value)}
+                            error={errors.signature}
+                        />
                     </div>
-                    <DialogFooter className="gap-2">
-                        <button type="button" className={secondaryButton} onClick={close} disabled={form.processing}>
-                            Cancel
-                        </button>
-                        <button
-                            type="submit"
-                            className={primaryButton}
-                            disabled={
-                                form.processing ||
-                                (needsApproval && !form.data.purpose.trim()) ||
-                                (needsApproval && !form.data.signature && !savedSignatureUrl)
-                            }
-                        >
-                            {needsApproval ? 'Sign and send for approval' : 'Transfer'}
-                        </button>
-                    </DialogFooter>
-                </form>
-            </DialogContent>
-        </Dialog>
+                </>
+            ) : (
+                <>
+                    <div className="grid gap-4 sm:grid-cols-2" style={rise(3)}>
+                        <FancyField label="Date" icon={CalendarDays} error={errors.transfer_date}>
+                            <input
+                                type="date"
+                                required
+                                value={form.data.transfer_date}
+                                onChange={(e) => form.setData('transfer_date', e.target.value)}
+                                className={`${fancyInput} pl-10`}
+                            />
+                        </FancyField>
+                        <FancyField label="Reference" icon={Hash} error={errors.reference}>
+                            <input
+                                value={form.data.reference}
+                                onChange={(e) => form.setData('reference', e.target.value)}
+                                className={`${fancyInput} pl-10`}
+                            />
+                        </FancyField>
+                    </div>
+                    <FancyField label="Description" icon={FileText} error={errors.description} style={rise(4)}>
+                        <input
+                            value={form.data.description}
+                            onChange={(e) => form.setData('description', e.target.value)}
+                            className={`${fancyInput} pl-10`}
+                        />
+                    </FancyField>
+                </>
+            )}
+        </FormDialog>
     );
 }

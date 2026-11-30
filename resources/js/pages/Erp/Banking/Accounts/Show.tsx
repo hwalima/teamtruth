@@ -1,21 +1,31 @@
 import { balanceClass, money, shortDate } from '@/components/banking/money';
 import { TransferDialog, type TransferAccount } from '@/components/banking/transfer-dialog';
+import {
+    AmountInput,
+    CancelButton,
+    FancyField,
+    FieldError,
+    FormDialog,
+    ReasonBox,
+    SegmentedSwitch,
+    SubmitButton,
+    fancyInput,
+    rise,
+    tones,
+} from '@/components/erp/form-dialog';
 import { ActionButton } from '@/components/erp/record-actions';
-import { Card, Field, Page, TextArea, TextInput, dangerButton, inputClass, primaryButton, secondaryButton } from '@/components/hrm/ui';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Card, Field, Page, TextInput, primaryButton, secondaryButton } from '@/components/hrm/ui';
 import { router, useForm } from '@inertiajs/react';
 import {
     ArrowDownLeft,
     ArrowLeftRight,
     ArrowUpRight,
     CalendarDays,
-    Check,
     FileDown,
     FileSpreadsheet,
     FileText,
     Hash,
     History,
-    LoaderCircle,
     Pencil,
     Plus,
     Trash2,
@@ -431,21 +441,6 @@ function Stat({ label, value, negative = false }: { label: string; value: string
     );
 }
 
-function ReasonField({ value, onChange, error }: { value: string; onChange: (value: string) => void; error?: string }) {
-    return (
-        <Field label="Reason for the change (kept on the history)" error={error}>
-            <TextArea value={value} onChange={onChange} rows={2} />
-        </Field>
-    );
-}
-
-/** Fades and lifts each block in, one after another. */
-const rise = (step: number) => ({ animation: 'fadeInUp 0.45s cubic-bezier(0.22, 1, 0.36, 1) both', animationDelay: `${80 + step * 60}ms` });
-
-function FieldError({ message }: { message?: string }) {
-    return message ? <p className="mt-1.5 text-xs font-medium text-rose-600 dark:text-rose-400">{message}</p> : null;
-}
-
 function LineDialog({ account, line, onClose }: { account: Props['account']; line?: Line; onClose: () => void }) {
     const today = new Date().toISOString().slice(0, 10);
     const form = useForm({
@@ -459,29 +454,12 @@ function LineDialog({ account, line, onClose }: { account: Props['account']; lin
     });
     const errors = form.errors as Record<string, string | undefined>;
     const isCredit = form.data.direction === 'credit';
+    const tone = isCredit ? 'emerald' : 'rose';
     const cents = Math.max(0, Math.round((Number.parseFloat(form.data.amount) || 0) * 100));
     // The balance without this line, then with it as entered.
     const before = account.balance - (line ? line.credit - line.debit : 0);
     const after = before + (isCredit ? cents : -cents);
     const short = !isCredit && after < 0;
-    const tone = isCredit
-        ? {
-              band: 'from-emerald-500/20 via-emerald-500/5',
-              icon: 'bg-emerald-500 shadow-emerald-500/40',
-              ring: 'bg-emerald-400/40',
-              text: 'text-emerald-700 dark:text-emerald-300',
-              button: 'bg-emerald-600! hover:bg-emerald-500! shadow-emerald-600/30',
-              focus: 'focus-within:border-emerald-500/60 focus-within:ring-emerald-500/15',
-          }
-        : {
-              band: 'from-rose-500/20 via-rose-500/5',
-              icon: 'bg-rose-500 shadow-rose-500/40',
-              ring: 'bg-rose-400/40',
-              text: 'text-rose-700 dark:text-rose-300',
-              button: 'bg-rose-600! hover:bg-rose-500! shadow-rose-600/30',
-              focus: 'focus-within:border-rose-500/60 focus-within:ring-rose-500/15',
-          };
-    const Icon = isCredit ? ArrowDownLeft : ArrowUpRight;
 
     const submit = (event: FormEvent) => {
         event.preventDefault();
@@ -493,187 +471,95 @@ function LineDialog({ account, line, onClose }: { account: Props['account']; lin
     };
 
     return (
-        <Dialog open onOpenChange={(open) => !open && !form.processing && onClose()}>
-            <DialogContent className="gap-0 overflow-hidden p-0 sm:max-w-lg">
-                <form onSubmit={submit}>
-                    {/* Header: its colour and icon follow deposit or withdrawal. */}
-                    <div className={`relative bg-gradient-to-br ${tone.band} to-transparent px-6 pt-6 pb-5 transition-colors duration-500`}>
-                        <div className="flex items-center gap-4">
-                            <div className="relative grid size-12 shrink-0 place-items-center">
-                                <span className={`absolute inset-0 animate-ping rounded-2xl ${tone.ring} [animation-duration:2.4s]`} />
-                                <span
-                                    key={form.data.direction}
-                                    className={`relative grid size-12 place-items-center rounded-2xl text-white shadow-lg transition-colors duration-500 ${tone.icon}`}
-                                    style={{ animation: 'fadeInUp 0.35s ease both' }}
-                                >
-                                    <Icon className="size-6" strokeWidth={2.5} />
-                                </span>
-                            </div>
-                            <DialogHeader className="space-y-0.5 text-left">
-                                <DialogTitle className="text-xl">{line ? 'Edit this line' : isCredit ? 'Money in' : 'Money out'}</DialogTitle>
-                                <DialogDescription>
-                                    {account.account_name} · {account.account_number}
-                                </DialogDescription>
-                            </DialogHeader>
-                        </div>
-
-                        {/* Deposit / withdrawal switch with a sliding pill. */}
-                        <div
-                            className="bg-background/70 relative mt-5 grid grid-cols-2 rounded-2xl border p-1 shadow-inner backdrop-blur"
-                            role="radiogroup"
-                            aria-label="Kind"
+        <FormDialog
+            onClose={onClose}
+            busy={form.processing}
+            tone={tone}
+            icon={isCredit ? ArrowDownLeft : ArrowUpRight}
+            title={line ? 'Edit this line' : isCredit ? 'Money in' : 'Money out'}
+            description={`${account.account_name} · ${account.account_number}`}
+            header={
+                <SegmentedSwitch
+                    label="Kind"
+                    value={form.data.direction}
+                    onChange={(value) => form.setData('direction', value)}
+                    options={[
+                        { value: 'credit', label: 'Deposit', icon: ArrowDownLeft, tone: 'emerald' },
+                        { value: 'debit', label: 'Withdrawal', icon: ArrowUpRight, tone: 'rose' },
+                    ]}
+                />
+            }
+            onSubmit={submit}
+            footer={
+                <>
+                    <CancelButton onClick={onClose} disabled={form.processing} />
+                    <SubmitButton tone={tone} busy={form.processing} disabled={cents <= 0 || short}>
+                        {line ? 'Save changes' : `Record ${isCredit ? 'deposit' : 'withdrawal'}`}
+                        {cents > 0 && <span className="tabular-nums opacity-90">· {money(cents)}</span>}
+                    </SubmitButton>
+                </>
+            }
+        >
+            <div style={rise(0)}>
+                <AmountInput
+                    value={form.data.amount}
+                    onChange={(v) => form.setData('amount', v)}
+                    currency={account.currency}
+                    tone={tone}
+                    invalid={Boolean(errors.amount) || short}
+                    autoFocus
+                />
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-1 text-xs">
+                    <span className="text-muted-foreground">
+                        Balance {money(before)} <span className="mx-1">→</span>
+                        <span
+                            className={`font-semibold tabular-nums transition-colors ${short ? 'text-rose-600 dark:text-rose-400' : tones[tone].text}`}
                         >
-                            <span
-                                aria-hidden
-                                className={`absolute inset-y-1 left-1 w-[calc(50%-0.25rem)] rounded-xl shadow-md transition-all duration-300 ease-out ${isCredit ? 'translate-x-0 bg-emerald-500' : 'translate-x-full bg-rose-500'}`}
-                            />
-                            {(
-                                [
-                                    ['credit', 'Deposit', ArrowDownLeft],
-                                    ['debit', 'Withdrawal', ArrowUpRight],
-                                ] as const
-                            ).map(([value, label, ItemIcon]) => {
-                                const active = form.data.direction === value;
-                                return (
-                                    <button
-                                        key={value}
-                                        type="button"
-                                        role="radio"
-                                        aria-checked={active}
-                                        onClick={() => form.setData('direction', value)}
-                                        className={`relative z-10 flex min-h-10 items-center justify-center gap-2 rounded-xl text-sm font-semibold transition-colors duration-300 ${active ? 'text-white' : 'text-muted-foreground hover:text-foreground'}`}
-                                    >
-                                        <ItemIcon className="size-4" /> {label}
-                                    </button>
-                                );
-                            })}
-                        </div>
-                    </div>
+                            {money(after)}
+                        </span>
+                    </span>
+                    {short && (
+                        <span className="inline-flex items-center gap-1 font-medium text-rose-600 dark:text-rose-400">
+                            <TriangleAlert className="size-3.5" /> Only {money(Math.max(0, before))} available
+                        </span>
+                    )}
+                </div>
+                <FieldError message={errors.amount} />
+            </div>
 
-                    <div className="space-y-4 px-6 py-5">
-                        {/* The amount, large, with the balance it leaves. */}
-                        <div style={rise(0)}>
-                            <label
-                                className={`bg-background/70 flex items-baseline gap-3 rounded-2xl border px-4 py-3 shadow-sm transition focus-within:ring-4 ${tone.focus} ${errors.amount || short ? 'border-rose-400' : ''}`}
-                            >
-                                <span className="text-muted-foreground text-sm font-semibold tracking-wide">{account.currency}</span>
-                                <input
-                                    type="number"
-                                    inputMode="decimal"
-                                    step="0.01"
-                                    min="0.01"
-                                    required
-                                    autoFocus
-                                    placeholder="0.00"
-                                    value={form.data.amount}
-                                    onChange={(e) => form.setData('amount', e.target.value)}
-                                    className="placeholder:text-muted-foreground/40 min-h-0 w-full [appearance:textfield] border-0 bg-transparent p-0 text-3xl font-bold tabular-nums shadow-none ring-0 outline-none outline-none! focus:ring-0 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-                                    aria-label="Amount"
-                                />
-                            </label>
-                            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 px-1 text-xs">
-                                <span className="text-muted-foreground">
-                                    Balance {money(before)} <span className="mx-1">→</span>
-                                    <span
-                                        className={`font-semibold tabular-nums transition-colors ${short ? 'text-rose-600 dark:text-rose-400' : tone.text}`}
-                                    >
-                                        {money(after)}
-                                    </span>
-                                </span>
-                                {short && (
-                                    <span className="inline-flex items-center gap-1 font-medium text-rose-600 dark:text-rose-400">
-                                        <TriangleAlert className="size-3.5" /> Only {money(Math.max(0, before))} available
-                                    </span>
-                                )}
-                            </div>
-                            <FieldError message={errors.amount} />
-                        </div>
+            <div className="grid gap-4 sm:grid-cols-2" style={rise(1)}>
+                <FancyField label="Date" icon={CalendarDays} error={errors.transaction_date}>
+                    <input
+                        type="date"
+                        required
+                        min={account.opening_date ?? undefined}
+                        value={form.data.transaction_date}
+                        onChange={(e) => form.setData('transaction_date', e.target.value)}
+                        className={`${fancyInput} pl-10`}
+                    />
+                </FancyField>
+                <FancyField label="Reference" icon={Hash} error={errors.reference}>
+                    <input
+                        value={form.data.reference}
+                        onChange={(e) => form.setData('reference', e.target.value)}
+                        placeholder="Receipt or slip no."
+                        className={`${fancyInput} pl-10`}
+                    />
+                </FancyField>
+            </div>
 
-                        <div className="grid gap-4 sm:grid-cols-2" style={rise(1)}>
-                            <label className="block">
-                                <span className="text-muted-foreground mb-1.5 block text-xs font-medium tracking-wide uppercase">Date</span>
-                                <span className="relative block">
-                                    <CalendarDays className="text-muted-foreground pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2" />
-                                    <input
-                                        type="date"
-                                        required
-                                        min={account.opening_date ?? undefined}
-                                        value={form.data.transaction_date}
-                                        onChange={(e) => form.setData('transaction_date', e.target.value)}
-                                        className={`${inputClass} pl-10`}
-                                    />
-                                </span>
-                                <FieldError message={errors.transaction_date} />
-                            </label>
-                            <label className="block">
-                                <span className="text-muted-foreground mb-1.5 block text-xs font-medium tracking-wide uppercase">Reference</span>
-                                <span className="relative block">
-                                    <Hash className="text-muted-foreground pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2" />
-                                    <input
-                                        value={form.data.reference}
-                                        onChange={(e) => form.setData('reference', e.target.value)}
-                                        placeholder="Receipt or slip no."
-                                        className={`${inputClass} pl-10`}
-                                    />
-                                </span>
-                                <FieldError message={errors.reference} />
-                            </label>
-                        </div>
+            <FancyField label="Description" icon={FileText} error={errors.description} style={rise(2)}>
+                <input
+                    value={form.data.description}
+                    onChange={(e) => form.setData('description', e.target.value)}
+                    placeholder={isCredit ? 'e.g. Gold sales' : 'e.g. ZESA payment'}
+                    className={`${fancyInput} pl-10`}
+                />
+            </FancyField>
 
-                        <label className="block" style={rise(2)}>
-                            <span className="text-muted-foreground mb-1.5 block text-xs font-medium tracking-wide uppercase">Description</span>
-                            <span className="relative block">
-                                <FileText className="text-muted-foreground pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2" />
-                                <input
-                                    value={form.data.description}
-                                    onChange={(e) => form.setData('description', e.target.value)}
-                                    placeholder={isCredit ? 'e.g. Gold sales' : 'e.g. ZESA payment'}
-                                    className={`${inputClass} pl-10`}
-                                />
-                            </span>
-                            <FieldError message={errors.description} />
-                        </label>
-
-                        {line && (
-                            <div
-                                className="rounded-2xl border border-amber-300/60 bg-amber-50/70 p-3 dark:border-amber-500/30 dark:bg-amber-500/5"
-                                style={rise(3)}
-                            >
-                                <label className="block">
-                                    <span className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-amber-800 dark:text-amber-300">
-                                        <History className="size-3.5" /> Reason for the change, kept on the history with your name
-                                    </span>
-                                    <textarea
-                                        rows={2}
-                                        required
-                                        value={form.data.reason}
-                                        onChange={(e) => form.setData('reason', e.target.value)}
-                                        className={inputClass}
-                                    />
-                                </label>
-                                <FieldError message={errors.reason} />
-                            </div>
-                        )}
-                        {errors.transaction && <p className="text-sm font-medium text-rose-600 dark:text-rose-400">{errors.transaction}</p>}
-                    </div>
-
-                    <DialogFooter className="bg-muted/30 gap-2 border-t px-6 py-4">
-                        <button type="button" className={secondaryButton} onClick={onClose} disabled={form.processing}>
-                            Cancel
-                        </button>
-                        <button
-                            type="submit"
-                            disabled={form.processing || cents <= 0 || short}
-                            className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-xl px-5 py-2 text-sm font-semibold text-white shadow-lg transition-all duration-300 hover:-translate-y-0.5 disabled:translate-y-0 disabled:opacity-50 disabled:shadow-none ${tone.button}`}
-                        >
-                            {form.processing ? <LoaderCircle className="size-4 animate-spin" /> : <Check className="size-4" />}
-                            {line ? 'Save changes' : `Record ${isCredit ? 'deposit' : 'withdrawal'}`}
-                            {cents > 0 && <span className="tabular-nums opacity-90">· {money(cents)}</span>}
-                        </button>
-                    </DialogFooter>
-                </form>
-            </DialogContent>
-        </Dialog>
+            {line && <ReasonBox value={form.data.reason} onChange={(v) => form.setData('reason', v)} error={errors.reason} style={rise(3)} />}
+            {errors.transaction && <p className="text-sm font-medium text-rose-600 dark:text-rose-400">{errors.transaction}</p>}
+        </FormDialog>
     );
 }
 
@@ -685,6 +571,8 @@ function TransferEditDialog({ transfer, onClose }: { transfer: NonNullable<Line[
         reference: transfer.reference ?? '',
         reason: '',
     });
+    const errors = form.errors as Record<string, string | undefined>;
+    const cents = Math.max(0, Math.round((Number.parseFloat(form.data.amount) || 0) * 100));
 
     const submit = (event: FormEvent) => {
         event.preventDefault();
@@ -692,56 +580,67 @@ function TransferEditDialog({ transfer, onClose }: { transfer: NonNullable<Line[
     };
 
     return (
-        <Dialog open onOpenChange={(open) => !open && !form.processing && onClose()}>
-            <DialogContent className="sm:max-w-xl">
-                <form onSubmit={submit} className="space-y-4">
-                    <DialogHeader>
-                        <DialogTitle>Edit this transfer</DialogTitle>
-                        <DialogDescription>
-                            The change applies to both accounts’ statements, and goes on both histories with your name and reason.
-                        </DialogDescription>
-                    </DialogHeader>
-                    <div className="grid gap-3 sm:grid-cols-2">
-                        <Field label="Date" error={form.errors.transfer_date}>
-                            <TextInput type="date" value={form.data.transfer_date} onChange={(v) => form.setData('transfer_date', v)} required />
-                        </Field>
-                        <Field label="Amount" error={form.errors.amount}>
-                            <TextInput
-                                type="number"
-                                step="0.01"
-                                min="0.01"
-                                value={form.data.amount}
-                                onChange={(v) => form.setData('amount', v)}
-                                required
-                            />
-                        </Field>
-                        <Field label="Description" error={form.errors.description}>
-                            <TextInput value={form.data.description} onChange={(v) => form.setData('description', v)} />
-                        </Field>
-                        <Field label="Reference" error={form.errors.reference}>
-                            <TextInput value={form.data.reference} onChange={(v) => form.setData('reference', v)} />
-                        </Field>
-                    </div>
-                    <ReasonField value={form.data.reason} onChange={(v) => form.setData('reason', v)} error={form.errors.reason} />
-                    {(form.errors as Record<string, string>).transfer && (
-                        <p className="text-sm text-rose-600">{(form.errors as Record<string, string>).transfer}</p>
-                    )}
-                    <DialogFooter className="gap-2">
-                        <button type="button" className={secondaryButton} onClick={onClose} disabled={form.processing}>
-                            Cancel
-                        </button>
-                        <button type="submit" className={primaryButton} disabled={form.processing}>
-                            Save changes
-                        </button>
-                    </DialogFooter>
-                </form>
-            </DialogContent>
-        </Dialog>
+        <FormDialog
+            onClose={onClose}
+            busy={form.processing}
+            tone="sky"
+            icon={ArrowLeftRight}
+            title="Edit this transfer"
+            description="The change shows on both accounts’ statements and histories."
+            onSubmit={submit}
+            footer={
+                <>
+                    <CancelButton onClick={onClose} disabled={form.processing} />
+                    <SubmitButton tone="sky" busy={form.processing} disabled={cents <= 0}>
+                        Save changes
+                    </SubmitButton>
+                </>
+            }
+        >
+            <div style={rise(0)}>
+                <AmountInput
+                    value={form.data.amount}
+                    onChange={(v) => form.setData('amount', v)}
+                    tone="sky"
+                    invalid={Boolean(errors.amount)}
+                    autoFocus
+                />
+                <FieldError message={errors.amount} />
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2" style={rise(1)}>
+                <FancyField label="Date" icon={CalendarDays} error={errors.transfer_date}>
+                    <input
+                        type="date"
+                        required
+                        value={form.data.transfer_date}
+                        onChange={(e) => form.setData('transfer_date', e.target.value)}
+                        className={`${fancyInput} pl-10`}
+                    />
+                </FancyField>
+                <FancyField label="Reference" icon={Hash} error={errors.reference}>
+                    <input
+                        value={form.data.reference}
+                        onChange={(e) => form.setData('reference', e.target.value)}
+                        className={`${fancyInput} pl-10`}
+                    />
+                </FancyField>
+            </div>
+            <FancyField label="Description" icon={FileText} error={errors.description} style={rise(2)}>
+                <input
+                    value={form.data.description}
+                    onChange={(e) => form.setData('description', e.target.value)}
+                    className={`${fancyInput} pl-10`}
+                />
+            </FancyField>
+            <ReasonBox value={form.data.reason} onChange={(v) => form.setData('reason', v)} error={errors.reason} style={rise(3)} />
+            {errors.transfer && <p className="text-sm font-medium text-rose-600 dark:text-rose-400">{errors.transfer}</p>}
+        </FormDialog>
     );
 }
 
 function DeleteLineDialog({ line, onClose }: { line: Line; onClose: () => void }) {
     const form = useForm({ reason: '' });
+    const errors = form.errors as Record<string, string | undefined>;
 
     const submit = (event: FormEvent) => {
         event.preventDefault();
@@ -749,27 +648,47 @@ function DeleteLineDialog({ line, onClose }: { line: Line; onClose: () => void }
     };
 
     return (
-        <Dialog open onOpenChange={(open) => !open && !form.processing && onClose()}>
-            <DialogContent className="sm:max-w-lg">
-                <form onSubmit={submit} className="space-y-4">
-                    <DialogHeader>
-                        <DialogTitle>Delete this line?</DialogTitle>
-                        <DialogDescription>
-                            {line.description ?? line.type ?? 'Line'} on {shortDate(line.date)} for {money(line.debit || line.credit)}. The balance
-                            below it is worked out again. A record of the line, who deleted it and why stays on the history.
-                        </DialogDescription>
-                    </DialogHeader>
-                    <ReasonField value={form.data.reason} onChange={(v) => form.setData('reason', v)} error={form.errors.reason} />
-                    <DialogFooter className="gap-2">
-                        <button type="button" className={secondaryButton} onClick={onClose} disabled={form.processing}>
-                            Cancel
-                        </button>
-                        <button type="submit" className={dangerButton} disabled={form.processing}>
-                            Delete line
-                        </button>
-                    </DialogFooter>
-                </form>
-            </DialogContent>
-        </Dialog>
+        <FormDialog
+            onClose={onClose}
+            busy={form.processing}
+            tone="rose"
+            icon={Trash2}
+            title="Delete this line?"
+            description="The balances below it are worked out again."
+            onSubmit={submit}
+            footer={
+                <>
+                    <CancelButton onClick={onClose} disabled={form.processing} />
+                    <SubmitButton tone="rose" busy={form.processing} icon={Trash2}>
+                        Delete line
+                    </SubmitButton>
+                </>
+            }
+        >
+            <div className="bg-muted/40 flex items-center justify-between gap-3 rounded-2xl border px-4 py-3" style={rise(0)}>
+                <div className="min-w-0">
+                    <div className="truncate font-semibold">{line.description ?? line.type ?? 'Line'}</div>
+                    <div className="text-muted-foreground text-xs">
+                        {shortDate(line.date)}
+                        {line.reference ? ` · ${line.reference}` : ''}
+                    </div>
+                </div>
+                <div
+                    className={`shrink-0 text-lg font-bold tabular-nums ${line.credit > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}
+                >
+                    {line.credit > 0 ? '+' : '−'}
+                    {money(line.credit || line.debit)}
+                </div>
+            </div>
+            <ReasonBox
+                value={form.data.reason}
+                onChange={(v) => form.setData('reason', v)}
+                error={errors.reason}
+                label="Why is it being deleted? A record of the line stays on the history with your name."
+                required={false}
+                style={rise(1)}
+            />
+            {errors.transaction && <p className="text-sm font-medium text-rose-600 dark:text-rose-400">{errors.transaction}</p>}
+        </FormDialog>
     );
 }

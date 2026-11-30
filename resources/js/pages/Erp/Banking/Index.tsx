@@ -1,10 +1,26 @@
 import { balanceClass, money, shortDate } from '@/components/banking/money';
 import { TransferDialog } from '@/components/banking/transfer-dialog';
+import { CancelButton, FancyField, FormDialog, SubmitButton, fancyInput, rise } from '@/components/erp/form-dialog';
 import { ActionButton, RecordActions, useConfirmDelete } from '@/components/erp/record-actions';
-import { Card, Empty, Field, Page, Select, StatusBadge, TextArea, TextInput, primaryButton, secondaryButton } from '@/components/hrm/ui';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Card, Empty, Page, StatusBadge, primaryButton, secondaryButton } from '@/components/hrm/ui';
 import { useForm } from '@inertiajs/react';
-import { ArrowLeftRight, FileUp, Landmark, LayoutDashboard, Pencil, Plus, ShieldCheck, Trash2 } from 'lucide-react';
+import {
+    ArrowLeftRight,
+    Building2,
+    CalendarDays,
+    CircleDot,
+    Coins,
+    FileText,
+    FileUp,
+    Hash,
+    Landmark,
+    LayoutDashboard,
+    Pencil,
+    Plus,
+    ShieldCheck,
+    Trash2,
+    Wallet,
+} from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
 import { route } from 'ziggy-js';
 
@@ -316,84 +332,94 @@ function AccountDialog({
         }
     };
 
+    const errors = form.errors as Record<string, string | undefined>;
+    const input = (
+        key: 'bank_name' | 'account_name' | 'account_number' | 'currency' | 'opening_balance' | 'opening_date',
+        extra: Record<string, unknown> = {},
+    ) => (
+        <input
+            value={form.data[key]}
+            onChange={(e) => form.setData(key, key === 'currency' ? e.target.value.toUpperCase() : e.target.value)}
+            className={`${fancyInput} pl-10`}
+            {...extra}
+        />
+    );
+
     return (
-        <Dialog open onOpenChange={(open) => !open && !form.processing && onClose()}>
-            <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
-                <form onSubmit={submit} className="space-y-4">
-                    <DialogHeader>
-                        <DialogTitle>{account ? `Edit account ${account.account_number}` : 'Open a bank account'}</DialogTitle>
-                        <DialogDescription>
-                            {locked
-                                ? 'This account has statement lines, so its opening balance stays as it is.'
-                                : 'The opening balance is where the statement starts.'}
-                        </DialogDescription>
-                    </DialogHeader>
-                    <div className="grid gap-3 sm:grid-cols-2">
-                        {!account && (
-                            <>
-                                <Field label="Company" error={form.errors.company_id} className="sm:col-span-2">
-                                    <Select
-                                        value={form.data.company_id}
-                                        onChange={(v) => form.setData('company_id', v)}
-                                        options={companies.map((c) => ({ value: String(c.id), label: c.name }))}
-                                    />
-                                </Field>
-                                <Field label="Bank" error={form.errors.bank_name}>
-                                    <TextInput value={form.data.bank_name} onChange={(v) => form.setData('bank_name', v)} required />
-                                </Field>
-                                <Field label="Account number" error={form.errors.account_number}>
-                                    <TextInput
-                                        value={form.data.account_number}
-                                        onChange={(v) => form.setData('account_number', v)}
-                                        placeholder={`Next free: ${nextAccountNumber}`}
-                                    />
-                                </Field>
-                            </>
-                        )}
-                        <Field label="Account name" error={form.errors.account_name} className="sm:col-span-2">
-                            <TextInput value={form.data.account_name} onChange={(v) => form.setData('account_name', v)} required />
-                        </Field>
-                        <Field label="Currency" error={form.errors.currency}>
-                            <TextInput value={form.data.currency} onChange={(v) => form.setData('currency', v.toUpperCase())} required />
-                        </Field>
-                        {account && (
-                            <Field label="Status" error={form.errors.status}>
-                                <Select
-                                    value={form.data.status}
-                                    onChange={(v) => form.setData('status', v)}
-                                    options={{ active: 'Active', closed: 'Closed' }}
-                                />
-                            </Field>
-                        )}
-                        {!locked && (
-                            <>
-                                <Field label="Opening balance" error={form.errors.opening_balance}>
-                                    <TextInput
-                                        type="number"
-                                        step="0.01"
-                                        value={form.data.opening_balance}
-                                        onChange={(v) => form.setData('opening_balance', v)}
-                                    />
-                                </Field>
-                                <Field label="Opening date" error={form.errors.opening_date}>
-                                    <TextInput type="date" value={form.data.opening_date} onChange={(v) => form.setData('opening_date', v)} />
-                                </Field>
-                            </>
-                        )}
-                        <Field label="Notes" error={form.errors.notes} className="sm:col-span-2">
-                            <TextArea value={form.data.notes} onChange={(v) => form.setData('notes', v)} rows={2} />
-                        </Field>
-                    </div>
-                    <DialogFooter className="gap-2">
-                        <button type="button" className={secondaryButton} onClick={onClose} disabled={form.processing}>
-                            Cancel
-                        </button>
-                        <button type="submit" className={primaryButton} disabled={form.processing}>
-                            {account ? 'Save' : 'Open account'}
-                        </button>
-                    </DialogFooter>
-                </form>
-            </DialogContent>
-        </Dialog>
+        <FormDialog
+            onClose={onClose}
+            busy={form.processing}
+            tone={account ? 'sky' : 'emerald'}
+            icon={account ? Pencil : Landmark}
+            title={account ? `Edit account ${account.account_number}` : 'Open a bank account'}
+            description={
+                locked
+                    ? 'This account has statement lines, so its opening balance stays as it is.'
+                    : 'The opening balance is where the statement starts.'
+            }
+            size="lg"
+            onSubmit={submit}
+            footer={
+                <>
+                    <CancelButton onClick={onClose} disabled={form.processing} />
+                    <SubmitButton tone={account ? 'sky' : 'emerald'} busy={form.processing}>
+                        {account ? 'Save' : 'Open account'}
+                    </SubmitButton>
+                </>
+            }
+        >
+            {!account && (
+                <div className="grid gap-4 sm:grid-cols-2" style={rise(0)}>
+                    <FancyField label="Company" icon={Building2} error={errors.company_id} className="sm:col-span-2">
+                        <select
+                            value={form.data.company_id}
+                            onChange={(e) => form.setData('company_id', e.target.value)}
+                            className={`${fancyInput} pl-10`}
+                        >
+                            {companies.map((c) => (
+                                <option key={c.id} value={String(c.id)}>
+                                    {c.name}
+                                </option>
+                            ))}
+                        </select>
+                    </FancyField>
+                    <FancyField label="Bank" icon={Landmark} error={errors.bank_name}>
+                        {input('bank_name', { required: true })}
+                    </FancyField>
+                    <FancyField label="Account number" icon={Hash} error={errors.account_number}>
+                        {input('account_number', { placeholder: `Next free: ${nextAccountNumber}` })}
+                    </FancyField>
+                </div>
+            )}
+            <div className="grid gap-4 sm:grid-cols-2" style={rise(1)}>
+                <FancyField label="Account name" icon={FileText} error={errors.account_name} className="sm:col-span-2">
+                    {input('account_name', { required: true })}
+                </FancyField>
+                <FancyField label="Currency" icon={Coins} error={errors.currency}>
+                    {input('currency', { required: true, maxLength: 3 })}
+                </FancyField>
+                {account && (
+                    <FancyField label="Status" icon={CircleDot} error={errors.status}>
+                        <select value={form.data.status} onChange={(e) => form.setData('status', e.target.value)} className={`${fancyInput} pl-10`}>
+                            <option value="active">Active</option>
+                            <option value="closed">Closed</option>
+                        </select>
+                    </FancyField>
+                )}
+            </div>
+            {!locked && (
+                <div className="grid gap-4 sm:grid-cols-2" style={rise(2)}>
+                    <FancyField label="Opening balance" icon={Wallet} error={errors.opening_balance}>
+                        {input('opening_balance', { type: 'number', step: '0.01', min: '0', inputMode: 'decimal' })}
+                    </FancyField>
+                    <FancyField label="Opening date" icon={CalendarDays} error={errors.opening_date}>
+                        {input('opening_date', { type: 'date' })}
+                    </FancyField>
+                </div>
+            )}
+            <FancyField label="Notes" error={errors.notes} style={rise(3)}>
+                <textarea value={form.data.notes} onChange={(e) => form.setData('notes', e.target.value)} rows={2} className={fancyInput} />
+            </FancyField>
+        </FormDialog>
     );
 }

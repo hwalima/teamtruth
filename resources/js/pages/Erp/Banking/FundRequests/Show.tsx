@@ -1,8 +1,8 @@
 import { fundStatus, stamp, type FundRequestRow, type Signer } from '@/components/banking/fund-request';
 import { money, shortDate } from '@/components/banking/money';
 import { SignaturePad } from '@/components/banking/signature-pad';
+import { CancelButton, FancyField, FormDialog, SubmitButton, fancyInput, rise } from '@/components/erp/form-dialog';
 import { Card, Field, Page, TextArea, TextInput, dangerButton, primaryButton, secondaryButton } from '@/components/hrm/ui';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { router, useForm } from '@inertiajs/react';
 import { AlertTriangle, ArrowRight, Ban, Banknote, CheckCircle2, Clock, FileDown, PenLine, Send, XCircle } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
@@ -307,28 +307,37 @@ function RejectDialog({ open, onClose, request }: { open: boolean; onClose: () =
     };
 
     return (
-        <Dialog open={open} onOpenChange={(value) => !value && !form.processing && onClose()}>
-            <DialogContent className="sm:max-w-lg">
-                <form onSubmit={submit} className="space-y-4">
-                    <DialogHeader>
-                        <DialogTitle>Reject {request.reference}</DialogTitle>
-                        <DialogDescription>
-                            {request.requester.name} is told, with your reason. The money cannot be moved on this request.
-                        </DialogDescription>
-                    </DialogHeader>
-                    <Field label="Reason" error={form.errors.note}>
-                        <TextArea value={form.data.note} onChange={(v) => form.setData('note', v)} rows={3} />
-                    </Field>
-                    <DialogFooter className="gap-2">
-                        <button type="button" className={secondaryButton} onClick={onClose} disabled={form.processing}>
-                            Cancel
-                        </button>
-                        <button type="submit" className={dangerButton} disabled={form.processing || !form.data.note.trim()}>
-                            Reject request
-                        </button>
-                    </DialogFooter>
-                </form>
-            </DialogContent>
-        </Dialog>
+        <FormDialog
+            open={open}
+            onClose={onClose}
+            busy={form.processing}
+            tone="rose"
+            icon={XCircle}
+            title={`Reject ${request.reference}`}
+            description={`${request.requester.name} is told, with your reason.`}
+            onSubmit={submit}
+            footer={
+                <>
+                    <CancelButton onClick={onClose} disabled={form.processing} />
+                    <SubmitButton tone="rose" busy={form.processing} icon={XCircle} disabled={!form.data.note.trim()}>
+                        Reject request
+                    </SubmitButton>
+                </>
+            }
+        >
+            <p className="text-muted-foreground text-sm" style={rise(0)}>
+                The money cannot be moved on this request once it is rejected.
+            </p>
+            <FancyField label="Reason" error={form.errors.note} style={rise(1)}>
+                <textarea
+                    value={form.data.note}
+                    onChange={(e) => form.setData('note', e.target.value)}
+                    rows={3}
+                    required
+                    autoFocus
+                    className={fancyInput}
+                />
+            </FancyField>
+        </FormDialog>
     );
 }
