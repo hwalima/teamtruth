@@ -1,6 +1,12 @@
 <?php
 
 use App\Models\User;
+use App\Modules\Accounting\Models\AccountingAccount;
+use App\Modules\Accounting\Models\AccountingJournal;
+use App\Modules\Accounting\Models\FiscalPeriod;
+use App\Modules\Accounting\Models\FiscalYear;
+use App\Modules\Accounting\Models\JournalEntry;
+use App\Modules\Accounting\Models\JournalEntryLine;
 use App\Modules\Core\Enums\ApprovalStatus;
 use App\Modules\Core\Models\ApprovalRequest;
 use App\Modules\Core\Models\ApprovalWorkflow;
@@ -38,7 +44,55 @@ test('signing in takes ERP staff to their company home', function () {
 });
 
 test('people outside the ERP keep landing on the project dashboard', function () {
-    $this->actingAs(User::factory()->create())->get(route('start'))->assertRedirect(route('dashboard'));
+    $this->actingAs(User::factory()->create())->get(route('start'))->assertRedirect(route('projects.dashboard'));
+});
+
+test('the dashboard address opens the ERP home for ERP staff and the project dashboard for everyone else', function () {
+    $this->actingAs(memberOf($this->company, 'finance'))->get(route('dashboard'))->assertRedirect(route('erp.dashboard'));
+
+    $this->flushSession();
+    $outsider = User::factory()->create();
+    $this->actingAs($outsider)->get(route('dashboard'))->assertRedirect(route('projects.dashboard'));
+});
+
+test('finance sees this month\'s profit, what customers and vendors are owed, and the stock value', function () {
+    $this->travelTo(now()->setDay(15));
+    $finance = memberOf($this->company, 'finance');
+    app(CompanyContext::class)->setActiveCompany($this->company);
+    foreach ([['4000', 'Sales', 'income'], ['6000', 'Rent', 'expense'], ['1000', 'Bank', 'asset']] as [$code, $name, $type]) {
+        AccountingAccount::create(['code' => $code, 'name' => $name, 'account_type' => $type]);
+    }
+    $journal = AccountingJournal::create(['code' => 'GEN', 'name' => 'General journal', 'journal_type' => 'general', 'is_active' => true]);
+    $year = FiscalYear::create(['name' => 'All years', 'starts_on' => '2020-01-01', 'ends_on' => '2039-12-31', 'status' => 'open']);
+    $period = FiscalPeriod::create(['fiscal_year_id' => $year->id, 'name' => 'All periods', 'starts_on' => '2020-01-01', 'ends_on' => '2039-12-31', 'status' => 'open']);
+    $entry = JournalEntry::create([
+        'journal_id' => $journal->id, 'fiscal_period_id' => $period->id, 'document_number' => 'GEN/1', 'entry_date' => now()->startOfMonth()->toDateString(), 'status' => 'posted',
+        'currency_code' => 'USD', 'exchange_rate' => '1', 'description' => 'Month activity',
+        'debit_total' => '1400.0000', 'credit_total' => '1400.0000', 'created_by' => $finance->id, 'posted_at' => now(),
+    ]);
+    $line = fn (string $code, string $debit, string $credit) => JournalEntryLine::create([
+        'journal_entry_id' => $entry->id, 'account_id' => AccountingAccount::query()->where('code', $code)->value('id'),
+        'debit' => $debit, 'credit' => $credit,
+    ]);
+    $line('1000', '1000.0000', '0.0000');
+    $line('4000', '0.0000', '1000.0000');
+    $line('6000', '400.0000', '0.0000');
+    $line('1000', '0.0000', '400.0000');
+
+    $this->actingAs($finance)->withSession(['active_erp_company_id' => $this->company->id])
+        ->get(route('erp.dashboard'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('tiles', function ($tiles) {
+                $tiles = collect($tiles)->keyBy('key');
+
+                return $tiles['profit-month']['value'] === 'USD 600.00'
+                    && $tiles['profit-month']['group'] === 'Finance'
+                    && $tiles['receivables']['value'] === '—'
+                    && $tiles['payables']['value'] === '—'
+                    && $tiles['stock-value']['group'] === 'Finance'
+                    && $tiles->has('pipeline')
+                    && ! $tiles->has('employees');
+            }));
 });
 
 test('signing in returns people to the page they were opening', function () {
@@ -90,7 +144,7 @@ test('the home shows my approvals, my requisitions and the figures my role cover
             ->where('myWork.approvals.items.0.reference', 'SMP/REQ/2026/00001')
             ->where('myWork.approvals.items.0.type', 'Requisition')
             ->where('myWork.requisitions.open', 0)
-            ->where('tiles', fn ($tiles) => collect($tiles)->pluck('key')->intersect(['bills-due', 'invoices-overdue', 'cash'])->count() === 3
+            ->where('tiles', fn ($tiles) => collect($tiles)->pluck('key')->intersect(['payables', 'receivables', 'cash'])->count() === 3
                 && ! collect($tiles)->pluck('key')->contains('employees')));
 
     $this->actingAs($requester)->withSession(['active_erp_company_id' => $this->company->id])

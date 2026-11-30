@@ -2,13 +2,12 @@
 
 namespace Tests\Feature;
 
-use Tests\TestCase;
-use App\Models\User;
-use App\Models\Plan;
-use App\Models\Workspace;
-use App\Models\WorkspaceMember;
 use App\Models\Permission;
+use App\Models\Plan;
+use App\Models\User;
+use App\Models\Workspace;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
 
 class PlanAccessTest extends TestCase
 {
@@ -43,7 +42,7 @@ class PlanAccessTest extends TestCase
     {
         $superadmin = User::factory()->create(['type' => 'superadmin']);
 
-        $response = $this->actingAs($superadmin)->get('/dashboard');
+        $response = $this->actingAs($superadmin)->get('/project-dashboard');
 
         $response->assertStatus(200);
     }
@@ -53,7 +52,7 @@ class PlanAccessTest extends TestCase
         $company = User::factory()->create(['type' => 'company', 'plan_id' => null]);
 
         // User has no workspace, so they get logged out and redirected to login
-        $response = $this->actingAs($company)->get('/dashboard');
+        $response = $this->actingAs($company)->get('/project-dashboard');
 
         $response->assertRedirect('/login');
     }
@@ -87,7 +86,7 @@ class PlanAccessTest extends TestCase
         ]);
 
         // User has no workspace, so they get logged out and redirected to login
-        $response = $this->actingAs($company)->get('/dashboard');
+        $response = $this->actingAs($company)->get('/project-dashboard');
 
         $response->assertRedirect('/login');
     }
@@ -121,7 +120,7 @@ class PlanAccessTest extends TestCase
         ]);
 
         // User has no workspace, so they get logged out and redirected to login
-        $response = $this->actingAs($company)->get('/dashboard');
+        $response = $this->actingAs($company)->get('/project-dashboard');
 
         $response->assertRedirect('/login');
     }
@@ -163,7 +162,7 @@ class PlanAccessTest extends TestCase
 
         $company->update(['current_workspace_id' => $workspace->id]);
 
-        $response = $this->actingAs($company)->get('/dashboard');
+        $response = $this->actingAs($company)->get('/project-dashboard');
 
         $response->assertStatus(200);
     }
@@ -173,7 +172,7 @@ class PlanAccessTest extends TestCase
         $user = User::factory()->create(['type' => 'user']);
 
         // User has no workspace, so they get logged out and redirected to login
-        $response = $this->actingAs($user)->get('/dashboard');
+        $response = $this->actingAs($user)->get('/project-dashboard');
 
         $response->assertRedirect('/login');
     }
@@ -196,7 +195,7 @@ class PlanAccessTest extends TestCase
         $company = User::factory()->create(['type' => 'company', 'plan_id' => null]);
 
         // No workspace = redirect to login
-        $response = $this->actingAs($company)->get('/dashboard');
+        $response = $this->actingAs($company)->get('/project-dashboard');
 
         $response->assertRedirect('/login');
     }

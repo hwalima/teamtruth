@@ -2,7 +2,9 @@
 
 namespace App\Modules\Core\Services;
 
+use App\Models\Task;
 use App\Models\User;
+use App\Modules\Accounting\Services\AccountingReportService;
 use App\Modules\Banking\Models\BankAccount;
 use App\Modules\Core\Models\ApprovalRequest;
 use App\Modules\Core\Models\Company;
@@ -13,6 +15,8 @@ use App\Modules\Hrm\Models\Contract;
 use App\Modules\Hrm\Models\Employee;
 use App\Modules\Hrm\Models\LeaveBalance;
 use App\Modules\Hrm\Models\LeaveRequest;
+use App\Modules\Inventory\Models\StockMove;
+use App\Modules\Inventory\Services\StockValuationService;
 use App\Modules\Invoicing\Enums\InvoiceStatus;
 use App\Modules\Invoicing\Models\Invoice;
 use App\Modules\Purchase\Models\PurchaseBill;
@@ -20,6 +24,12 @@ use App\Modules\Purchase\Models\PurchaseOrder;
 use App\Modules\Purchase\Models\PurchaseRFQ;
 use App\Modules\Requisitions\Enums\RequisitionStatus;
 use App\Modules\Requisitions\Models\Requisition;
+use App\Modules\Sales\Enums\OpportunityStatus;
+use App\Modules\Sales\Enums\QuotationStatus;
+use App\Modules\Sales\Enums\SalesOrderStatus;
+use App\Modules\Sales\Models\Opportunity;
+use App\Modules\Sales\Models\Quotation;
+use App\Modules\Sales\Models\SalesOrder;
 use Closure;
 
 /**
@@ -51,20 +61,94 @@ class ErpHomeService
      * @param  Closure(string): bool  $allows
      * @return list<array{key: string, group: string, label: string, value: string, hint: string|null, href: string, attention: bool}>
      */
-    public function tiles(Company $company, Closure $allows): array
+    public function tiles(Company $company, Closure $allows, ?User $user = null): array
     {
         $today = now()->toDateString();
+        $currency = (string) $company->default_currency;
         $tiles = [];
 
+        // Sales & Customers
+        if ($allows('erp.sales.view')) {
+            $open = Opportunity::query()->where('company_id', $company->id)->where('status', OpportunityStatus::Open->value);
+            $pipeline = (string) (clone $open)->sum('expected_value');
+            $count = $open->count();
+            $tiles[] = $this->tile('pipeline', 'Sales & Customers', 'Open sales pipeline', $this->money([$currency => $pipeline]), $count.' open '.($count === 1 ? 'opportunity' : 'opportunities'), route('erp.sales.opportunities.index'));
+
+            $quotes = Quotation::query()->where('company_id', $company->id)
+                ->whereIn('status', [QuotationStatus::Draft->value, QuotationStatus::Submitted->value, 'pending_approval', QuotationStatus::Approved->value]);
+            $expired = (clone $quotes)->whereNotNull('valid_until')->where('valid_until', '<', $today)->count();
+            $tiles[] = $this->tile('quotes-open', 'Sales & Customers', 'Quotations waiting for a decision', (string) $quotes->count(), $expired > 0 ? "{$expired} past their valid date" : null, route('erp.sales.quotations.index'), $expired > 0);
+
+            $orders = SalesOrder::query()->where('company_id', $company->id)
+                ->whereIn('status', [SalesOrderStatus::Approved->value, SalesOrderStatus::PartiallyDelivered->value]);
+            $late = (clone $orders)->whereNotNull('expected_delivery_date')->where('expected_delivery_date', '<', $today)->count();
+            $tiles[] = $this->tile('sales-to-deliver', 'Sales & Customers', 'Sales orders to deliver', (string) $orders->count(), $late > 0 ? "{$late} overdue" : null, route('erp.sales.orders.index'), $late > 0);
+        }
+
+        // Procurement & Stores
+        if ($allows('erp.requisitions.manage')) {
+            $count = Requisition::query()->where('company_id', $company->id)
+                ->where('status', RequisitionStatus::Approved->value)->count();
+            $tiles[] = $this->tile('requisitions-to-fulfil', 'Procurement & Stores', 'Approved requisitions to fulfil', (string) $count, 'Waiting to be bought or issued', route('erp.requisitions.index'), $count > 0);
+        }
+        if ($allows('erp.purchase.view')) {
+            $open = PurchaseRFQ::query()->where('company_id', $company->id)->where('status', 'open')->count();
+            $tiles[] = $this->tile('rfqs-open', 'Procurement & Stores', 'Open requests for quotation', (string) $open, null, route('erp.purchase.index').'#rfqs');
+
+            $orders = PurchaseOrder::query()->where('company_id', $company->id)
+                ->whereIn('status', ['approved', 'partially_received']);
+            $late = (clone $orders)->whereNotNull('expected_delivery_date')->where('expected_delivery_date', '<', $today)->count();
+            $tiles[] = $this->tile('orders-to-receive', 'Procurement & Stores', 'Orders waiting for delivery', (string) $orders->count(), $late > 0 ? "{$late} overdue" : null, route('erp.purchase.index').'#orders', $late > 0);
+        }
+        if ($allows('erp.inventory.view') || $allows('erp.accounting.view')) {
+            $group = $allows('erp.inventory.view') ? 'Procurement & Stores' : 'Finance';
+            $waiting = StockMove::query()->where('company_id', $company->id)->where('valuation_status', 'pending')->count();
+            $hint = $waiting > 0 ? "{$waiting} ".($waiting === 1 ? 'move' : 'moves').' waiting to post to the books' : 'At average cost';
+            $tiles[] = $this->tile('stock-value', $group, 'Stock value', $this->money([$currency => app(StockValuationService::class)->totalValue($company)]), $hint, route('erp.inventory.valuation'), $waiting > 0);
+        }
+
+        // Finance
+        if ($allows('erp.accounting.view')) {
+            $month = app(AccountingReportService::class)->profitAndLoss($company, now()->startOfMonth()->toDateString(), $today);
+            $hint = 'Income '.$this->money([$currency => $month['incomeTotal']]).' · Expenses '.$this->money([$currency => $month['expenseTotal']]);
+            $tiles[] = $this->tile('profit-month', 'Finance', 'Profit this month', $this->money([$currency => $month['netProfit']]), $hint, route('erp.accounting.index').'#profit-loss', bccomp((string) $month['netProfit'], '0', 4) < 0);
+        }
+        if ($allows('erp.invoicing.view')) {
+            $open = Invoice::query()->where('company_id', $company->id)
+                ->whereIn('status', [InvoiceStatus::Sent->value, InvoiceStatus::Overdue->value, InvoiceStatus::PartialPaid->value])
+                ->where('balance_due', '>', 0);
+            $overdue = (clone $open)->whereNotNull('due_date')->where('due_date', '<', $today)->count();
+            $owed = (clone $open)->groupBy('currency_code')->selectRaw('currency_code, SUM(balance_due) as total')->pluck('total', 'currency_code')->all();
+            $hint = $overdue > 0 ? "{$overdue} ".($overdue === 1 ? 'invoice' : 'invoices').' overdue' : 'Nothing overdue';
+            $href = $allows('erp.accounting.view') ? route('erp.accounting.financial-reports.index').'?report=aged-receivables' : route('erp.invoicing.index');
+            $tiles[] = $this->tile('receivables', 'Finance', 'Customers owe you', $this->money($owed), $hint, $href, $overdue > 0);
+        }
+        if ($allows('erp.purchase.bills')) {
+            $unpaid = PurchaseBill::query()->where('company_id', $company->id)
+                ->where('status', 'posted')->where('amount_residual', '>', 0);
+            $dueSoon = (clone $unpaid)->whereNotNull('due_date')->where('due_date', '<=', now()->addDays(7)->toDateString())->count();
+            $owed = (clone $unpaid)->groupBy('currency_code')->selectRaw('currency_code, SUM(amount_residual) as total')->pluck('total', 'currency_code')->all();
+            $hint = $dueSoon > 0 ? "{$dueSoon} ".($dueSoon === 1 ? 'bill' : 'bills').' due within 7 days' : 'Nothing due this week';
+            $tiles[] = $this->tile('payables', 'Finance', 'You owe vendors', $this->money($owed), $hint, route('erp.purchase.index').'#bills', $dueSoon > 0);
+        }
+        if ($allows('erp.banking.view')) {
+            $accounts = BankAccount::query()->where('company_id', $company->id)->where('status', 'active')->get();
+            $balances = $accounts->groupBy('currency')
+                ->map(fn ($group, $currency): string => $currency.' '.number_format($group->sum(fn (BankAccount $account): int => $account->balanceCents()) / 100, 2))
+                ->values()->all();
+            $tiles[] = $this->tile('cash', 'Finance', 'Cash in the bank', $balances === [] ? '—' : implode(' · ', $balances), $accounts->count().' active account'.($accounts->count() === 1 ? '' : 's'), route('erp.banking.dashboard'));
+        }
+
+        // People & HR
         if ($allows('erp.hrm.employee.view')) {
             $count = Employee::query()->where('company_id', $company->id)
                 ->whereNotIn('status', [EmployeeStatus::Terminated->value, EmployeeStatus::Inactive->value])->count();
-            $tiles[] = $this->tile('employees', 'People', 'Employees', (string) $count, null, route('erp.hrm.employees.index'));
+            $tiles[] = $this->tile('employees', 'People & HR', 'Employees', (string) $count, null, route('erp.hrm.employees.index'));
         }
         if ($allows('erp.hrm.leave.approve')) {
             $count = LeaveRequest::query()->where('company_id', $company->id)
                 ->whereIn('status', [LeaveRequestStatus::Submitted->value, LeaveRequestStatus::InApproval->value])->count();
-            $tiles[] = $this->tile('leave-to-approve', 'People', 'Leave requests waiting', (string) $count, null, route('erp.hrm.leave.requests.index'), $count > 0);
+            $tiles[] = $this->tile('leave-to-approve', 'People & HR', 'Leave requests waiting', (string) $count, null, route('erp.hrm.leave.requests.index'), $count > 0);
         }
         if ($allows('erp.hrm.contract.view')) {
             $count = Contract::query()->where('company_id', $company->id)
@@ -72,47 +156,34 @@ class ErpHomeService
                 ->whereNotNull('end_date')
                 ->whereBetween('end_date', [$today, now()->addDays(30)->toDateString()])
                 ->count();
-            $tiles[] = $this->tile('contracts-ending', 'People', 'Contracts ending in 30 days', (string) $count, null, route('erp.hrm.contracts.index'), $count > 0);
+            $tiles[] = $this->tile('contracts-ending', 'People & HR', 'Contracts ending in 30 days', (string) $count, null, route('erp.hrm.contracts.index'), $count > 0);
         }
 
-        if ($allows('erp.requisitions.manage')) {
-            $count = Requisition::query()->where('company_id', $company->id)
-                ->where('status', RequisitionStatus::Approved->value)->count();
-            $tiles[] = $this->tile('requisitions-to-fulfil', 'Buying & stock', 'Approved requisitions to fulfil', (string) $count, 'Waiting to be bought or issued', route('erp.requisitions.index'), $count > 0);
-        }
-        if ($allows('erp.purchase.view')) {
-            $open = PurchaseRFQ::query()->where('company_id', $company->id)->where('status', 'open')->count();
-            $tiles[] = $this->tile('rfqs-open', 'Buying & stock', 'Open requests for quotation', (string) $open, null, route('erp.purchase.index').'#rfqs');
-
-            $orders = PurchaseOrder::query()->where('company_id', $company->id)
-                ->whereIn('status', ['approved', 'partially_received']);
-            $late = (clone $orders)->whereNotNull('expected_delivery_date')->where('expected_delivery_date', '<', $today)->count();
-            $tiles[] = $this->tile('orders-to-receive', 'Buying & stock', 'Orders waiting for delivery', (string) $orders->count(), $late > 0 ? "{$late} overdue" : null, route('erp.purchase.index').'#orders', $late > 0);
-        }
-
-        if ($allows('erp.purchase.bills')) {
-            $unpaid = PurchaseBill::query()->where('company_id', $company->id)
-                ->where('status', 'posted')->where('amount_residual', '>', 0);
-            $dueSoon = (clone $unpaid)->whereNotNull('due_date')->where('due_date', '<=', now()->addDays(7)->toDateString())->count();
-            $tiles[] = $this->tile('bills-due', 'Money', 'Vendor bills due within 7 days', (string) $dueSoon, $unpaid->count().' unpaid in total', route('erp.purchase.index').'#bills', $dueSoon > 0);
-        }
-        if ($allows('erp.invoicing.view')) {
-            $overdue = Invoice::query()->where('company_id', $company->id)
-                ->whereIn('status', [InvoiceStatus::Sent->value, InvoiceStatus::Overdue->value, InvoiceStatus::PartialPaid->value])
-                ->where('balance_due', '>', 0)
-                ->whereNotNull('due_date')->where('due_date', '<', $today)
-                ->count();
-            $tiles[] = $this->tile('invoices-overdue', 'Money', 'Customer invoices overdue', (string) $overdue, null, route('erp.invoicing.index'), $overdue > 0);
-        }
-        if ($allows('erp.banking.view')) {
-            $accounts = BankAccount::query()->where('company_id', $company->id)->where('status', 'active')->get();
-            $balances = $accounts->groupBy('currency')
-                ->map(fn ($group, $currency): string => $currency.' '.number_format($group->sum(fn (BankAccount $account): int => $account->balanceCents()) / 100, 2))
-                ->values()->all();
-            $tiles[] = $this->tile('cash', 'Money', 'Cash in the bank', $balances === [] ? '—' : implode(' · ', $balances), $accounts->count().' active account'.($accounts->count() === 1 ? '' : 's'), route('erp.banking.dashboard'));
+        // Projects: the person's own tasks.
+        if ($user !== null && $allows('erp.project_management.view') && $user->can('task_view_any')) {
+            $mine = Task::query()->where('assigned_to', $user->id)->where(fn ($query) => $query->whereNull('progress')->orWhere('progress', '<', 100));
+            $late = (clone $mine)->whereNotNull('due_date')->whereDate('due_date', '<', $today)->count();
+            $tiles[] = $this->tile('my-tasks', 'Projects', 'My open tasks', (string) $mine->count(), $late > 0 ? "{$late} overdue" : null, route('tasks.index'), $late > 0);
         }
 
         return $tiles;
+    }
+
+    /**
+     * Amounts per currency, e.g. "USD 1,250.00 · ZWG 300.00"; a dash when there is nothing.
+     *
+     * @param  array<string, mixed>  $amounts
+     */
+    private function money(array $amounts): string
+    {
+        $parts = [];
+        foreach ($amounts as $currency => $amount) {
+            if ($amount !== null && $amount !== '') {
+                $parts[] = trim($currency.' '.number_format((float) $amount, 2));
+            }
+        }
+
+        return $parts === [] ? '—' : implode(' · ', $parts);
     }
 
     /** @return array{count: int, items: list<array<string, mixed>>, href: string} */

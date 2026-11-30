@@ -70,6 +70,25 @@ class StockValuationService
         return self::round(bcsub(self::plain($in), self::plain($out), 8));
     }
 
+    /** What all the company's stock on hand is worth at each product's average cost. */
+    public function totalValue(Company $company): string
+    {
+        $delta = fn (string $column, string $sign) => DB::table('stock_move_lines as l')
+            ->join('stock_moves as m', 'm.id', '=', 'l.stock_move_id')
+            ->join('stock_locations as s', 's.id', '=', "l.{$column}")
+            ->where('l.company_id', $company->id)->where('m.status', 'posted')->where('s.usage', 'internal')
+            ->selectRaw("l.product_id, {$sign}l.quantity as qty");
+        $value = DB::query()
+            ->fromSub(DB::query()->fromSub($delta('to_location_id', '')->unionAll($delta('from_location_id', '-')), 'd')
+                ->groupBy('d.product_id')->selectRaw('d.product_id, SUM(d.qty) as qty'), 'stock')
+            ->join('inventory_products as p', 'p.id', '=', 'stock.product_id')
+            ->where('p.company_id', $company->id)
+            ->selectRaw('COALESCE(SUM(stock.qty * COALESCE(p.cost_price, 0)), 0) as value')
+            ->value('value');
+
+        return self::round((string) ($value ?? '0'));
+    }
+
     /**
      * Post a move's journal if the books are ready; mark it pending if not.
      * Returns true when the move is in the books (or has nothing to post).

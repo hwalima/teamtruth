@@ -1,10 +1,9 @@
 <?php
 
+use App\Models\Permission;
+use App\Models\Plan;
 use App\Models\User;
 use App\Models\Workspace;
-use App\Models\WorkspaceMember;
-use App\Models\Plan;
-use App\Models\Permission;
 
 test('guests are redirected to the login page', function () {
     $this->get('/dashboard')->assertRedirect('/login');
@@ -37,12 +36,12 @@ test('authenticated users with workspace and active plan can visit the dashboard
     $companyUser->update(['current_workspace_id' => $workspace->id]);
 
     $this->actingAs($companyUser)
-        ->get('/dashboard')
+        ->get('/project-dashboard')
         ->assertOk();
 });
 
 test('authenticated users without workspace are redirected to login', function () {
     $this->actingAs($user = User::factory()->create());
 
-    $this->get('/dashboard')->assertRedirect('/login');
+    $this->get('/project-dashboard')->assertRedirect('/login');
 });

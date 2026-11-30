@@ -1,3 +1,4 @@
+import { Hero, heroButton, heroButtonSolid } from '@/components/hrm/ui';
 import { Head, Link } from '@inertiajs/react';
 import {
     ArrowUpRight,
@@ -13,12 +14,12 @@ import {
     Plus,
     Settings2,
     ShoppingCart,
+    TrendingUp,
     UsersRound,
     Wallet,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { route } from 'ziggy-js';
-import { Hero, heroButton, heroButtonSolid } from '@/components/hrm/ui';
 
 type Module = {
     key: string;
@@ -62,6 +63,7 @@ const moduleIcons = {
     procurement: ShoppingCart,
     finance: Landmark,
     invoicing: FileText,
+    sales: TrendingUp,
     banking: Wallet,
     hrm: UsersRound,
 } as const;
@@ -124,7 +126,7 @@ export default function Index({ company, userName, myWork, tiles, modules, canMa
                     <h2 id="my-work" className="text-xl font-semibold">
                         My work
                     </h2>
-                    <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr))]">
+                    <div className="grid [grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr))] gap-4">
                         {myWork.approvals && (
                             <Panel
                                 icon={<ClipboardCheck className="h-4 w-4" />}
@@ -139,7 +141,10 @@ export default function Index({ company, userName, myWork, tiles, modules, canMa
                                     <ul className="divide-y">
                                         {myWork.approvals.items.map((item) => (
                                             <li key={item.id}>
-                                                <Link href={item.href} className="hover:bg-muted/60 -mx-2 flex items-start justify-between gap-3 rounded-md px-2 py-2.5">
+                                                <Link
+                                                    href={item.href}
+                                                    className="hover:bg-muted/60 -mx-2 flex items-start justify-between gap-3 rounded-md px-2 py-2.5"
+                                                >
                                                     <span className="min-w-0">
                                                         <span className="block truncate text-sm font-medium">
                                                             {item.type} {item.reference}
@@ -182,7 +187,10 @@ export default function Index({ company, userName, myWork, tiles, modules, canMa
                                     <ul className="divide-y">
                                         {myWork.requisitions.items.map((item) => (
                                             <li key={item.id}>
-                                                <Link href={item.href} className="hover:bg-muted/60 -mx-2 flex items-center justify-between gap-3 rounded-md px-2 py-2.5">
+                                                <Link
+                                                    href={item.href}
+                                                    className="hover:bg-muted/60 -mx-2 flex items-center justify-between gap-3 rounded-md px-2 py-2.5"
+                                                >
                                                     <span className="min-w-0">
                                                         <span className="block truncate text-sm font-medium">{item.reference}</span>
                                                         <span className="text-muted-foreground block text-xs capitalize">{label(item.status)}</span>
@@ -233,7 +241,7 @@ export default function Index({ company, userName, myWork, tiles, modules, canMa
                         {group}
                         <span aria-hidden className="from-border h-px flex-1 bg-gradient-to-r to-transparent" />
                     </h2>
-                    <div className="grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr))]">
+                    <div className="grid [grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-3">
                         {groupTiles.map((tile) => (
                             <Link
                                 key={tile.key}
@@ -244,9 +252,15 @@ export default function Index({ company, userName, myWork, tiles, modules, canMa
                                     {tile.label}
                                     <ArrowUpRight className="group-hover:text-primary h-3.5 w-3.5 shrink-0 transition" />
                                 </span>
-                                <span className="mt-2 text-3xl font-bold tracking-tight break-words tabular-nums">{tile.value}</span>
+                                <span
+                                    className={`mt-2 font-bold tracking-tight break-words tabular-nums ${tile.value.length > 12 ? 'text-xl' : 'text-3xl'}`}
+                                >
+                                    {tile.value}
+                                </span>
                                 {tile.hint && (
-                                    <span className={`mt-1 text-xs ${tile.attention ? 'text-amber-700 dark:text-amber-400' : 'text-muted-foreground'}`}>
+                                    <span
+                                        className={`mt-1 text-xs ${tile.attention ? 'text-amber-700 dark:text-amber-400' : 'text-muted-foreground'}`}
+                                    >
                                         {tile.hint}
                                     </span>
                                 )}
@@ -327,19 +341,26 @@ function Panel({
         <div className="bg-card flex min-w-0 flex-col overflow-hidden rounded-xl border shadow-sm">
             <div className="flex items-center justify-between gap-2 border-b px-4 py-3">
                 <span className="flex min-w-0 items-center gap-2 font-medium">
-                    <span className="rounded-lg bg-gradient-to-br from-[#f0c766] to-[#cf9c33] p-1.5 text-[#001a4d] shadow-sm shadow-amber-500/30">{icon}</span>
+                    <span className="rounded-lg bg-gradient-to-br from-[#f0c766] to-[#cf9c33] p-1.5 text-[#001a4d] shadow-sm shadow-amber-500/30">
+                        {icon}
+                    </span>
                     <span className="truncate">{title}</span>
                 </span>
                 <span className="flex shrink-0 items-center gap-3">
                     {action}
-                    <span className={`rounded-full px-2 py-0.5 text-xs font-medium tabular-nums ${count > 0 ? 'bg-[#E3B448]/20 text-amber-800 dark:text-amber-300' : 'bg-muted'}`}>
+                    <span
+                        className={`rounded-full px-2 py-0.5 text-xs font-medium tabular-nums ${count > 0 ? 'bg-[#E3B448]/20 text-amber-800 dark:text-amber-300' : 'bg-muted'}`}
+                    >
                         {count}
                         {countLabel && ` ${countLabel}`}
                     </span>
                 </span>
             </div>
             <div className="flex-1 px-4 py-1">{children}</div>
-            <Link href={href} className="group bg-muted/30 hover:bg-muted/60 flex items-center justify-between border-t px-4 py-2.5 text-sm font-medium text-blue-700 transition-colors dark:text-blue-300">
+            <Link
+                href={href}
+                className="group bg-muted/30 hover:bg-muted/60 flex items-center justify-between border-t px-4 py-2.5 text-sm font-medium text-blue-700 transition-colors dark:text-blue-300"
+            >
                 {linkLabel}
                 <ArrowUpRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
             </Link>
@@ -349,7 +370,7 @@ function Panel({
 
 function Empty({ icon, text }: { icon: ReactNode; text: string }) {
     return (
-        <div className="text-muted-foreground flex flex-col items-center gap-2 py-7 text-center text-sm [&>svg]:rounded-full [&>svg]:bg-emerald-500/10 [&>svg]:p-2 [&>svg]:h-9 [&>svg]:w-9 [&>svg]:text-emerald-600">
+        <div className="text-muted-foreground flex flex-col items-center gap-2 py-7 text-center text-sm [&>svg]:h-9 [&>svg]:w-9 [&>svg]:rounded-full [&>svg]:bg-emerald-500/10 [&>svg]:p-2 [&>svg]:text-emerald-600">
             {icon}
             {text}
         </div>

@@ -1334,6 +1334,9 @@ Route::get('/initial-locale', [TranslationController::class, 'getInitialLocale']
 Route::get('invoice-preview', [InvoicePreviewController::class, 'preview'])->name('invoice.preview');
 
 Route::middleware(['auth', 'verified'])->group(function () {
+    // Home: the ERP home for ERP staff, the project dashboard for everyone else.
+    Route::get('dashboard', [DashboardController::class, 'index'])->name('dashboard');
+
     // Mzitshwa AI assistant: every signed-in user; what it can see follows their roles.
     Route::prefix('mzitshwa')->name('mzitshwa.')->controller(MzitshwaController::class)->group(function () {
         Route::get('status', 'status')->name('status');
@@ -1475,7 +1478,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('workspaces/user-workspace-count', [WorkspaceController::class, 'getUserWorkspaceCount'])->name('workspaces.user-workspace-count');
         Route::post('invitations/{invitation}/resend', [WorkspaceInvitationController::class, 'resend'])->middleware('permission:workspace_invite_members')->name('invitations.resend');
         Route::delete('invitations/{invitation}', [WorkspaceInvitationController::class, 'destroy'])->middleware('permission:workspace_invite_members')->name('invitations.destroy');
-        Route::get('dashboard', [DashboardController::class, 'index'])->name('dashboard');
+        Route::get('project-dashboard', [DashboardController::class, 'projects'])->name('projects.dashboard');
         Route::get('dashboard/redirect', [DashboardController::class, 'redirectToFirstAvailablePage'])->name('dashboard.redirect');
 
         Route::get('media-library', function () {

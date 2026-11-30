@@ -122,7 +122,7 @@ export function useNavigation() {
 
             // Overview
             if (hasPermission(permissions, 'dashboard_view')) {
-                items.push({ title: t('Dashboard'), href: route('dashboard'), icon: LayoutGrid, group: t('Overview') });
+                items.push({ title: t('Dashboard'), href: route('projects.dashboard'), icon: LayoutGrid, group: t('Overview') });
             }
             if (hasPermission(permissions, 'task_calendar_view')) {
                 items.push({ title: t('Calendar'), href: route('task-calendar.index'), icon: Calendar, group: t('Overview') });
@@ -518,7 +518,7 @@ export function useNavigation() {
             if (canUseErp('erp.project_management.view')) {
                 const projectItems: NavItem[] = [];
                 if (hasPermission(permissions, 'dashboard_view')) {
-                    projectItems.push({ title: t('Project Dashboard'), href: route('dashboard') });
+                    projectItems.push({ title: t('Project Dashboard'), href: route('projects.dashboard') });
                 }
                 if (hasPermission(permissions, 'workspace_view_any')) {
                     projectItems.push({ title: t('Workspaces'), href: route('workspaces.index') });

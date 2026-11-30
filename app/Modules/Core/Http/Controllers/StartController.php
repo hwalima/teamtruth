@@ -3,9 +3,7 @@
 namespace App\Modules\Core\Http\Controllers;
 
 use App\Http\Controllers\Controller;
-use App\Modules\Core\Models\Company;
-use App\Modules\Core\Services\CompanyContext;
-use App\Modules\Core\Services\ErpRoleService;
+use App\Modules\Core\Services\ErpLandingService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
@@ -16,38 +14,8 @@ use Illuminate\Http\Request;
  */
 class StartController extends Controller
 {
-    public function __invoke(Request $request): RedirectResponse
+    public function __invoke(Request $request, ErpLandingService $landing): RedirectResponse
     {
-        $user = $request->user();
-        if (in_array($user->type, ['superadmin', 'super admin'], true)) {
-            return redirect()->route('dashboard');
-        }
-
-        $companies = Company::query()
-            ->where('status', 'active')
-            ->whereHas('users', fn ($query) => $query
-                ->whereKey($user->getKey())
-                ->where('company_user.is_active', true))
-            ->orderBy('name')
-            ->get();
-
-        if ($companies->isEmpty()) {
-            return redirect()->route('dashboard');
-        }
-
-        $company = $companies->firstWhere('id', (int) $request->session()->get('active_erp_company_id'))
-            ?? $companies->firstWhere('id', (int) $user->last_erp_company_id)
-            ?? ($companies->count() === 1 ? $companies->first() : null);
-
-        if (! $company) {
-            return redirect()->route('erp.companies.index');
-        }
-
-        $request->session()->put('active_erp_company_id', $company->id);
-        app(CompanyContext::class)->setActiveCompany($company);
-
-        return app(ErpRoleService::class)->allows($company, $user, 'erp.dashboard.view')
-            ? redirect()->route('erp.dashboard')
-            : redirect()->route('dashboard');
+        return $landing->target($request) ?? redirect()->route('projects.dashboard');
     }
 }
