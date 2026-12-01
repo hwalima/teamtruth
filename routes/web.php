@@ -835,9 +835,12 @@ Route::middleware(['auth', 'verified'])->prefix('erp')->name('erp.')->group(func
                 ->middleware('erp.permission:erp.hrm.leave.request')
                 ->name('requests.cancel');
 
-            Route::get('calendar', LeaveCalendarController::class)
+            Route::get('calendar', [LeaveCalendarController::class, 'index'])
                 ->middleware('erp.permission:erp.hrm.leave.view')
                 ->name('calendar');
+            Route::get('calendar/pdf', [LeaveCalendarController::class, 'pdf'])
+                ->middleware('erp.permission:erp.hrm.leave.view')
+                ->name('calendar.pdf');
 
             Route::get('holidays', [PublicHolidayController::class, 'index'])
                 ->middleware('erp.permission:erp.hrm.leave.view')

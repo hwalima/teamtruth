@@ -38,7 +38,7 @@
 
         .footer { position: fixed; bottom: -36px; left: 0; right: 0; height: 24px; border-top: 1.5px solid {{ $accentColor }}; padding-top: 6px; font-size: 7.5px; color: {{ $secondaryColor }}; }
         .footer table { width: 100%; border-collapse: collapse; }
-        .footer .page:after { content: "Page " counter(page) " of " counter(pages); }
+        .footer .page:after { content: "Page " counter(page); }
     </style>
 </head>
 <body>

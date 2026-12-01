@@ -2,6 +2,7 @@
 
 namespace App\Modules\Hrm\Http\Controllers;
 
+use App\Modules\Core\Services\DocumentRenderer;
 use App\Modules\Hrm\Enums\LeaveRequestStatus;
 use App\Modules\Hrm\Models\Department;
 use App\Modules\Hrm\Models\Employee;
@@ -10,7 +11,9 @@ use App\Modules\Hrm\Models\PublicHoliday;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -23,7 +26,54 @@ class LeaveCalendarController extends HrmController
 {
     private const SHOWN = [LeaveRequestStatus::Approved, LeaveRequestStatus::Submitted, LeaveRequestStatus::InApproval];
 
-    public function __invoke(Request $request): Response
+    public function index(Request $request): Response
+    {
+        return Inertia::render('Erp/Hrm/Leave/Calendar', $this->calendar($request));
+    }
+
+    /** The same period and people as the screen, as a printable landscape PDF. */
+    public function pdf(Request $request, DocumentRenderer $renderer): HttpResponse
+    {
+        $data = $this->calendar($request);
+        $start = CarbonImmutable::parse($data['range']['start']);
+        $end = CarbonImmutable::parse($data['range']['end']);
+        $anchor = CarbonImmutable::parse($data['anchor']);
+        $title = $data['view'] === 'week'
+            ? 'Leave calendar · '.$start->format('j M').' – '.$end->format('j M Y')
+            : 'Leave calendar · '.$anchor->format('F Y');
+        $who = match ($data['scope']) {
+            'all' => $data['departmentId']
+                ? (collect($data['departments'])->firstWhere('value', $data['departmentId'])['label'] ?? 'One department')
+                : 'Everyone',
+            'department' => $data['scopeLabel'] ?? 'My department',
+            default => 'My leave',
+        };
+
+        $weeks = [];
+        for ($day = $start; $day->lte($end); $day = $day->addDay()) {
+            $weeks[intdiv((int) $start->diffInDays($day), 7)][] = $day;
+        }
+
+        $pdf = $renderer->renderForCompany($data['company'], 'pdf.documents.leave-calendar', [
+            'documentTitle' => $title,
+            'title' => $title,
+            'who' => $who,
+            'view' => $data['view'],
+            'month' => $anchor->month,
+            'weeks' => $weeks,
+            'entries' => $data['entries'],
+            'holidays' => $data['holidays']->keyBy('date'),
+        ]);
+        $filename = Str::slug('leave calendar '.($data['view'] === 'week' ? $start->toDateString() : $anchor->format('Y m'))).'.pdf';
+
+        return response($pdf, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="'.$filename.'"',
+        ]);
+    }
+
+    /** What the calendar shows for this request: the period, the leave in it and who may see it. */
+    private function calendar(Request $request): array
     {
         $view = $request->input('view') === 'week' ? 'week' : 'month';
         $anchor = $this->anchor((string) $request->input('date', ''));
@@ -68,7 +118,7 @@ class LeaveCalendarController extends HrmController
 
         $today = CarbonImmutable::today()->toDateString();
 
-        return Inertia::render('Erp/Hrm/Leave/Calendar', [
+        return [
             'company' => $this->company(),
             'view' => $view,
             'anchor' => $anchor->toDateString(),
@@ -81,7 +131,7 @@ class LeaveCalendarController extends HrmController
             'scopeLabel' => ! $seesAll && $own?->department_id ? Department::query()->whereKey($own->department_id)->value('name') : null,
             'awayToday' => $entries->filter(fn ($e) => $e['status'] === 'approved' && $e['start'] <= $today && $e['end'] >= $today)->pluck('employee')->unique()->values(),
             'canRequest' => $this->allowsErpPermission('erp.hrm.leave.request') && $own !== null,
-        ]);
+        ];
     }
 
     private function anchor(string $date): CarbonImmutable

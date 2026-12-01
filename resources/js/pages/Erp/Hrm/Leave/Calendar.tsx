@@ -1,6 +1,6 @@
 import { Card, Empty, Page, Select, StatusBadge, primaryButton, secondaryButton } from '@/components/hrm/ui';
 import { Link, router } from '@inertiajs/react';
-import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+import { ChevronLeft, ChevronRight, FileDown, Plus } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { route } from 'ziggy-js';
 
@@ -115,17 +115,35 @@ export default function LeaveCalendar(props: Props) {
     };
 
     const selectedEntries = selected ? entriesOn(selected) : [];
+    const pdfQuery = {
+        view: props.view,
+        date: props.anchor,
+        ...(props.departmentId ? { department_id: props.departmentId } : {}),
+    };
 
     return (
         <Page
             title="Leave calendar"
             subtitle={subtitle}
             actions={
-                props.canRequest && (
-                    <Link href={route('erp.hrm.leave.requests.create')} className={`${primaryButton} gap-1.5`}>
-                        <Plus className="size-4" /> Request leave
-                    </Link>
-                )
+                <div className="flex flex-wrap items-center gap-2">
+                    {props.scope !== 'none' && (
+                        <a
+                            href={route('erp.hrm.leave.calendar.pdf', pdfQuery)}
+                            target="_blank"
+                            rel="noopener"
+                            className={`${secondaryButton} gap-1.5`}
+                            title="Open this month or week as a printable PDF"
+                        >
+                            <FileDown className="size-4" /> Export PDF
+                        </a>
+                    )}
+                    {props.canRequest && (
+                        <Link href={route('erp.hrm.leave.requests.create')} className={`${primaryButton} gap-1.5`}>
+                            <Plus className="size-4" /> Request leave
+                        </Link>
+                    )}
+                </div>
             }
         >
             {props.scope === 'none' ? (

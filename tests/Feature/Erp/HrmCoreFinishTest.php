@@ -117,7 +117,14 @@ test('the leave calendar shows HR everyone and staff only their own department',
     hrActing($this, $hr)->get(route('erp.hrm.leave.calendar', ['date' => '2026-03', 'department_id' => $other->id]))
         ->assertInertia(fn (Assert $page) => $page->has('entries', 1));
 
+    $pdf = hrActing($this, $hr)->get(route('erp.hrm.leave.calendar.pdf', ['date' => '2026-03']));
+    $pdf->assertOk()->assertHeader('Content-Type', 'application/pdf');
+    expect($pdf->headers->get('Content-Disposition'))->toContain('leave-calendar-2026-03.pdf')
+        ->and(substr($pdf->getContent(), 0, 4))->toBe('%PDF');
+
     $this->flushSession();
+    hrActing($this, $staff)->get(route('erp.hrm.leave.calendar.pdf', ['view' => 'week', 'date' => '2026-03-11']))
+        ->assertOk()->assertHeader('Content-Type', 'application/pdf');
     hrActing($this, $staff)->get(route('erp.hrm.leave.calendar', ['view' => 'week', 'date' => '2026-03-11']))
         ->assertOk()->assertInertia(fn (Assert $page) => $page->where('scope', 'department')->has('entries', 2)
         ->where('range.start', '2026-03-09')->where('range.end', '2026-03-15'));
