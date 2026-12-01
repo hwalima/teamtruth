@@ -66,6 +66,7 @@ class ErpRoleService
                 'erp.banking.view' => 'View bank accounts and statements',
                 'erp.banking.manage' => 'Import statements, record bank transactions and request transfers between companies',
                 'erp.banking.approve' => 'Approve fund requests that pay out of this company',
+                'erp.banking.alerts' => 'Choose who gets SMS alerts when money moves and see the texts sent',
             ],
             'Invoicing' => [
                 'erp.invoicing.view' => 'View invoices, credit notes and customers',
@@ -301,7 +302,7 @@ class ErpRoleService
             $permissions = [...$permissions, ...array_filter($hrm, fn (string $key) => str_ends_with($key, '.view'))];
         }
 
-        if (in_array('erp.banking.manage', $permissions, true) || in_array('erp.banking.approve', $permissions, true)) {
+        if (array_intersect(['erp.banking.manage', 'erp.banking.approve', 'erp.banking.alerts'], $permissions) !== []) {
             $permissions[] = 'erp.banking.view';
         }
 

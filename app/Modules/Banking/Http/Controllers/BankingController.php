@@ -100,7 +100,14 @@ class BankingController extends Controller
         $filters = $request->validate([
             'from' => ['nullable', 'date'],
             'to' => ['nullable', 'date'],
+            'full' => ['nullable', 'boolean'],
         ]);
+        // Opens on today's lines and balances; "Full history" (full=1) shows every line since the account opened.
+        $full = (bool) ($filters['full'] ?? false);
+        if (! $full && empty($filters['from']) && empty($filters['to'])) {
+            // An account set up ahead of its start date opens on its first day instead.
+            $filters['from'] = $filters['to'] = max(now()->toDateString(), $account->opening_date?->toDateString() ?? '');
+        }
         $account->load(['bank:id,name', 'company:id,code,name']);
         $canManage = $this->access->can($user, $account, 'erp.banking.manage');
         $statement = $statements->statement($account, $filters['from'] ?? null, $filters['to'] ?? null);

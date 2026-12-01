@@ -41,4 +41,12 @@ return [
         'redirect' => env('GOOGLE_REDIRECT_URI'),
     ],
 
+    // Omniflex bulk SMS (Zimbabwe) for banking alerts. The key lives only in .env.
+    'omniflex' => [
+        'key' => env('OMNIFLEX_API_KEY'),
+        'url' => env('OMNIFLEX_URL', 'https://omniflex.co.zw/api'),
+        'sender_id' => env('OMNIFLEX_SENDER_ID'),
+        'ai_wording' => (bool) env('OMNIFLEX_AI_WORDING', true),
+    ],
+
 ];

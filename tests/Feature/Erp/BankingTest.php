@@ -160,7 +160,7 @@ test('importing creates the missing companies and keeps every line as written', 
         ->and($beta->transactions()->where('source_row', 9)->value('type'))->toBe('Cah Dep')
         ->and($beta->transactions()->where('source_row', 10)->value('stated_balance'))->toBe('999.00');
 
-    $statement = $this->get(route('erp.banking.accounts.show', $beta))->assertOk()->viewData('page')['props']['statement'];
+    $statement = $this->get(route('erp.banking.accounts.show', [$beta, 'full' => 1]))->assertOk()->viewData('page')['props']['statement'];
     expect($statement['opening'])->toBe(5000)
         ->and($statement['credits'])->toBe(5500)
         ->and($statement['debits'])->toBe(3000)
@@ -356,7 +356,7 @@ test('a line can be edited with a reason, and the change is on the account histo
     expect($line->refresh()->transaction_date->toDateString())->toBe('2026-12-03')
         ->and($account->balanceCents())->toBe(2695050);
 
-    $this->get(route('erp.banking.accounts.show', $account))->assertOk()->assertInertia(fn ($page) => $page
+    $this->get(route('erp.banking.accounts.show', [$account, 'full' => 1]))->assertOk()->assertInertia(fn ($page) => $page
         ->where('statement.lines.0.edits', 1)
         ->where('statement.lines.0.last_edit.by', $this->user->name)
         ->where('history.0.event', 'banking.line.updated')
@@ -365,7 +365,7 @@ test('a line can be edited with a reason, and the change is on the account histo
         ->where('history.1.event', 'banking.line.created'));
 
     $this->delete(route('erp.banking.transactions.destroy', $line), ['reason' => 'Entered on the wrong account'])->assertSessionHas('success');
-    $this->get(route('erp.banking.accounts.show', $account))->assertInertia(fn ($page) => $page
+    $this->get(route('erp.banking.accounts.show', [$account, 'full' => 1]))->assertInertia(fn ($page) => $page
         ->where('history.0.event', 'banking.line.deleted')
         ->where('history.0.reason', 'Entered on the wrong account')
         ->where('history.0.summary', 'Gold sales · credit 26,950.50 on 3 Dec 2026'));
@@ -415,7 +415,7 @@ test('an account cannot be overdrawn, nor have lines before it opens', function 
 
     // A line already dated before the opening date shows on the statement, so it can be found and removed.
     $early = BankTransaction::query()->create(['account_id' => $account->id, 'transaction_date' => '2026-11-30', 'sequence' => 9, 'type' => 'Cash Dep', 'description' => 'Too early', 'debit' => 0, 'credit' => 5, 'created_by' => $this->user->id]);
-    $this->get(route('erp.banking.accounts.show', $account))->assertOk()->assertInertia(fn ($page) => $page
+    $this->get(route('erp.banking.accounts.show', [$account, 'full' => 1]))->assertOk()->assertInertia(fn ($page) => $page
         ->where('statement.from', '2026-11-30')
         ->where('statement.lines.0.id', $early->id));
 });
@@ -431,7 +431,7 @@ test('a transfer is edited on both statements and both accounts keep the trail',
     expect($from->balanceCents())->toBe(85000)->and($to->balanceCents())->toBe(15000)
         ->and($to->transactions()->sole()->transaction_date->toDateString())->toBe('2026-12-03');
     foreach ([$from, $to] as $account) {
-        $this->get(route('erp.banking.accounts.show', $account))->assertInertia(fn ($page) => $page
+        $this->get(route('erp.banking.accounts.show', [$account, 'full' => 1]))->assertInertia(fn ($page) => $page
             ->where('history.0.event', 'banking.transfer.updated')
             ->where('history.0.reason', 'Wrong amount keyed')
             ->where('statement.lines.0.edits', 1));

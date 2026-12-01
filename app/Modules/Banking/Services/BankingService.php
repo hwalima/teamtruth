@@ -19,6 +19,7 @@ class BankingService
     public function __construct(
         private BankingAccess $access,
         private BankingAudit $trail,
+        private BankingSmsService $alerts,
     ) {}
 
     public function createAccount(User $user, array $data): BankAccount
@@ -108,6 +109,7 @@ class BankingService
                 'created_by' => $user->id,
             ]);
             $this->trail->line('banking.line.created', $line, $user);
+            $this->alerts->transactionRecorded($line);
 
             return $line;
         }));
@@ -193,7 +195,7 @@ class BankingService
         $this->assertOpen($from, (string) $data['transfer_date'], 'transfer_date');
         $this->assertOpen($to, (string) $data['transfer_date'], 'transfer_date');
 
-        return DB::transaction(fn () => $this->withinFunds([$from, $to], function () use ($user, $data, $from, $to, $amount) {
+        return DB::transaction(fn () => $this->withinFunds([$from, $to], function () use ($user, $data, $from, $to, $amount, $approved) {
             $transfer = BankTransfer::query()->create([
                 'from_account_id' => $from->id,
                 'to_account_id' => $to->id,
@@ -220,6 +222,10 @@ class BankingService
                 ]);
             }
             $this->trail->transfer('banking.transfer.created', $transfer, $user);
+            // A transfer paid for a fund request gets one text from the request instead.
+            if (! $approved) {
+                $this->alerts->transferMade($transfer);
+            }
 
             return $transfer;
         }));

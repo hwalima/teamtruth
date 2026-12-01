@@ -109,7 +109,7 @@ type Props = {
         count: number;
         differences: Difference[];
     };
-    filters: { from?: string; to?: string };
+    filters: { from?: string; to?: string; full?: boolean };
     canManage: boolean;
     transferAccounts: TransferAccount[];
     savedSignatureUrl: string | null;
@@ -122,7 +122,7 @@ export default function BankStatement({ account, statement, filters, canManage, 
     const [deleting, setDeleting] = useState<Line | null>(null);
     const [transferOpen, setTransferOpen] = useState(false);
     const [period, setPeriod] = useState({ from: filters.from ?? statement.from, to: filters.to ?? statement.to });
-    const query = filters.from || filters.to ? { from: statement.from, to: statement.to } : {};
+    const query = filters.full ? {} : { from: statement.from, to: statement.to };
 
     const apply = (event: FormEvent) => {
         event.preventDefault();
@@ -192,6 +192,9 @@ export default function BankStatement({ account, statement, filters, canManage, 
                         Show period
                     </button>
                     <a href={route('erp.banking.accounts.show', account.id)} className={secondaryButton}>
+                        Today
+                    </a>
+                    <a href={route('erp.banking.accounts.show', { account: account.id, full: 1 })} className={secondaryButton}>
                         Full history
                     </a>
                 </form>

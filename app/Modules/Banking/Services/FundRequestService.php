@@ -30,6 +30,7 @@ class FundRequestService
         private BankingService $banking,
         private ErpRoleService $roles,
         private AuditLogService $audit,
+        private BankingSmsService $alerts,
     ) {}
 
     /** @param array{from_account_id:int|string, to_account_id:int|string, amount:mixed, purpose:string, signature?:?string} $data */
@@ -88,6 +89,7 @@ class FundRequestService
         });
 
         $this->notify($approvers, new FundRequestNotification($request, 'submitted', $user->name));
+        $this->alerts->fundRequest($request, 'submitted');
 
         return $request;
     }
@@ -110,6 +112,7 @@ class FundRequestService
         });
 
         $this->notify($this->requesterOf($request), new FundRequestNotification($request, 'approved', $user->name));
+        $this->alerts->fundRequest($request, 'approved');
 
         return $request->refresh();
     }
@@ -131,6 +134,7 @@ class FundRequestService
         });
 
         $this->notify($this->requesterOf($request), new FundRequestNotification($request, 'rejected', $user->name));
+        $this->alerts->fundRequest($request, 'rejected');
 
         return $request->refresh();
     }
@@ -177,6 +181,7 @@ class FundRequestService
 
         $decider = $request->decided_by ? User::query()->whereKey($request->decided_by)->get() : collect();
         $this->notify($decider, new FundRequestNotification($request, 'transferred', $user->name));
+        $this->alerts->fundRequest($request->refresh(), 'transferred');
 
         return $request->refresh();
     }

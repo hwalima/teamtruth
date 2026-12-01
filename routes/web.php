@@ -113,6 +113,7 @@ use App\Modules\Accounting\Http\Controllers\AccountingReportExportController;
 use App\Modules\Accounting\Http\Controllers\FinancialReportController;
 use App\Modules\Banking\Http\Controllers\BankingController;
 use App\Modules\Banking\Http\Controllers\BankingDashboardController;
+use App\Modules\Banking\Http\Controllers\BankingSmsController;
 use App\Modules\Banking\Http\Controllers\FundRequestController;
 use App\Modules\Banking\Http\Controllers\StatementExportController;
 use App\Modules\Banking\Http\Controllers\StatementImportController;
@@ -138,10 +139,10 @@ use App\Modules\Hrm\Http\Controllers\LeaveBalanceController;
 use App\Modules\Hrm\Http\Controllers\LeaveCalendarController;
 use App\Modules\Hrm\Http\Controllers\LeaveRequestController;
 use App\Modules\Hrm\Http\Controllers\LeaveTypeController;
-use App\Modules\Hrm\Http\Controllers\TimesheetController as HrmTimesheetController;
 use App\Modules\Hrm\Http\Controllers\PositionController;
 use App\Modules\Hrm\Http\Controllers\PublicHolidayController;
 use App\Modules\Hrm\Http\Controllers\SelfServiceController;
+use App\Modules\Hrm\Http\Controllers\TimesheetController as HrmTimesheetController;
 use App\Modules\Inventory\Http\Controllers\InventoryProductController;
 use App\Modules\Inventory\Http\Controllers\InventoryProductImportExportController;
 use App\Modules\Inventory\Http\Controllers\InventorySetupController;
@@ -331,6 +332,15 @@ Route::middleware(['auth', 'verified'])->prefix('erp')->name('erp.')->group(func
             // its own paying and receiving companies, not the active one.
             $funds = FundRequestController::class;
             Route::get('dashboard', BankingDashboardController::class)->name('dashboard');
+
+            // SMS alerts: who gets a text when money moves, and the texts sent.
+            Route::middleware('erp.permission:erp.banking.alerts')->controller(BankingSmsController::class)->group(function () {
+                Route::get('sms-alerts', 'index')->name('sms.index');
+                Route::post('sms-alerts', 'store')->name('sms.store');
+                Route::put('sms-alerts/{recipient}', 'update')->name('sms.update');
+                Route::delete('sms-alerts/{recipient}', 'destroy')->name('sms.destroy');
+                Route::post('sms-alerts/{recipient}/test', 'test')->name('sms.test');
+            });
             Route::get('fund-requests', [$funds, 'index'])->name('fund-requests.index');
             Route::get('fund-requests/register.pdf', [$funds, 'registerPdf'])->name('fund-requests.register');
             Route::post('fund-requests', [$funds, 'store'])->name('fund-requests.store');

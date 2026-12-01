@@ -191,7 +191,7 @@ Wait for my approval before changing anything.
 7. **Approval engine** (see Section 6)
 8. `DocumentRenderer` + branded layout + sample PDF
 9. Attachments (polymorphic) with media library
-10. Notifications (mail + database, optional WhatsApp/SMS later)
+10. Notifications (mail + database; SMS through Omniflex for banking alerts since 1 Dec 2026, WhatsApp later)
 
 ### Phase 1 prompt
 
@@ -517,7 +517,7 @@ For each subsidiary, collect before go-live:
 
 ## 14. Progress Tracker
 
-_Last reviewed: 1 December 2026. 311 automated tests pass._
+_Last reviewed: 1 December 2026. 318 automated tests pass._
 
 Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not started
 
@@ -547,6 +547,7 @@ Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not 
   - [x] Invoicing: invoices, credit notes, payments, recurring invoices, payment terms, customer statements, payment reminders, branded PDFs, fiscal-device hook
   - [x] Invoices, credit notes and payments post to the ledger; vendor bills and payments post to the ledger
   - [x] Banking: bank accounts, statement import (with undo), statements, inter-company transfers, fund requests with approval, dashboard
+  - [x] Banking SMS alerts (Omniflex) to the CEO and finance manager for statement lines, transfers and fund requests, with the new balance
   - [x] Sales: leads, opportunities, quotations with approval, sales orders, delivery from stock, invoice from what was delivered
     - [x] Quotations: list with search and status tabs, multi-line quotation form with live totals, quotation page, branded PDF, email to the customer
     - [x] Quotation actions: edit a draft, duplicate, cancel (withdraws a pending approval), delete (only quotations with no approval or order history), with buttons on the list and the quotation page
@@ -646,6 +647,7 @@ Found while reviewing the code on 22 November 2026, most valuable first.
 
 ## 18. Change log
 
+- **1 Dec 2026:** Banking SMS alerts and a statement that opens on today. An account statement now opens on today's lines and balances (opening, credits, debits, closing for the day); *Today* and *Full history* (`?full=1`) buttons sit beside *Show period*, the PDF and Excel downloads follow what is on screen, and an account that opens in the future shows its first day. Banking → SMS Alerts (new permission `erp.banking.alerts`, owners by default) lists who gets a text — name, title, Econet or NetOne mobile, every company or one, and which alerts — with a Send test button and the last 50 texts and what the gateway said. Texts go through Omniflex (`POST /api/sms/send`, key in `OMNIFLEX_API_KEY`, optional `OMNIFLEX_SENDER_ID`) for every hand-entered statement line (money in or out, with account, number, amount, purpose, date and time in Zimbabwe time, and the new balance), every transfer between accounts (both numbers and both new balances), and fund requests when asked for, approved, declined and paid (the payment sends one text, not a second transfer text). Each person gets their own wording picked at random from several templates and, when the AI is set up, rephrased by it; the AI's text is used only when every amount, account number and balance comes back unchanged, otherwise the template goes. Texts are plain characters (one SMS part holds 160), sent after the save and after the page has answered, with an idempotency key so a retry is never sent twice; a gateway failure, missing key or held message is logged and never stops the banking entry. Statement imports do not send texts (`banking_sms_recipients`, `banking_sms_messages`, `erp.banking.sms.*`).
 - **1 Dec 2026:** Timesheets are now part of HR. People & HR → Time & Attendance has My Timesheet, Team Timesheets and Hours Report; staff who do not approve find My Timesheet under Overview. Each employee fills in one week at a time (Monday to Sunday): lines for a project (and optionally one of its tasks, marked billable or not) or for admin, meetings, training, travel or other work, with hours per day; approved leave and public holidays show above each day, and no day can go over 24 hours. Submitting tells the employee's line manager (or, without one, everyone who can approve timesheets); the line manager or an approver approves it or sends it back with a reason, and the employee is told. Staff can withdraw a week that is still waiting; HR can reopen an approved one. The hours report adds approved (optionally also pending) hours for any period by person (project, other and billable hours) and by project or activity. New permissions: view and submit own timesheets (everyone), approve timesheets (given to the Manager role) and manage timesheets (HR). The ERP home shows approvers how many timesheets are waiting. Each company can now be linked to its project workspace under Settings → Company details; its projects are the ones offered on timesheets and requisitions. The Timesheets link under Projects in the ERP sidebar was removed (`hrm_timesheets`, `hrm_timesheet_rows`, `companies.workspace_id`, `erp.hrm.timesheets.*`).
 - **1 Dec 2026:** The leave calendar exports to PDF. Export PDF on Leave → Leave Calendar opens the month or week on screen, for the same people (everyone, one department, or the viewer's own department), as a landscape PDF: summary figures, the calendar grid with each name in its leave type's colour (pending leave dashed and in italics, public holidays shaded), then a list of every leave request in the period on its own page (`erp.hrm.leave.calendar.pdf`, `pdf.documents.leave-calendar`). Report PDFs now show "Page N" in the footer instead of "Page N of 0" (the PDF engine cannot count total pages).
 - **1 Dec 2026:** The daily HR expiry alert now runs at 07:00 Zimbabwe time (`Africa/Harare`) instead of 07:00 UTC; the app's own timezone stays UTC. The server's cron entry (`php artisan schedule:run` every minute) is in place.
