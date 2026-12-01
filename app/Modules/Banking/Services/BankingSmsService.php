@@ -9,6 +9,7 @@ use App\Modules\Banking\Models\FundRequest;
 use App\Modules\Banking\Models\Money;
 use App\Modules\Banking\Models\SmsMessage;
 use App\Modules\Banking\Models\SmsRecipient;
+use App\Modules\Banking\Models\SmsSetting;
 use App\Modules\Banking\Services\Sms\OmniflexClient;
 use App\Services\Mzitshwa\AiClient;
 use Carbon\CarbonImmutable;
@@ -36,6 +37,9 @@ class BankingSmsService
     private const TIMEZONE = 'Africa/Harare';
 
     private const MAX_LENGTH = 320;
+
+    /** Settings key for the line every text starts with. */
+    public const HEADING = 'heading';
 
     public function __construct(private OmniflexClient $sms, private AiClient $ai) {}
 
@@ -188,6 +192,8 @@ class BankingSmsService
     private function deliver(SmsRecipient $recipient, string $event, string $body, string $wording, ?Model $subject, ?int $companyId, string $key): SmsMessage
     {
         $phone = SmsRecipient::normalisePhone($recipient->phone);
+        // The heading goes on after any AI rewording, so it is always word for word.
+        $body = $this->withHeading($body);
         $result = $this->sms->send($phone, $body, $key);
 
         return SmsMessage::query()->create([
@@ -202,6 +208,15 @@ class BankingSmsService
             'subject_type' => $subject?->getMorphClass(),
             'subject_id' => $subject?->getKey(),
         ]);
+    }
+
+    /** Puts the saved heading (such as the agency name) on its own first line, so the person knows who the text is from. */
+    public function withHeading(string $body): string
+    {
+        $heading = trim(preg_replace("/\s+/", ' ', Str::ascii((string) SmsSetting::get(self::HEADING))) ?? '');
+
+        return $heading === '' ? $body : $heading.'
+'.$body;
     }
 
     private function pair(BankAccount $from, BankAccount $to): array

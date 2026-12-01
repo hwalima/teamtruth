@@ -338,6 +338,7 @@ Route::middleware(['auth', 'verified'])->prefix('erp')->name('erp.')->group(func
             Route::middleware('erp.permission:erp.banking.alerts')->controller(BankingSmsController::class)->group(function () {
                 Route::get('sms-alerts', 'index')->name('sms.index');
                 Route::post('sms-alerts', 'store')->name('sms.store');
+                Route::put('sms-alerts/settings', 'settings')->name('sms.settings');
                 Route::put('sms-alerts/{recipient}', 'update')->name('sms.update');
                 Route::delete('sms-alerts/{recipient}', 'destroy')->name('sms.destroy');
                 Route::post('sms-alerts/{recipient}/test', 'test')->name('sms.test');

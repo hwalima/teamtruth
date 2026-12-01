@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Modules\Banking\Models\SmsMessage;
 use App\Modules\Banking\Models\SmsRecipient;
+use App\Modules\Banking\Models\SmsSetting;
 use App\Modules\Banking\Services\BankingAccess;
 use App\Modules\Banking\Services\BankingSmsService;
 use App\Modules\Banking\Services\Sms\OmniflexClient;
@@ -44,6 +45,7 @@ class BankingSmsController extends Controller
                     'sent_at' => $m->created_at?->toIso8601String(),
                 ]),
             'companies' => $this->access->companies($request->user(), 'erp.banking.alerts')->map->only(['id', 'name'])->values(),
+            'heading' => (string) SmsSetting::get(BankingSmsService::HEADING, ''),
             'gateway' => [
                 'configured' => $sms->isConfigured(),
                 'ai' => (bool) config('services.omniflex.ai_wording') && $ai->isConfigured(),
@@ -52,6 +54,15 @@ class BankingSmsController extends Controller
                 'webhook_url' => route('webhooks.omniflex'),
             ],
         ]);
+    }
+
+    /** The line every text starts with, such as the name of the agency sending it. */
+    public function settings(Request $request): RedirectResponse
+    {
+        $data = $request->validate(['heading' => ['nullable', 'string', 'max:60']]);
+        SmsSetting::put(BankingSmsService::HEADING, trim((string) ($data['heading'] ?? '')));
+
+        return back()->with('success', 'Message heading saved.');
     }
 
     public function store(Request $request): RedirectResponse

@@ -303,3 +303,31 @@ test('the SMS alerts screen shows the Omniflex credit left', function () {
         ->and($page['gateway']['webhook_url'])->toEndWith('/webhooks/omniflex');
     Http::assertSent(fn ($request) => $request->method() === 'GET' && $request->hasHeader('Authorization', 'Bearer test-key'));
 });
+
+test('every text starts with the saved heading, so people know who it is from', function () {
+    $recipient = smsRecipient();
+
+    // No heading yet: the text starts straight away.
+    $this->post(route('erp.banking.sms.test', $recipient))->assertSessionHas('success');
+    expect(smsSent()[0]['message'])->toStartWith('Hi ');
+
+    $this->put(route('erp.banking.sms.settings'), ['heading' => '  From the  Sample Banking Agency '])->assertSessionHasNoErrors();
+    $this->put(route('erp.banking.sms.settings'), ['heading' => str_repeat('x', 61)])->assertSessionHasErrors('heading');
+    expect($this->get(route('erp.banking.sms.index'))->viewData('page')['props']['heading'])->toBe('From the  Sample Banking Agency');
+
+    // The heading is its own first line, word for word, on real alerts as well as tests.
+    $this->post(route('erp.banking.sms.test', $recipient))->assertSessionHas('success');
+    $this->post(route('erp.banking.transactions.store', $this->account), [
+        'direction' => 'credit', 'transaction_date' => '2026-12-01', 'amount' => '100', 'description' => 'Fees',
+    ])->assertSessionHasNoErrors();
+    $texts = collect(smsSent())->pluck('message');
+    expect($texts)->toHaveCount(3)
+        ->and($texts->get(1))->toStartWith("From the Sample Banking Agency\nHi ")
+        ->and($texts->get(2))->toStartWith("From the Sample Banking Agency\n")->toContain('USD 100.00')
+        ->and(SmsMessage::query()->latest('id')->value('body'))->toBe($texts->get(2));
+
+    // A clerk without the alerts permission cannot change it.
+    $clerk = User::factory()->create();
+    smsJoin($this->academy, $clerk, 'finance');
+    $this->actingAs($clerk)->put(route('erp.banking.sms.settings'), ['heading' => 'Spoof'])->assertForbidden();
+});

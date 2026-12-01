@@ -37,6 +37,7 @@ type Props = {
     recipients: Recipient[];
     messages: Message[];
     companies: { id: number; name: string }[];
+    heading: string;
     gateway: { configured: boolean; ai: boolean; balance: number | null; webhook: boolean; webhook_url: string };
 };
 
@@ -68,7 +69,7 @@ const prettyPhone = (phone: string) => (/^263\d{9}$/.test(phone) ? `+263 ${phone
 const alertsFor = (r: Recipient) =>
     [r.on_transactions && 'statement lines', r.on_transfers && 'transfers', r.on_requests && 'fund requests'].filter(Boolean).join(', ') || 'nothing';
 
-export default function BankingSms({ recipients, messages, companies, gateway }: Props) {
+export default function BankingSms({ recipients, messages, companies, heading, gateway }: Props) {
     const [editing, setEditing] = useState<Recipient | 'new' | null>(null);
     const [testing, setTesting] = useState<number | null>(null);
     const { askDelete, deleteDialog } = useConfirmDelete();
@@ -140,6 +141,8 @@ export default function BankingSms({ recipients, messages, companies, gateway }:
                     </div>
                 </div>
             )}
+
+            <HeadingCard heading={heading} />
 
             <Card title="Who gets a text">
                 {recipients.length === 0 ? (
@@ -236,6 +239,42 @@ export default function BankingSms({ recipients, messages, companies, gateway }:
             {editing && <RecipientDialog recipient={editing === 'new' ? null : editing} companies={companies} onClose={() => setEditing(null)} />}
             {deleteDialog}
         </Page>
+    );
+}
+
+/** The line every text starts with, so nobody mistakes an alert for an unknown message. */
+function HeadingCard({ heading }: { heading: string }) {
+    const form = useForm({ heading });
+    const save = (e: FormEvent) => {
+        e.preventDefault();
+        form.put(route('erp.banking.sms.settings'), { preserveScroll: true });
+    };
+
+    return (
+        <Card title="Message heading">
+            <form onSubmit={save} className="flex flex-wrap items-start gap-2">
+                <div className="min-w-0 flex-1">
+                    <input
+                        className={fancyInput}
+                        value={form.data.heading}
+                        maxLength={60}
+                        placeholder="e.g. From the Banking Agency"
+                        aria-label="Message heading"
+                        onChange={(e) => form.setData('heading', e.target.value)}
+                    />
+                    {form.errors.heading && <p className="mt-1 text-xs text-rose-600">{form.errors.heading}</p>}
+                </div>
+                <button type="submit" className={primaryButton} disabled={form.processing || !form.isDirty}>
+                    {form.processing ? 'Saving…' : 'Save'}
+                </button>
+            </form>
+            <p className="text-muted-foreground mt-2 text-xs">
+                {form.data.heading.trim()
+                    ? `Every text starts with “${form.data.heading.trim()}” on its own line, so people know who it is from.`
+                    : 'Every text starts with this line, so people know who it is from. Leave it empty for no heading.'}{' '}
+                Plain letters only; it adds to the length of each text.
+            </p>
+        </Card>
     );
 }
 
