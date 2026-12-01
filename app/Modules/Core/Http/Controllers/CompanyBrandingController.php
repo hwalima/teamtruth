@@ -4,12 +4,14 @@ namespace App\Modules\Core\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Models\Currency;
+use App\Models\Workspace;
 use App\Modules\Core\Models\Company;
 use App\Modules\Core\Services\AuditLogService;
 use App\Modules\Core\Services\CompanyContext;
 use App\Modules\Core\Services\ErpRoleService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
@@ -42,7 +44,9 @@ class CompanyBrandingController extends Controller
                 'email',
                 'website',
                 'default_currency',
+                'workspace_id',
             ]),
+            'workspaces' => $this->workspaceOptions($request, $company),
             'branding' => [
                 'logo_url' => $company->branding?->logo_path
                     ? Storage::disk('public')->url($company->branding->logo_path)
@@ -76,6 +80,7 @@ class CompanyBrandingController extends Controller
             'accent_color' => ['nullable', 'regex:/^#[0-9A-Fa-f]{6}$/'],
             'letterhead_footer_text' => ['nullable', 'string', 'max:2000'],
             'logo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,gif', 'max:2048'],
+            'workspace_id' => ['nullable', 'integer', Rule::in($this->workspaceOptions($request, $company)->pluck('id')->all())],
         ]);
 
         $companyFields = array_intersect_key($validated, array_flip([
@@ -89,6 +94,7 @@ class CompanyBrandingController extends Controller
             'email',
             'website',
             'default_currency',
+            'workspace_id',
         ]));
         $brandingFields = array_intersect_key($validated, array_flip([
             'primary_color',
@@ -146,6 +152,26 @@ class CompanyBrandingController extends Controller
         }
 
         return back()->with('success', __('Company settings updated.'));
+    }
+
+    /**
+     * Workspaces this person can link the company to: the ones they own or are
+     * an active member of, plus whichever one is linked now.
+     */
+    private function workspaceOptions(Request $request, Company $company): Collection
+    {
+        $userId = $request->user()->id;
+
+        return Workspace::query()
+            ->where(function ($query) use ($userId, $company) {
+                $query->where('owner_id', $userId)
+                    ->orWhereHas('users', fn ($members) => $members->where('users.id', $userId)->where('workspace_members.status', 'active'));
+                if ($company->workspace_id) {
+                    $query->orWhere('id', $company->workspace_id);
+                }
+            })
+            ->orderBy('name')
+            ->get(['id', 'name']);
     }
 
     private function authorizePermission(Request $request, Company $company, string $permission): void

@@ -15,6 +15,7 @@ use App\Modules\Hrm\Models\Contract;
 use App\Modules\Hrm\Models\Employee;
 use App\Modules\Hrm\Models\LeaveBalance;
 use App\Modules\Hrm\Models\LeaveRequest;
+use App\Modules\Hrm\Models\Timesheet;
 use App\Modules\Inventory\Models\StockMove;
 use App\Modules\Inventory\Services\StockValuationService;
 use App\Modules\Invoicing\Enums\InvoiceStatus;
@@ -149,6 +150,10 @@ class ErpHomeService
             $count = LeaveRequest::query()->where('company_id', $company->id)
                 ->whereIn('status', [LeaveRequestStatus::Submitted->value, LeaveRequestStatus::InApproval->value])->count();
             $tiles[] = $this->tile('leave-to-approve', 'People & HR', 'Leave requests waiting', (string) $count, null, route('erp.hrm.leave.requests.index'), $count > 0);
+        }
+        if ($allows('erp.hrm.timesheet.approve') || $allows('erp.hrm.timesheet.manage')) {
+            $count = Timesheet::query()->where('company_id', $company->id)->where('status', 'submitted')->count();
+            $tiles[] = $this->tile('timesheets-to-approve', 'People & HR', 'Timesheets waiting', (string) $count, null, route('erp.hrm.timesheets.index', ['status' => 'submitted']), $count > 0);
         }
         if ($allows('erp.hrm.contract.view')) {
             $count = Contract::query()->where('company_id', $company->id)

@@ -138,6 +138,7 @@ use App\Modules\Hrm\Http\Controllers\LeaveBalanceController;
 use App\Modules\Hrm\Http\Controllers\LeaveCalendarController;
 use App\Modules\Hrm\Http\Controllers\LeaveRequestController;
 use App\Modules\Hrm\Http\Controllers\LeaveTypeController;
+use App\Modules\Hrm\Http\Controllers\TimesheetController as HrmTimesheetController;
 use App\Modules\Hrm\Http\Controllers\PositionController;
 use App\Modules\Hrm\Http\Controllers\PublicHolidayController;
 use App\Modules\Hrm\Http\Controllers\SelfServiceController;
@@ -784,6 +785,18 @@ Route::middleware(['auth', 'verified'])->prefix('erp')->name('erp.')->group(func
         Route::delete('employees/{employee}/documents/{document}', [EmployeeController::class, 'destroyDocument'])
             ->middleware('erp.permission:erp.hrm.employee.manage')
             ->name('employees.documents.destroy');
+
+        // Time & Attendance: weekly timesheets
+        Route::prefix('timesheets')->name('timesheets.')->middleware('erp.permission:erp.hrm.timesheet.view')->group(function () {
+            Route::get('/', [HrmTimesheetController::class, 'index'])->name('index');
+            Route::get('my', [HrmTimesheetController::class, 'mine'])->name('mine');
+            Route::put('my', [HrmTimesheetController::class, 'saveMine'])->middleware('erp.permission:erp.hrm.timesheet.submit')->name('save');
+            Route::get('report', [HrmTimesheetController::class, 'report'])->name('report');
+            Route::get('{timesheet}', [HrmTimesheetController::class, 'show'])->name('show');
+            Route::post('{timesheet}/approve', [HrmTimesheetController::class, 'approve'])->name('approve');
+            Route::post('{timesheet}/reject', [HrmTimesheetController::class, 'reject'])->name('reject');
+            Route::post('{timesheet}/reopen', [HrmTimesheetController::class, 'reopen'])->name('reopen');
+        });
 
         // Leave Management
         Route::prefix('leave')->name('leave.')->group(function () {

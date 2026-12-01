@@ -3,6 +3,7 @@
 namespace App\Modules\Core\Models;
 
 use App\Models\User;
+use App\Models\Workspace;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -13,6 +14,7 @@ class Company extends Model
 {
     protected $fillable = [
         'parent_id',
+        'workspace_id',
         'code',
         'name',
         'legal_name',
@@ -36,6 +38,14 @@ class Company extends Model
             'fiscal_year_start_month' => 'integer',
             'fiscal_year_start_day' => 'integer',
         ];
+    }
+
+    /**
+     * The project workspace that holds this company's projects.
+     */
+    public function workspace(): BelongsTo
+    {
+        return $this->belongsTo(Workspace::class);
     }
 
     public function parent(): BelongsTo

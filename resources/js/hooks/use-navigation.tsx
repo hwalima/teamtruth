@@ -346,6 +346,11 @@ export function useNavigation() {
                 items.push({ title: t('My Leave'), href: route('erp.hrm.leave.requests.index'), icon: CalendarDays, group: t('Overview') });
                 items.push({ title: t('Team Leave Calendar'), href: route('erp.hrm.leave.calendar'), icon: CalendarRange, group: t('Overview') });
             }
+            // Everyone fills in their own week; approvers and HR get Time & Attendance under People & HR.
+            const reviewsTimesheets = canUseErp('erp.hrm.timesheet.approve') || canUseErp('erp.hrm.timesheet.manage');
+            if (canUseErp('erp.hrm.timesheet.view') && !reviewsTimesheets) {
+                items.push({ title: t('My Timesheet'), href: route('erp.hrm.timesheets.mine'), icon: Clock, group: t('Overview') });
+            }
             if (canUseErp('erp.hrm.self_service.view') && !canUseErp('erp.hrm.self_service.manage')) {
                 items.push({
                     title: t('My Requests'),
@@ -494,6 +499,18 @@ export function useNavigation() {
                     ],
                 });
             }
+            if (reviewsTimesheets) {
+                items.push({
+                    title: t('Time & Attendance'),
+                    icon: Clock,
+                    group: people,
+                    children: [
+                        { title: t('My Timesheet'), href: route('erp.hrm.timesheets.mine') },
+                        { title: t('Team Timesheets'), href: route('erp.hrm.timesheets.index') },
+                        { title: t('Hours Report'), href: route('erp.hrm.timesheets.report') },
+                    ],
+                });
+            }
             if (canUseErp('erp.hrm.contract.view')) {
                 items.push({ title: t('Contracts'), href: route('erp.hrm.contracts.index'), icon: FileSignature, group: people });
             }
@@ -550,9 +567,6 @@ export function useNavigation() {
                 }
                 if (projectItems.length > 0) {
                     items.push({ title: t('Project Management'), icon: FolderOpen, group: t('Projects'), children: projectItems });
-                }
-                if (hasPermission(permissions, 'timesheet_view_any')) {
-                    items.push({ title: t('Timesheets'), href: route('timesheets.index'), icon: Clock, group: t('Projects') });
                 }
             }
 

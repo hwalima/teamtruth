@@ -20,6 +20,8 @@ class ErpRoleService
         'erp.hrm.self_service.view',
         'erp.hrm.self_service.request',
         'erp.hrm.disciplinary.appeal',
+        'erp.hrm.timesheet.view',
+        'erp.hrm.timesheet.submit',
     ];
 
     private const ADMIN_ONLY_PERMISSIONS = [
@@ -93,6 +95,10 @@ class ErpRoleService
                 'erp.hrm.leave.request' => 'Request leave',
                 'erp.hrm.leave.approve' => 'Approve or reject leave',
                 'erp.hrm.leave.manage' => 'Manage leave types, balances and holidays',
+                'erp.hrm.timesheet.view' => 'View own timesheets',
+                'erp.hrm.timesheet.submit' => 'Fill in and submit own timesheets',
+                'erp.hrm.timesheet.approve' => 'Approve or reject timesheets and see hours reports',
+                'erp.hrm.timesheet.manage' => 'See every timesheet and reopen approved ones',
                 'erp.hrm.contract.view' => 'View contracts',
                 'erp.hrm.contract.sign' => 'Sign contracts',
                 'erp.hrm.contract.manage' => 'Manage contracts and templates',
@@ -247,6 +253,7 @@ class ErpRoleService
                 'erp.banking.approve',
                 'erp.approvals.view',
                 'erp.approvals.act',
+                'erp.hrm.timesheet.approve',
             ],
             default => [...self::BASELINE_PERMISSIONS, 'erp.project_management.view'],
         };

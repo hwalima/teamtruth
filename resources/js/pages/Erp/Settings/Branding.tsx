@@ -14,7 +14,9 @@ type Props = {
         email: string | null;
         website: string | null;
         default_currency: string;
+        workspace_id: number | null;
     };
+    workspaces: Array<{ id: number; name: string }>;
     branding: {
         logo_url: string | null;
         primary_color: string | null;
@@ -25,9 +27,10 @@ type Props = {
     currencies: Array<{ code: string; name: string }>;
 };
 
-export default function Branding({ company, branding, currencies }: Props) {
+export default function Branding({ company, branding, currencies, workspaces }: Props) {
     const form = useForm({
         ...company,
+        workspace_id: company.workspace_id ? String(company.workspace_id) : '',
         primary_color: branding.primary_color ?? '#1e293b',
         secondary_color: branding.secondary_color ?? '#475569',
         accent_color: branding.accent_color ?? '#2563eb',
@@ -127,6 +130,23 @@ export default function Branding({ company, branding, currencies }: Props) {
                             ))}
                         </select>
                         {errors.default_currency && <span className="text-destructive">{errors.default_currency}</span>}
+                    </label>
+                    <label className="grid gap-1 text-sm">
+                        Project workspace
+                        <select
+                            value={form.data.workspace_id}
+                            onChange={(event) => form.setData('workspace_id', event.target.value)}
+                            className="bg-background rounded-md border px-3 py-2"
+                        >
+                            <option value="">Not linked</option>
+                            {workspaces.map((workspace) => (
+                                <option key={workspace.id} value={String(workspace.id)}>
+                                    {workspace.name}
+                                </option>
+                            ))}
+                        </select>
+                        <span className="text-muted-foreground text-xs">Its projects appear on timesheets and requisitions.</span>
+                        {errors.workspace_id && <span className="text-destructive">{errors.workspace_id}</span>}
                     </label>
                     <label className="grid gap-1 text-sm sm:col-span-2">
                         Address
