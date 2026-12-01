@@ -331,3 +331,25 @@ test('every text starts with the saved heading, so people know who it is from', 
     smsJoin($this->academy, $clerk, 'finance');
     $this->actingAs($clerk)->put(route('erp.banking.sms.settings'), ['heading' => 'Spoof'])->assertForbidden();
 });
+
+test('a text Omniflex accepts but does not send is logged as not sent, with the reason', function () {
+    $recipient = smsRecipient();
+
+    // The trial account answers ok:true but blocks the number and draws no credit.
+    $this->smsReply = fn () => Http::response(['ok' => true, 'econet' => 0, 'netone' => 0, 'trial_blocked' => 1, 'credits_drawn' => 0]);
+    $this->post(route('erp.banking.sms.test', $recipient))->assertSessionHas('error', fn ($m) => str_contains($m, 'still on its trial'));
+    $message = SmsMessage::query()->latest('id')->first();
+    expect($message->status)->toBe('failed')->and($message->response)->toStartWith('Not sent: the Omniflex account is still on its trial');
+
+    $this->smsReply = fn () => Http::response(['ok' => true, 'econet' => 0, 'netone' => 0, 'suppressed' => 1]);
+    $this->post(route('erp.banking.sms.test', $recipient));
+    expect(SmsMessage::query()->latest('id')->value('response'))->toStartWith('Not sent: this number has opted out');
+
+    $this->smsReply = fn () => Http::response(['error' => 'Insufficient credits'], 402);
+    $this->post(route('erp.banking.sms.test', $recipient))->assertSessionHas('error', fn ($m) => str_contains($m, 'Out of Omniflex credit'));
+
+    // A text that really went out is still "sent".
+    $this->smsReply = fn () => Http::response(['ok' => true, 'econet' => 1, 'netone' => 0, 'trial_blocked' => 0, 'credits_drawn' => 1]);
+    $this->post(route('erp.banking.sms.test', $recipient))->assertSessionHas('success');
+    expect(SmsMessage::query()->latest('id')->value('status'))->toBe('sent');
+});

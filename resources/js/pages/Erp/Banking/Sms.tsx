@@ -216,12 +216,19 @@ export default function BankingSms({ recipients, messages, companies, heading, g
                                         </td>
                                         <td className="py-2 pr-4 whitespace-nowrap">{m.recipient ?? prettyPhone(m.phone)}</td>
                                         <td className="py-2 pr-4 whitespace-nowrap">{events[m.event] ?? m.event}</td>
-                                        <td className="min-w-72 py-2 pr-4">
+                                        <td className="min-w-72 py-2 pr-4 whitespace-pre-line">
                                             {m.body}
                                             {m.wording === 'ai' && <span className="text-muted-foreground ml-1 text-xs">(AI wording)</span>}
                                         </td>
-                                        <td className="py-2 whitespace-nowrap" title={m.response ?? undefined}>
-                                            <StatusBadge {...statusBadge(m)} />
+                                        <td className="py-2" title={m.response ?? undefined}>
+                                            <span className="whitespace-nowrap">
+                                                <StatusBadge {...statusBadge(m)} />
+                                            </span>
+                                            {m.status !== 'sent' && m.response && (
+                                                <div className="text-muted-foreground mt-1 line-clamp-3 max-w-56 text-xs">
+                                                    {m.response.split('\n')[0]}
+                                                </div>
+                                            )}
                                             {m.delivery_at && (
                                                 <div className="text-muted-foreground mt-1 text-xs">
                                                     {new Date(m.delivery_at).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })}

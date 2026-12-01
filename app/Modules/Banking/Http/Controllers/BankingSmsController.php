@@ -97,7 +97,8 @@ class BankingSmsController extends Controller
             'sent' => back()->with('success', "Test text sent to {$recipient->name}."),
             'held' => back()->with('success', "Omniflex is holding the test text to {$recipient->name} for review; it goes out once they approve it."),
             'skipped' => back()->with('error', 'No text sent: add OMNIFLEX_API_KEY to the server .env file first.'),
-            default => back()->with('error', 'Omniflex did not send the test text. See the message log below.'),
+            default => back()->with('error', "No test text went to {$recipient->name}. ".strtok((string) $message->response, '
+')),
         };
     }
 
