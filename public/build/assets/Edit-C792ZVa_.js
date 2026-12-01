@@ -1,0 +1,1 @@
+import{j as m}from"./ui-KsqjVDMd.js";import{E as t}from"./employee-form-5ph18Io1.js";import{P as o,k as r}from"./ui-Dw9R_4z-.js";import"./vendor-B1hewrmX.js";import"./app-BmHBF716.js";import"./utils-DBYZG17H.js";function u(e){return m.jsx(o,{title:`Edit ${r(e.employee)}`,subtitle:`${e.employee.employee_number} · ${e.company.name}`,children:m.jsx(t,{...e})})}export{u as default};

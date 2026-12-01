@@ -2,12 +2,12 @@
 
 namespace App\Modules\Hrm\Models;
 
+use App\Models\User;
 use App\Modules\Core\Models\Company;
 use App\Modules\Core\Models\Concerns\BelongsToCompany;
 use App\Modules\Hrm\Enums\ContractStatus;
 use App\Modules\Hrm\Enums\ContractType;
 use App\Modules\Hrm\Enums\PayFrequency;
-use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -53,7 +53,18 @@ class Contract extends Model
             'status' => ContractStatus::class,
             'signed_by_employee_at' => 'datetime',
             'signed_by_employer_at' => 'datetime',
+            'end_alert_sent_at' => 'datetime',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        // A new end date (a renewal or a correction) earns a fresh "ending soon" alert.
+        static::saving(function (Contract $contract): void {
+            if ($contract->exists && $contract->isDirty('end_date')) {
+                $contract->end_alert_sent_at = null;
+            }
+        });
     }
 
     public function company(): BelongsTo
@@ -80,14 +91,15 @@ class Contract extends Model
     {
         return $this->status === ContractStatus::Active
             && $this->start_date->isPast()
-            && (!$this->end_date || $this->end_date->isFuture());
+            && (! $this->end_date || $this->end_date->isFuture());
     }
 
     public function isExpiringSoon(int $days = 30): bool
     {
-        if (!$this->end_date) {
+        if (! $this->end_date) {
             return false;
         }
+
         return $this->end_date->diffInDays(now()) <= $days;
     }
 

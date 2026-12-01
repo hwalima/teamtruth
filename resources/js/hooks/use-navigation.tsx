@@ -11,6 +11,7 @@ import {
     Building2,
     Calendar,
     CalendarDays,
+    CalendarRange,
     CheckSquare,
     ClipboardCheck,
     ClipboardList,
@@ -343,6 +344,7 @@ export function useNavigation() {
             const managesLeave = canUseErp('erp.hrm.leave.manage') || canUseErp('erp.hrm.employee.view');
             if (canUseErp('erp.hrm.leave.view') && !managesLeave) {
                 items.push({ title: t('My Leave'), href: route('erp.hrm.leave.requests.index'), icon: CalendarDays, group: t('Overview') });
+                items.push({ title: t('Team Leave Calendar'), href: route('erp.hrm.leave.calendar'), icon: CalendarRange, group: t('Overview') });
             }
             if (canUseErp('erp.hrm.self_service.view') && !canUseErp('erp.hrm.self_service.manage')) {
                 items.push({
@@ -481,6 +483,7 @@ export function useNavigation() {
                     group: people,
                     children: [
                         { title: t('Leave Requests'), href: route('erp.hrm.leave.requests.index') },
+                        { title: t('Leave Calendar'), href: route('erp.hrm.leave.calendar') },
                         { title: t('Leave Balances'), href: route('erp.hrm.leave.balances.index') },
                         ...(canUseErp('erp.hrm.leave.manage')
                             ? [
@@ -508,6 +511,9 @@ export function useNavigation() {
                     children: [
                         { title: t('Departments'), href: route('erp.hrm.organization.departments.index') },
                         { title: t('Positions'), href: route('erp.hrm.organization.positions.index') },
+                        ...(canUseErp('erp.hrm.position.view')
+                            ? [{ title: t('Job Descriptions'), href: route('erp.hrm.organization.job-descriptions.index') }]
+                            : []),
                         { title: t('Grades'), href: route('erp.hrm.organization.grades.index') },
                         { title: t('Cost Centers'), href: route('erp.hrm.organization.cost-centers.index') },
                     ],

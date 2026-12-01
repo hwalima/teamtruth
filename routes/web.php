@@ -133,7 +133,9 @@ use App\Modules\Hrm\Http\Controllers\DisciplinaryCaseController;
 use App\Modules\Hrm\Http\Controllers\EmployeeController;
 use App\Modules\Hrm\Http\Controllers\EmployeeExportController;
 use App\Modules\Hrm\Http\Controllers\GradeController;
+use App\Modules\Hrm\Http\Controllers\JobDescriptionController;
 use App\Modules\Hrm\Http\Controllers\LeaveBalanceController;
+use App\Modules\Hrm\Http\Controllers\LeaveCalendarController;
 use App\Modules\Hrm\Http\Controllers\LeaveRequestController;
 use App\Modules\Hrm\Http\Controllers\LeaveTypeController;
 use App\Modules\Hrm\Http\Controllers\PositionController;
@@ -833,6 +835,10 @@ Route::middleware(['auth', 'verified'])->prefix('erp')->name('erp.')->group(func
                 ->middleware('erp.permission:erp.hrm.leave.request')
                 ->name('requests.cancel');
 
+            Route::get('calendar', LeaveCalendarController::class)
+                ->middleware('erp.permission:erp.hrm.leave.view')
+                ->name('calendar');
+
             Route::get('holidays', [PublicHolidayController::class, 'index'])
                 ->middleware('erp.permission:erp.hrm.leave.view')
                 ->name('holidays.index');
@@ -978,6 +984,31 @@ Route::middleware(['auth', 'verified'])->prefix('erp')->name('erp.')->group(func
             Route::delete('positions/{position}/remove/{employee}', [PositionController::class, 'removeEmployee'])
                 ->middleware('erp.permission:erp.hrm.position.manage')
                 ->name('positions.remove');
+
+            Route::get('job-descriptions', [JobDescriptionController::class, 'index'])
+                ->middleware('erp.permission:erp.hrm.position.view')
+                ->name('job-descriptions.index');
+            Route::get('job-descriptions/{jobDescription}/pdf', [JobDescriptionController::class, 'pdf'])
+                ->middleware('erp.permission:erp.hrm.position.view')
+                ->name('job-descriptions.pdf');
+            Route::post('job-descriptions', [JobDescriptionController::class, 'store'])
+                ->middleware('erp.permission:erp.hrm.position.manage')
+                ->name('job-descriptions.store');
+            Route::put('job-descriptions/{jobDescription}', [JobDescriptionController::class, 'update'])
+                ->middleware('erp.permission:erp.hrm.position.manage')
+                ->name('job-descriptions.update');
+            Route::delete('job-descriptions/{jobDescription}', [JobDescriptionController::class, 'destroy'])
+                ->middleware('erp.permission:erp.hrm.position.manage')
+                ->name('job-descriptions.destroy');
+            Route::post('job-descriptions/{jobDescription}/publish', [JobDescriptionController::class, 'publish'])
+                ->middleware('erp.permission:erp.hrm.position.manage')
+                ->name('job-descriptions.publish');
+            Route::post('job-descriptions/{jobDescription}/revise', [JobDescriptionController::class, 'revise'])
+                ->middleware('erp.permission:erp.hrm.position.manage')
+                ->name('job-descriptions.revise');
+            Route::post('job-descriptions/{jobDescription}/archive', [JobDescriptionController::class, 'archive'])
+                ->middleware('erp.permission:erp.hrm.position.manage')
+                ->name('job-descriptions.archive');
 
             Route::get('grades', [GradeController::class, 'index'])
                 ->middleware('erp.permission:erp.hrm.grade.view')

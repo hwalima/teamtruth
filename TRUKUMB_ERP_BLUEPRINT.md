@@ -517,7 +517,7 @@ For each subsidiary, collect before go-live:
 
 ## 14. Progress Tracker
 
-_Last reviewed: 30 November 2026. 300 automated tests pass._
+_Last reviewed: 1 December 2026. 305 automated tests pass._
 
 Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not started
 
@@ -569,9 +569,9 @@ Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not 
   - [x] Employees (import, export to Excel/CSV/PDF), departments, positions, grades, cost centres, transfers
   - [x] Contracts and contract templates, disciplinary cases with documents and appeals
   - [x] Leave types, balances ledger, requests with approval, public holidays, self-service requests
-  - [ ] Job descriptions screen (the table exists, no screen yet)
-  - [ ] Leave calendar (team month/week view)
-  - [ ] Document expiry and contract renewal alerts
+  - [x] Job descriptions screen: versions per position (draft, published, archived), publish, new version, PDF (1 Dec 2026)
+  - [x] Leave calendar: team month/week view, department filter, public holidays, who is away today (1 Dec 2026)
+  - [x] Document expiry and contract renewal alerts: daily scheduled job, in-app and email (1 Dec 2026)
 - [ ] **Phase 6: Attendance (biometrics) + Payroll.** Needs the device model and the signed-off payroll rules first
 - [ ] **Phase 7: Performance + ATS + E-learning (SCORM)**
 - [ ] **Phase 8: Fleet**
@@ -593,7 +593,7 @@ These are ordered so each step builds on the one before it and finishes work tha
    - ~~Still open: cancelling an invoice gives its quantities back; delivery note PDF; returns from the customer.~~ Done (27 Nov 2026). Sales is complete apart from one follow-up: a credit note against a posted order invoice should also reduce the order's invoiced quantities.
 4. ~~**Purchase order PDF and email to the vendor.**~~ Done (22 Nov 2026): each approved order has View PDF and Email to vendor on the Purchase page. The email goes to the vendor's address (it can be changed before sending), carries the PDF, and replies go to the buyer who sent it.
 5. ~~**Stock valuation.**~~ Done (30 Nov 2026): moving average cost per product, every stock move valued and posted (stock, goods received not invoiced, cost of goods sold), supplier bills clear goods received, and Inventory → Stock Valuation compares the stock with the books. Still open: true FIFO layers, and an opening journal for stock that moved before valuation began.
-6. **Finish HRM core.** Job descriptions screen, leave calendar, and expiry alerts for documents and contracts (a daily scheduled job).
+6. ~~**Finish HRM core.**~~ Done (1 Dec 2026): Organization → Job Descriptions, Leave → Leave Calendar, and a daily 07:00 alert to HR about documents about to expire and contracts ending within 30 days. Still open from §7.8: conflict and minimum-staffing warnings on the calendar, and employees acknowledging their job description.
 7. **Phase 6 preparation (needs you).** Confirm the biometric device brand and model, and get the payroll rules (PAYE, AIDS levy, NSSA, ZIMDEF, NEC) signed off by Finance. Build starts once these are in hand.
 
 ---
@@ -604,7 +604,7 @@ Found while reviewing the code on 22 November 2026, most valuable first.
 
 **Reliability and operations**
 - **Background jobs.** PDFs, imports and emails run while the user waits. Move them to a queue with a cron-driven worker (the database queue works on cPanel).
-- **Scheduler.** Add one cron entry (`php artisan schedule:run`) and use it for recurring invoices, payment reminders, approval escalation and expiry alerts. Today these only run when triggered by hand.
+- **Scheduler.** Started (1 Dec 2026): `routes/console.php` schedules the HR expiry alerts daily at 07:00; the server needs one cron entry running `php artisan schedule:run` every minute. Still to schedule: recurring invoices, payment reminders, task reminders and approval escalation (the reminder commands exist but run only by hand).
 - **Automatic backups.** Nightly database and uploaded-files backup kept off the server, with a restore that has been tested once.
 - **Error monitoring.** Send production errors somewhere they are seen (email digest or a monitoring service) instead of only the log file.
 
@@ -616,7 +616,7 @@ Found while reviewing the code on 22 November 2026, most valuable first.
 **Usability**
 - **Consistent list pages.** Search as you type is now on every list. Next, give every list the same pieces the vendor list has: tabs for status, icon actions, a PDF and Excel export, and readable dates.
 - **Accounting screens.** A long single page of forms. Split it into list, view and edit pages like Invoicing. (Sales was done on 23 Nov 2026.)
-- **Dashboard.** One landing page per company: cash in the bank, owed by customers, owed to vendors, pending approvals, low stock.
+- **Dashboard.** Mostly done (30 Nov 2026): the ERP home shows cash in the bank, owed by customers, owed to vendors and pending work by role. Still missing: low stock.
 - **Clean-up of imported data.** A merge tool for duplicate vendors and customers, and a review list of records with odd names or shared emails.
 
 **Code health**
@@ -629,7 +629,7 @@ Found while reviewing the code on 22 November 2026, most valuable first.
 ## 17. Open questions (decide early)
 
 1. ~~Frontend stack~~ **Decided:** Inertia + React + TypeScript, Tailwind.
-2. ~~Hosting~~ **Decided:** cPanel shared hosting with LiteSpeed and MySQL; deploy by `git pull` with the built assets committed. Still to confirm: can a cron job and a queue worker run?
+2. ~~Hosting~~ **Decided:** cPanel shared hosting with LiteSpeed and MySQL; deploy by `git pull` with the built assets committed. Cron jobs are available (confirmed 1 Dec 2026); a queue worker is still to confirm.
 3. **Biometric device brand/model** and network layout between sites and the server.
 4. **Currency policy**: USD and ZWG are in use. Still to confirm: the reporting currency and where exchange rates come from.
 5. **ZIMRA fiscalisation** requirements for invoicing and POS (devices/FDMS), confirmed with your accountant.
@@ -643,6 +643,7 @@ Found while reviewing the code on 22 November 2026, most valuable first.
 
 ## 18. Change log
 
+- **1 Dec 2026:** HRM core finished. **Job descriptions** (Organization → Job Descriptions, `JobDescriptionController`, uses the position permissions): one versioned description per position with purpose, key duties and KPIs (one per line), qualifications, experience, skills and reporting line. A position has at most one draft at a time; only drafts can be edited or deleted; Publish archives the previously published version; New version copies a published or archived one into a new draft; each version has a PDF (`pdf.documents.job-description`). **Leave calendar** (Leave → Leave Calendar, and Team Leave Calendar under Overview for staff; `LeaveCalendarController`, needs `erp.hrm.leave.view`): month and week views (Monday to Sunday), approved leave in the leave type's colour and pending leave dashed, public holidays (recurring ones included), who is away today, and a day's details on click. HR, managers and approvers see everyone and can filter by department; other staff see their own department. **Expiry alerts** (`ExpiryAlertService`, command `hrm:expiry-alerts`, scheduled daily at 07:00 in `routes/console.php`): employee documents inside their own warning period (`alert_before_days`, default 30) go to people who can manage employees, and active contracts ending within 30 days go to people who can manage contracts; each person gets one summary in the app and by email. Each item is reported once; changing a document's expiry date or a contract's end date makes it due again (new `hrm_contracts.end_alert_sent_at` column, migration `2026_12_01_000001`). The server needs one cron entry running `php artisan schedule:run` every minute. Shared HR list component: fields can be create-only and carry a hint, and rows can be made read-only.
 - **30 Nov 2026:** Fix: the ERP home failed to open (server error) for people who can see project tasks, because the "My open tasks" figure looked for a `due_date` column that the `tasks` table does not have. Overdue tasks are now counted by `end_date`, the same date the task's own overdue check uses, and a test now covers this figure.
 - **30 Nov 2026:** One home for the whole ERP. The `/dashboard` address (the old bookmark and the logo link) now opens the ERP home of the active company for anyone whose role can see it, using the same choice of company as sign-in (`ErpLandingService`, shared with `/start`); people outside the ERP and the super admin still go to the project dashboard, which now lives at `/project-dashboard` (`projects.dashboard`) and is what the sidebar's Project Dashboard links to. The ERP home's figures follow the new sidebar groups and only appear when the role can open the page behind them: Sales & Customers (open pipeline value, quotations waiting for a decision with expired count, sales orders to deliver with late count), Procurement & Stores (requisitions to fulfil, open RFQs, orders waiting for delivery, stock value at average cost with moves waiting to be posted), Finance (profit this month with income and expenses, what customers owe with overdue count, what the company owes vendors with what falls due in 7 days, cash in the bank), People & HR (employees, leave waiting, contracts ending) and Projects (my open tasks with overdue count). Amounts are shown per currency. Stock value sits under Finance for finance roles without stock access. `StockValuationService::totalValue()` adds up stock on hand at each product's average cost. The module cards gain Sales, and Finance is renamed Accounting & Reports.
 - **30 Nov 2026:** The ERP sidebar is grouped by the work people do, so each role finds its pages together: Overview (ERP Home, My Approvals, Requisitions, My Leave, My Requests for every member), Sales & Customers, Procurement & Stores (Procurement with links to approved requisitions, RFQs, purchase orders and vendors; Inventory), Finance (Receivables with the customer statements page now in the menu; Payables with vendor bills and payments; Banking; Accounting with journal entries, chart of accounts, general ledger, fiscal periods and exchange rates; Financial Reports with P&L, trial balance, balance sheet, aged receivables and payables and stock valuation), People & HR (only for the HR team), Projects, Company Administration (company, members, roles, approval workflows, branding and signatories, data import), then Workspace Tools and System Administration. Links can point at a section of a page (`/erp/purchase#bills`) or a report (`?report=aged-payables`); only the best-matching link is highlighted, and a section link opened fresh scrolls to its section. The finance role can now open Stock Valuation (`erp.permission` middleware accepts `a|b`, any of the permissions).

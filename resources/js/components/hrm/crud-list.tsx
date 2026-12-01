@@ -20,6 +20,10 @@ export type FieldDef = {
     step?: string;
     /** Select without an empty choice. */
     required?: boolean;
+    /** Only asked for when adding a record, not when editing one. */
+    createOnly?: boolean;
+    /** A line of help under the field. */
+    hint?: string;
 };
 
 export type ColumnDef<T> = { label: string; render: (record: T) => ReactNode };
@@ -40,6 +44,8 @@ type Props<T extends { id: number }> = {
     /** Turn a record into form values when editing (defaults to copying field names). */
     toForm?: (record: T) => FormValues;
     extraActions?: (record: T) => ReactNode;
+    /** Whether a record can still be edited and deleted (defaults to every record). */
+    editable?: (record: T) => boolean;
     headerActions?: ReactNode;
     children?: ReactNode;
 };
@@ -172,7 +178,7 @@ export default function CrudList<T extends { id: number }>(props: Props<T>) {
                 }
             >
                 <div className="grid gap-4 sm:grid-cols-2">
-                    {props.fields.map((field) =>
+                    {props.fields.filter((field) => !(field.createOnly && editing)).map((field) =>
                         field.type === 'checkbox' ? (
                             <div key={field.name} className="flex items-end pb-2">
                                 {renderField(field)}
@@ -185,6 +191,7 @@ export default function CrudList<T extends { id: number }>(props: Props<T>) {
                                 className={field.wide || field.type === 'textarea' ? 'sm:col-span-2' : ''}
                             >
                                 {renderField(field)}
+                                {field.hint && <p className="text-muted-foreground mt-1 text-xs">{field.hint}</p>}
                             </Field>
                         ),
                     )}
@@ -243,10 +250,10 @@ export default function CrudList<T extends { id: number }>(props: Props<T>) {
                                         <td className="px-4 py-3 text-right whitespace-nowrap">
                                             <span className="inline-flex items-center justify-end gap-1.5">
                                                 {props.extraActions?.(record)}
-                                                {props.canManage && (
+                                                {props.canManage && (props.editable?.(record) ?? true) && (
                                                     <ActionButton icon={Pencil} label="Edit" tone="edit" onClick={() => startEdit(record)} />
                                                 )}
-                                                {props.canManage && props.routes.destroy && (
+                                                {props.canManage && props.routes.destroy && (props.editable?.(record) ?? true) && (
                                                     <ActionButton icon={Trash2} label="Delete" tone="delete" onClick={() => destroy(record)} />
                                                 )}
                                             </span>
