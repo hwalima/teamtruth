@@ -1,26 +1,56 @@
-import { router, useForm } from '@inertiajs/react';
-import type { FormEvent } from 'react';
-import { useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { router, usePage } from '@inertiajs/react';
+import {
+    addEdge,
+    Background,
+    type Connection,
+    Controls,
+    type Edge,
+    Handle,
+    MarkerType,
+    type Node,
+    type NodeProps,
+    Position,
+    ReactFlow,
+    ReactFlowProvider,
+    useEdgesState,
+    useNodesState,
+} from '@xyflow/react';
+import '@xyflow/react/dist/style.css';
+import { ArrowRight, CheckCircle2, CornerUpLeft, Flag, Plus, Save, Trash2, UserRound, Users } from 'lucide-react';
+import { useCallback, useMemo, useState } from 'react';
 import { route } from 'ziggy-js';
 
-const REQUISITION_MODEL = 'App\\Modules\\Requisitions\\Models\\Requisition';
-const PURCHASE_ORDER_MODEL = 'App\\Modules\\Purchase\\Models\\PurchaseOrder';
+type Kind = 'approve' | 'send_back' | 'forward';
+type ApproverType = 'user' | 'users' | 'role' | 'department_head';
+type Condition = { requisition_type?: string; min_amount?: string; max_amount?: string };
 
-type RoleOption = { slug: string; name: string; holders: number };
+type GraphNode = {
+    key: string;
+    name: string;
+    approver_type: ApproverType;
+    approver_ids: number[];
+    role: string | null;
+    require_all: boolean;
+    sla_hours: number | null;
+    min_amount: string | null;
+    max_amount: string | null;
+    condition: Condition;
+    x: number | null;
+    y: number | null;
+};
+type GraphLink = { from: string; to: string; kind: Kind; label: string | null; condition: Condition };
 
-type Member = { id: number; name: string; email: string; role: string };
-type Currency = { code: string; name: string };
-type Step = {
+type LegacyStep = {
     step_order: number;
     approver_type: 'user' | 'role';
     approver_id: string;
-    min_amount: string;
-    max_amount: string;
+    min_amount: string | null;
+    max_amount: string | null;
     require_all: boolean;
-    sla_hours: string;
-    condition_key: string;
-    condition_value: string;
-    condition_json?: Record<string, string>;
+    sla_hours: number | null;
+    condition_json: Record<string, string> | null;
 };
 type Workflow = {
     id: number;
@@ -28,403 +58,769 @@ type Workflow = {
     approvable_type: string;
     currency_code: string | null;
     is_active: boolean;
+    is_map: boolean;
+    version: number;
     has_requests: boolean;
-    steps: Array<Omit<Step, 'condition_key' | 'condition_value'> & { condition_json: Record<string, string> | null }>;
+    steps: LegacyStep[];
+    graph: { nodes: GraphNode[]; links: GraphLink[] } | null;
 };
+type Member = { id: number; name: string; email: string; role: string };
+type RoleOption = { slug: string; name: string; holders: number };
 type Props = {
     workflows: Workflow[];
     members: Member[];
     roles: RoleOption[];
-    currencies: Currency[];
+    currencies: { code: string; name: string }[];
+    documentTypes: Record<string, string>;
+    requisitionTypes: Record<string, string>;
 };
 
-export default function Workflows({ workflows, members, roles, currencies }: Props) {
-    const [editingId, setEditingId] = useState<number | null>(null);
+/** What an office box carries on the canvas. */
+type OfficeData = GraphNode & { who: string; conditionText: string };
+type LineData = { kind: Kind; condition: Condition; label: string | null };
+
+const FIXED = { start: 'start', done: 'done', requester: 'requester' } as const;
+const KIND_LABEL: Record<Kind, string> = { approve: 'Approve → next', send_back: 'Send back', forward: 'Forward' };
+const KIND_COLOR: Record<Kind, string> = { approve: '#16a34a', send_back: '#d97706', forward: '#2563eb' };
+
+export default function Workflows(props: Props) {
+    const [openId, setOpenId] = useState<number | 'new' | null>(() => props.workflows.find((w) => w.is_active && w.is_map)?.id ?? null);
+    const open = typeof openId === 'number' ? props.workflows.find((w) => w.id === openId) : undefined;
 
     return (
-        <main className="mx-auto max-w-6xl space-y-8 p-6">
-            <section>
-                <h1 className="text-2xl font-semibold">Approval workflows</h1>
-                <p className="text-muted-foreground mt-2 text-sm">
-                    Configure ordered approval steps for a document model. Each step can target one active company member or membership role. Only one
-                    active workflow per document model is used when a document is submitted.
-                </p>
-            </section>
+        <main className="mx-auto max-w-7xl space-y-6 p-4 sm:p-6">
+            <header className="flex flex-wrap items-end justify-between gap-3">
+                <div>
+                    <h1 className="text-2xl font-semibold">Approval workflows</h1>
+                    <p className="text-muted-foreground mt-1 max-w-3xl text-sm">
+                        Draw who approves what. Each box is an office (a person, a few people, a role or the requester’s head of department). Drag
+                        from the dot on the right of a box to another box to draw a line. Green lines are the normal route when an office approves;
+                        amber lines let an office send a document back; blue lines let it forward the document to another office.
+                    </p>
+                </div>
+                <Button onClick={() => setOpenId('new')}>
+                    <Plus className="mr-1 h-4 w-4" /> New workflow
+                </Button>
+            </header>
 
-            <section className="space-y-4 rounded-md border p-4">
-                <h2 className="text-lg font-medium">Create workflow</h2>
-                <WorkflowForm members={members} roles={roles} currencies={currencies} />
-            </section>
+            <WorkflowList workflows={props.workflows} documentTypes={props.documentTypes} openId={openId} onOpen={setOpenId} />
 
-            <section className="space-y-4">
-                <h2 className="text-lg font-medium">Configured workflows</h2>
-                {workflows.length === 0 && (
-                    <p className="text-muted-foreground rounded-md border p-4 text-sm">No approval workflows have been configured.</p>
-                )}
-                {workflows.map((workflow) => (
-                    <article key={workflow.id} className="space-y-4 rounded-md border p-4">
-                        <div className="flex flex-wrap items-start justify-between gap-4">
-                            <div>
-                                <h3 className="font-medium">{workflow.name}</h3>
-                                <p className="text-muted-foreground mt-1 text-sm break-all">{workflow.approvable_type}</p>
-                                <p className="text-muted-foreground mt-1 text-sm">
-                                    {workflow.steps.length} step{workflow.steps.length === 1 ? '' : 's'}
-                                    {workflow.currency_code ? ` · Threshold currency: ${workflow.currency_code}` : ''}
-                                    {' · '}
-                                    {workflow.is_active ? 'Active' : 'Inactive'}
-                                    {workflow.has_requests && ' · Has submitted requests; create another version to change the rules'}
-                                </p>
-                            </div>
-                            <div className="flex gap-3">
-                                <button
-                                    type="button"
-                                    disabled={workflow.has_requests}
-                                    onClick={() => setEditingId(editingId === workflow.id ? null : workflow.id)}
-                                    className="text-primary text-sm font-medium underline disabled:opacity-50"
-                                >
-                                    {editingId === workflow.id ? 'Close editor' : 'Edit'}
-                                </button>
-                                <button
-                                    type="button"
-                                    disabled={workflow.has_requests}
-                                    onClick={() => {
-                                        if (window.confirm(`Delete workflow “${workflow.name}”?`)) {
-                                            router.delete(route('erp.approvals.workflows.destroy', workflow.id));
-                                        }
-                                    }}
-                                    className="text-destructive text-sm underline disabled:opacity-50"
-                                >
-                                    Delete
-                                </button>
-                            </div>
-                        </div>
-                        {editingId === workflow.id && (
-                            <WorkflowForm
-                                key={`${workflow.id}-${editingId}`}
-                                initial={workflow}
-                                members={members}
-                                roles={roles}
-                                currencies={currencies}
-                                onSaved={() => setEditingId(null)}
-                            />
-                        )}
-                        <ol className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                            {workflow.steps.map((step) => (
-                                <li key={step.step_order} className="rounded border p-3 text-sm">
-                                    <strong>Step {step.step_order}</strong>:{' '}
-                                    {step.approver_type === 'role'
-                                        ? `Role: ${roles.find((role) => role.slug === step.approver_id)?.name ?? step.approver_id}`
-                                        : (members.find((member) => member.id.toString() === step.approver_id)?.name ?? `User ${step.approver_id}`)}
-                                    {(step.min_amount || step.max_amount) && (
-                                        <p className="text-muted-foreground mt-1">
-                                            Amount: {step.min_amount || '0'} – {step.max_amount || 'no maximum'}
-                                        </p>
-                                    )}
-                                    <p className="text-muted-foreground mt-1">
-                                        {step.require_all ? 'All approvers must approve' : 'Any matching approver may approve'}
-                                    </p>
-                                </li>
-                            ))}
-                        </ol>
-                    </article>
-                ))}
-            </section>
+            {openId !== null && (
+                <ReactFlowProvider key={String(openId)}>
+                    <Builder {...props} workflow={open} onClose={() => setOpenId(null)} />
+                </ReactFlowProvider>
+            )}
         </main>
     );
 }
 
-function WorkflowForm({
-    initial,
-    members,
-    roles,
-    currencies,
-    onSaved,
+function WorkflowList({
+    workflows,
+    documentTypes,
+    openId,
+    onOpen,
 }: {
-    initial?: Workflow;
-    members: Member[];
-    roles: RoleOption[];
-    currencies: Currency[];
-    onSaved?: () => void;
+    workflows: Workflow[];
+    documentTypes: Record<string, string>;
+    openId: number | 'new' | null;
+    onOpen: (id: number) => void;
 }) {
-    const form = useForm({
-        name: initial?.name ?? '',
-        approvable_type: initial?.approvable_type ?? REQUISITION_MODEL,
-        currency_code: initial?.currency_code ?? '',
-        is_active: initial?.is_active ?? true,
-        steps: initial?.steps.map((step) => {
-            const [condition_key = '', condition_value = ''] = Object.entries(step.condition_json ?? {})[0] ?? [];
-            return {
-                step_order: step.step_order,
-                approver_type: step.approver_type as 'user' | 'role',
-                approver_id: step.approver_id ?? '',
-                min_amount: step.min_amount ?? '',
-                max_amount: step.max_amount ?? '',
-                require_all: step.require_all,
-                sla_hours: step.sla_hours?.toString() ?? '',
-                condition_key,
-                condition_value,
-            };
-        }) ?? [newStep(members, roles)],
-    });
-    const errors = form.errors as Record<string, string>;
-
-    const submit = (event: FormEvent<HTMLFormElement>) => {
-        event.preventDefault();
-        form.transform((data) => ({
-            ...data,
-            currency_code: data.currency_code || null,
-            steps: data.steps.map(({ condition_key, condition_value, ...step }) => ({
-                ...step,
-                min_amount: step.min_amount || null,
-                max_amount: step.max_amount || null,
-                sla_hours: step.sla_hours || null,
-                condition_json: condition_key.trim() && condition_value.trim() ? { [condition_key.trim()]: condition_value.trim() } : {},
-            })),
-        }));
-        const options = {
-            onSuccess: () => {
-                if (initial) {
-                    onSaved?.();
-                } else {
-                    form.reset();
-                }
-            },
-        };
-        if (initial) {
-            form.patch(route('erp.approvals.workflows.update', initial.id), options);
-        } else {
-            form.post(route('erp.approvals.workflows.store'), options);
-        }
-    };
-
-    const updateStep = (index: number, patch: Partial<Step>) => {
-        form.setData(
-            'steps',
-            form.data.steps.map((step, stepIndex) => (stepIndex === index ? { ...step, ...patch } : step)),
-        );
-    };
+    if (workflows.length === 0) {
+        return <p className="text-muted-foreground rounded-md border p-4 text-sm">No workflows yet. Press “New workflow” to draw the first one.</p>;
+    }
 
     return (
-        <form onSubmit={submit} className="space-y-5">
-            <div className="grid gap-4 sm:grid-cols-2">
-                <TextField
-                    label="Workflow name"
-                    value={form.data.name}
-                    onChange={(value) => form.setData('name', value)}
-                    error={errors.name}
-                    required
-                />
-                <TextField
-                    label="Approvable model class"
-                    value={form.data.approvable_type}
-                    onChange={(value) => form.setData('approvable_type', value)}
-                    error={errors.approvable_type}
-                    placeholder={REQUISITION_MODEL}
-                    required
-                />
-                {!initial && (
-                    <p className="text-muted-foreground text-sm sm:col-span-2">
-                        A requisition workflow is selected by default. Use <code>{REQUISITION_MODEL}</code> for requisitions or{' '}
-                        <code>{PURCHASE_ORDER_MODEL}</code> for purchase orders.
-                    </p>
-                )}
-                <label className="grid gap-1 text-sm">
-                    Threshold currency
-                    <select
-                        value={form.data.currency_code}
-                        onChange={(event) => form.setData('currency_code', event.target.value)}
-                        className="bg-background rounded-md border px-3 py-2"
-                    >
-                        <option value="">No amount thresholds</option>
-                        {currencies.map((currency) => (
-                            <option key={currency.code} value={currency.code}>
-                                {currency.code} — {currency.name}
-                            </option>
-                        ))}
-                    </select>
-                    {errors.currency_code && <span className="text-destructive">{errors.currency_code}</span>}
-                </label>
-                <label className="flex items-center gap-2 self-end text-sm">
-                    <input type="checkbox" checked={form.data.is_active} onChange={(event) => form.setData('is_active', event.target.checked)} />
-                    Active workflow
-                </label>
-            </div>
-
-            <div className="space-y-4">
-                <div className="flex items-center justify-between gap-3">
-                    <h3 className="font-medium">Approval steps</h3>
+        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {workflows.map((w) => (
+                <li key={w.id}>
                     <button
                         type="button"
-                        disabled={form.data.steps.length >= 20}
-                        onClick={() => form.setData('steps', [...form.data.steps, newStep(members, roles)])}
-                        className="text-primary text-sm font-medium underline disabled:opacity-50"
+                        onClick={() => onOpen(w.id)}
+                        className={`w-full rounded-lg border p-3 text-left transition hover:shadow-sm ${openId === w.id ? 'border-primary ring-primary/30 ring-2' : ''}`}
                     >
-                        Add step
+                        <div className="flex items-start justify-between gap-2">
+                            <span className="font-medium">{w.name}</span>
+                            <span
+                                className={`shrink-0 rounded-full px-2 py-0.5 text-xs ${w.is_active ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200' : 'bg-muted text-muted-foreground'}`}
+                            >
+                                {w.is_active ? 'In use' : 'Off'}
+                            </span>
+                        </div>
+                        <p className="text-muted-foreground mt-1 text-xs">
+                            {documentTypes[w.approvable_type] ?? w.approvable_type.split('\\').pop()} · {w.steps.length} office
+                            {w.steps.length === 1 ? '' : 's'}
+                            {w.version > 1 ? ` · version ${w.version}` : ''}
+                            {w.is_map ? '' : ' · simple list'}
+                        </p>
                     </button>
-                </div>
-                {errors.steps && <p className="text-destructive text-sm">{errors.steps}</p>}
-                {form.data.steps.map((step, index) => (
-                    <fieldset key={index} className="grid gap-4 rounded-md border p-4 sm:grid-cols-2 lg:grid-cols-3">
-                        <legend className="px-1 text-sm font-medium">Step {index + 1}</legend>
-                        <label className="grid gap-1 text-sm">
-                            Approver type
-                            <select
-                                value={step.approver_type}
-                                onChange={(event) => {
-                                    const approver_type = event.target.value as 'user' | 'role';
-                                    updateStep(index, {
-                                        approver_type,
-                                        approver_id: approver_type === 'user' ? (members[0]?.id.toString() ?? '') : (roles[0]?.slug ?? ''),
-                                    });
-                                }}
-                                className="bg-background rounded-md border px-3 py-2"
-                            >
-                                <option value="user">Specific company member</option>
-                                <option value="role">Company membership role</option>
-                            </select>
-                        </label>
-                        <label className="grid gap-1 text-sm">
-                            {step.approver_type === 'user' ? 'Approver' : 'Company role'}
-                            <select
-                                required
-                                value={step.approver_id}
-                                onChange={(event) => updateStep(index, { approver_id: event.target.value })}
-                                className="bg-background rounded-md border px-3 py-2"
-                            >
-                                {step.approver_type === 'user'
-                                    ? members.map((member) => (
-                                          <option key={member.id} value={member.id}>
-                                              {member.name} — {member.email}
-                                          </option>
-                                      ))
-                                    : roles.map((role) => (
-                                          <option key={role.slug} value={role.slug}>
-                                              {role.name} — {role.holders === 0 ? 'nobody holds it yet' : `${role.holders} ${role.holders === 1 ? 'person' : 'people'}`}
-                                          </option>
-                                      ))}
-                            </select>
-                            {step.approver_type === 'role' && roles.find((role) => role.slug === step.approver_id)?.holders === 0 && (
-                                <span className="text-muted-foreground text-xs">
-                                    Give someone this role under Members before documents reach this step, or they cannot be submitted.
-                                </span>
-                            )}
-                            {errors[`steps.${index}.approver_id`] && <span className="text-destructive">{errors[`steps.${index}.approver_id`]}</span>}
-                        </label>
-                        <label className="flex items-center gap-2 self-end text-sm">
-                            <input
-                                type="checkbox"
-                                checked={step.require_all}
-                                onChange={(event) => updateStep(index, { require_all: event.target.checked })}
-                            />
-                            Require all eligible approvers
-                        </label>
-                        <TextField
-                            label="Minimum amount (optional)"
-                            value={step.min_amount}
-                            onChange={(value) => updateStep(index, { min_amount: value })}
-                            error={errors[`steps.${index}.min_amount`]}
-                            inputMode="decimal"
-                        />
-                        <TextField
-                            label="Maximum amount (optional)"
-                            value={step.max_amount}
-                            onChange={(value) => updateStep(index, { max_amount: value })}
-                            error={errors[`steps.${index}.max_amount`]}
-                            inputMode="decimal"
-                        />
-                        <TextField
-                            label="SLA hours (optional)"
-                            value={step.sla_hours}
-                            onChange={(value) => updateStep(index, { sla_hours: value })}
-                            error={errors[`steps.${index}.sla_hours`]}
-                            inputMode="numeric"
-                        />
-                        <TextField
-                            label="Context condition key (optional)"
-                            value={step.condition_key}
-                            onChange={(value) => updateStep(index, { condition_key: value })}
-                            error={errors[`steps.${index}.condition_json`]}
-                            placeholder="department"
-                        />
-                        <TextField
-                            label="Context condition value"
-                            value={step.condition_value}
-                            onChange={(value) => updateStep(index, { condition_value: value })}
-                            placeholder="finance"
-                        />
-                        {form.data.steps.length > 1 && (
-                            <button
-                                type="button"
-                                onClick={() =>
-                                    form.setData(
-                                        'steps',
-                                        form.data.steps.filter((_, stepIndex) => stepIndex !== index),
-                                    )
-                                }
-                                className="text-destructive self-end text-left text-sm underline"
-                            >
-                                Remove step
-                            </button>
-                        )}
-                    </fieldset>
-                ))}
-            </div>
-            <button
-                type="submit"
-                disabled={form.processing || members.length === 0}
-                className="bg-primary text-primary-foreground rounded-md px-4 py-2 text-sm font-medium disabled:opacity-60"
-            >
-                {form.processing ? 'Saving…' : initial ? 'Save workflow' : 'Create workflow'}
-            </button>
-            {members.length === 0 && <p className="text-destructive text-sm">Add an active company member before configuring approvers.</p>}
-        </form>
+                </li>
+            ))}
+        </ul>
     );
 }
 
-function newStep(members: Member[], roles: RoleOption[]): Step {
-    const member = members[0];
+/** A new workflow starts as Raised → one office → Approved, ready to edit. */
+function starterGraph(): { nodes: GraphNode[]; links: GraphLink[] } {
     return {
-        step_order: 1,
-        approver_type: 'user',
-        approver_id: member?.id.toString() ?? roles[0]?.slug ?? '',
-        min_amount: '',
-        max_amount: '',
-        require_all: false,
-        sla_hours: '',
-        condition_key: '',
-        condition_value: '',
+        nodes: [
+            {
+                key: 'n1',
+                name: 'First office',
+                approver_type: 'users',
+                approver_ids: [],
+                role: null,
+                require_all: false,
+                sla_hours: null,
+                min_amount: null,
+                max_amount: null,
+                condition: {},
+                x: 300,
+                y: 110,
+            },
+        ],
+        links: [
+            { from: FIXED.start, to: 'n1', kind: 'approve', label: null, condition: {} },
+            { from: 'n1', to: FIXED.done, kind: 'approve', label: null, condition: {} },
+        ],
     };
 }
 
-function TextField({
-    label,
-    value,
-    onChange,
-    error,
-    placeholder,
-    required = false,
-    inputMode,
-}: {
-    label: string;
-    value: string;
-    onChange: (value: string) => void;
-    error?: string;
-    placeholder?: string;
-    required?: boolean;
-    inputMode?: 'decimal' | 'numeric';
-}) {
+/** A straight list made before maps existed, drawn as offices in a row. */
+function legacyGraph(w: Workflow): { nodes: GraphNode[]; links: GraphLink[] } {
+    const steps = [...w.steps].sort((a, b) => a.step_order - b.step_order);
+    const nodes = steps.map(
+        (s, i): GraphNode => ({
+            key: `s${i + 1}`,
+            name: `Step ${s.step_order}`,
+            approver_type: s.approver_type,
+            approver_ids: s.approver_type === 'user' ? [Number(s.approver_id)] : [],
+            role: s.approver_type === 'role' ? s.approver_id : null,
+            require_all: s.require_all,
+            sla_hours: s.sla_hours,
+            min_amount: s.min_amount,
+            max_amount: s.max_amount,
+            condition: (s.condition_json ?? {}) as Condition,
+            x: 220 + i * 240,
+            y: 120,
+        }),
+    );
+    const keys = [FIXED.start, ...nodes.map((n) => n.key), FIXED.done];
+    const links = keys.slice(1).map((to, i): GraphLink => ({ from: keys[i], to, kind: 'approve', label: null, condition: {} }));
+
+    return { nodes, links };
+}
+
+function Builder({
+    workflow,
+    members,
+    roles,
+    currencies,
+    documentTypes,
+    requisitionTypes,
+    onClose,
+}: Props & { workflow?: Workflow; onClose: () => void }) {
+    const { errors } = usePage<{ errors: Record<string, string> }>().props;
+    const graph = workflow ? (workflow.graph ?? legacyGraph(workflow)) : starterGraph();
+    const [meta, setMeta] = useState({
+        name: workflow?.name ?? 'Requisition approvals',
+        approvable_type: workflow?.approvable_type ?? Object.keys(documentTypes)[0],
+        currency_code: workflow?.currency_code ?? '',
+        is_active: workflow?.is_active ?? true,
+    });
+    const [lineKind, setLineKind] = useState<Kind>('approve');
+    const [selected, setSelected] = useState<{ type: 'node' | 'edge'; id: string } | null>(null);
+    const [saving, setSaving] = useState(false);
+
+    const describe = useCallback(
+        (n: GraphNode): OfficeData => {
+            const names = n.approver_ids.map((id) => members.find((m) => m.id === id)?.name ?? `#${id}`);
+            const who =
+                n.approver_type === 'department_head'
+                    ? 'Head of the requester’s department'
+                    : n.approver_type === 'role'
+                      ? `Anyone with role: ${roles.find((r) => r.slug === n.role)?.name ?? n.role ?? '—'}`
+                      : names.length === 0
+                        ? 'Nobody chosen yet'
+                        : names.length === 1
+                          ? names[0]
+                          : `${n.require_all ? 'All of' : 'Any of'}: ${names.join(', ')}`;
+            const parts: string[] = [];
+            if (n.condition.requisition_type) parts.push(`Only ${requisitionTypes[n.condition.requisition_type] ?? n.condition.requisition_type}`);
+            if (n.min_amount || n.max_amount) parts.push(`Amount ${n.min_amount || '0'} – ${n.max_amount || 'any'}`);
+
+            return { ...n, who, conditionText: parts.join(' · ') };
+        },
+        [members, roles, requisitionTypes],
+    );
+
+    const initialNodes = useMemo<Node[]>(() => {
+        const offices: Node[] = graph.nodes.map((n, i) => ({
+            id: n.key,
+            type: 'office',
+            position: { x: n.x ?? 220 + i * 240, y: n.y ?? 120 },
+            data: describe(n),
+        }));
+        const maxX = Math.max(700, ...offices.map((n) => n.position.x + 260));
+        const fixed: Node[] = [
+            { id: FIXED.start, type: 'terminal', position: { x: 0, y: 130 }, data: { label: 'Raised', tone: 'start' }, deletable: false },
+            { id: FIXED.done, type: 'terminal', position: { x: maxX, y: 130 }, data: { label: 'Approved', tone: 'done' }, deletable: false },
+            {
+                id: FIXED.requester,
+                type: 'terminal',
+                position: { x: maxX / 2, y: 340 },
+                data: { label: 'Back to requester', tone: 'back' },
+                deletable: false,
+            },
+        ];
+
+        return [...fixed, ...offices];
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+    const initialEdges = useMemo<Edge[]>(
+        () => graph.links.map((l, i) => lineEdge(`e${i}`, l.from, l.to, l.kind, l.label, l.condition, requisitionTypes)),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [],
+    );
+
+    const [nodes, setNodes, onNodesChange] = useNodesState(initialNodes);
+    const [edges, setEdges, onEdgesChange] = useEdgesState(initialEdges);
+    const nodeTypes = useMemo(() => ({ office: OfficeNode, terminal: TerminalNode }), []);
+
+    const onConnect = useCallback(
+        (c: Connection) => {
+            if (!c.source || !c.target || c.source === c.target) return;
+            const kind: Kind = c.source === FIXED.start ? 'approve' : c.target === FIXED.done ? 'approve' : lineKind;
+            setEdges((eds) => addEdge(lineEdge(`e${Date.now()}`, c.source, c.target, kind, null, {}, requisitionTypes), eds));
+        },
+        [lineKind, setEdges, requisitionTypes],
+    );
+
+    const addOffice = () => {
+        const key = `n${Date.now()}`;
+        const office: GraphNode = {
+            key,
+            name: 'New office',
+            approver_type: 'users',
+            approver_ids: [],
+            role: null,
+            require_all: false,
+            sla_hours: null,
+            min_amount: null,
+            max_amount: null,
+            condition: {},
+            x: 260 + (nodes.length % 4) * 70,
+            y: -40 + (nodes.length % 3) * 70,
+        };
+        setNodes((ns) => [...ns, { id: key, type: 'office', position: { x: office.x!, y: office.y! }, data: describe(office) }]);
+        setSelected({ type: 'node', id: key });
+    };
+
+    const updateOffice = (id: string, patch: Partial<GraphNode>) =>
+        setNodes((ns) => ns.map((n) => (n.id === id ? { ...n, data: describe({ ...(n.data as OfficeData), ...patch }) } : n)));
+    const updateLine = (id: string, patch: { kind?: Kind; label?: string | null; condition?: Condition }) =>
+        setEdges((es) =>
+            es.map((e) => {
+                if (e.id !== id) return e;
+                const d = e.data as LineData;
+                return lineEdge(
+                    e.id,
+                    e.source,
+                    e.target,
+                    patch.kind ?? d.kind,
+                    patch.label !== undefined ? patch.label : d.label,
+                    patch.condition ?? d.condition,
+                    requisitionTypes,
+                );
+            }),
+        );
+    const remove = () => {
+        if (!selected) return;
+        if (selected.type === 'node') {
+            setNodes((ns) => ns.filter((n) => n.id !== selected.id));
+            setEdges((es) => es.filter((e) => e.source !== selected.id && e.target !== selected.id));
+        } else {
+            setEdges((es) => es.filter((e) => e.id !== selected.id));
+        }
+        setSelected(null);
+    };
+
+    const save = () => {
+        const offices = nodes.filter((n) => n.type === 'office');
+        const payload = {
+            ...meta,
+            currency_code: meta.currency_code || null,
+            nodes: offices.map((n) => {
+                const d = n.data as OfficeData;
+                return {
+                    key: n.id,
+                    name: d.name,
+                    approver_type: d.approver_type,
+                    approver_ids: d.approver_ids,
+                    role: d.role,
+                    require_all: d.require_all,
+                    sla_hours: d.sla_hours,
+                    min_amount: d.min_amount || null,
+                    max_amount: d.max_amount || null,
+                    condition: d.condition,
+                    x: Math.round(n.position.x),
+                    y: Math.round(n.position.y),
+                };
+            }),
+            links: edges.map((e) => ({
+                from: e.source,
+                to: e.target,
+                kind: (e.data as LineData).kind,
+                label: (e.data as LineData).label || null,
+                condition: (e.data as LineData).condition,
+            })),
+        };
+        setSaving(true);
+        const options = { preserveScroll: true, preserveState: true, onFinish: () => setSaving(false) };
+        if (workflow) {
+            router.put(route('erp.approvals.maps.update', workflow.id), payload, options);
+        } else {
+            router.post(route('erp.approvals.maps.store'), payload, { ...options, onSuccess: () => onClose() });
+        }
+    };
+
+    const selectedNode = selected?.type === 'node' ? nodes.find((n) => n.id === selected.id && n.type === 'office') : undefined;
+    const selectedEdge = selected?.type === 'edge' ? edges.find((e) => e.id === selected.id) : undefined;
+    const errorList = Object.entries(errors ?? {});
+
     return (
-        <label className="grid gap-1 text-sm">
-            {label}
-            <input
-                required={required}
-                value={value}
-                inputMode={inputMode}
-                placeholder={placeholder}
-                onChange={(event) => onChange(event.target.value)}
-                className="bg-background rounded-md border px-3 py-2"
-            />
-            {error && <span className="text-destructive">{error}</span>}
-        </label>
+        <section className="space-y-3 rounded-lg border p-3 sm:p-4">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[2fr_1.5fr_1fr_auto_auto]">
+                <label className="space-y-1 text-sm">
+                    <span className="text-muted-foreground">Workflow name</span>
+                    <Input value={meta.name} onChange={(e) => setMeta({ ...meta, name: e.target.value })} />
+                </label>
+                <label className="space-y-1 text-sm">
+                    <span className="text-muted-foreground">Used for</span>
+                    <select
+                        className="border-input bg-background h-9 w-full rounded-md border px-2 text-sm"
+                        value={meta.approvable_type}
+                        onChange={(e) => setMeta({ ...meta, approvable_type: e.target.value })}
+                    >
+                        {Object.entries(documentTypes).map(([value, label]) => (
+                            <option key={value} value={value}>
+                                {label}
+                            </option>
+                        ))}
+                    </select>
+                </label>
+                <label className="space-y-1 text-sm">
+                    <span className="text-muted-foreground">Amounts in</span>
+                    <select
+                        className="border-input bg-background h-9 w-full rounded-md border px-2 text-sm"
+                        value={meta.currency_code}
+                        onChange={(e) => setMeta({ ...meta, currency_code: e.target.value })}
+                    >
+                        <option value="">None</option>
+                        {currencies.map((c) => (
+                            <option key={c.code} value={c.code}>
+                                {c.code}
+                            </option>
+                        ))}
+                    </select>
+                </label>
+                <label className="flex items-center gap-2 self-end pb-2 text-sm">
+                    <input type="checkbox" checked={meta.is_active} onChange={(e) => setMeta({ ...meta, is_active: e.target.checked })} />
+                    In use
+                </label>
+                <div className="flex items-end gap-2">
+                    <Button onClick={save} disabled={saving}>
+                        <Save className="mr-1 h-4 w-4" /> {saving ? 'Saving…' : 'Save'}
+                    </Button>
+                    <Button variant="ghost" onClick={onClose}>
+                        Close
+                    </Button>
+                </div>
+            </div>
+
+            {workflow?.has_requests && (
+                <p className="rounded-md bg-amber-50 p-2 text-xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+                    Documents already use this workflow. Saving keeps it for them and starts a new version for new documents.
+                </p>
+            )}
+            {errorList.length > 0 && (
+                <ul className="text-destructive rounded-md border border-red-300 p-2 text-sm">
+                    {errorList.map(([key, message]) => (
+                        <li key={key}>{message}</li>
+                    ))}
+                </ul>
+            )}
+
+            <div className="flex flex-wrap items-center gap-2">
+                <Button variant="outline" size="sm" onClick={addOffice}>
+                    <Plus className="mr-1 h-4 w-4" /> Add office
+                </Button>
+                <span className="text-muted-foreground ml-2 text-xs">New lines are:</span>
+                {(Object.keys(KIND_LABEL) as Kind[]).map((k) => (
+                    <button
+                        key={k}
+                        type="button"
+                        onClick={() => setLineKind(k)}
+                        className={`flex items-center gap-1 rounded-full border px-3 py-1 text-xs ${lineKind === k ? 'bg-foreground text-background' : ''}`}
+                    >
+                        <span className="inline-block h-0.5 w-4" style={{ background: KIND_COLOR[k] }} />
+                        {KIND_LABEL[k]}
+                    </button>
+                ))}
+            </div>
+
+            <div className="grid gap-3 lg:grid-cols-[1fr_320px]">
+                <div className="bg-muted/30 h-[520px] overflow-hidden rounded-md border">
+                    <ReactFlow
+                        nodes={nodes}
+                        edges={edges}
+                        nodeTypes={nodeTypes}
+                        onNodesChange={onNodesChange}
+                        onEdgesChange={onEdgesChange}
+                        onConnect={onConnect}
+                        onNodeClick={(_, n) => setSelected(n.type === 'office' ? { type: 'node', id: n.id } : null)}
+                        onEdgeClick={(_, e) => setSelected({ type: 'edge', id: e.id })}
+                        onPaneClick={() => setSelected(null)}
+                        fitView
+                        fitViewOptions={{ padding: 0.2 }}
+                        deleteKeyCode={null}
+                        proOptions={{ hideAttribution: true }}
+                    >
+                        <Background gap={20} />
+                        <Controls showInteractive={false} />
+                    </ReactFlow>
+                </div>
+
+                <aside className="space-y-3 rounded-md border p-3 text-sm">
+                    {selectedNode && (
+                        <OfficePanel
+                            data={selectedNode.data as OfficeData}
+                            members={members}
+                            roles={roles}
+                            requisitionTypes={requisitionTypes}
+                            onChange={(patch) => updateOffice(selectedNode.id, patch)}
+                        />
+                    )}
+                    {selectedEdge && (
+                        <LinePanel
+                            edge={selectedEdge}
+                            nodes={nodes}
+                            requisitionTypes={requisitionTypes}
+                            onChange={(patch) => updateLine(selectedEdge.id, patch)}
+                        />
+                    )}
+                    {selected && (selectedNode || selectedEdge) ? (
+                        <Button variant="outline" size="sm" className="text-destructive w-full" onClick={remove}>
+                            <Trash2 className="mr-1 h-4 w-4" /> Remove this {selected.type === 'node' ? 'office' : 'line'}
+                        </Button>
+                    ) : (
+                        <div className="text-muted-foreground space-y-2 text-xs">
+                            <p className="text-foreground font-medium">How to draw</p>
+                            <p>1. “Add office” for each desk that signs: Procurement, Finance, CEO / Director…</p>
+                            <p>2. Click an office to choose its people.</p>
+                            <p>3. Drag from a box’s right dot to another box’s left dot. Pick the line type first.</p>
+                            <p>4. Click a line to limit it, e.g. only store requisitions, or only above an amount.</p>
+                            <p>An office is skipped when its rule doesn’t fit the document, or when the only person in it raised the document.</p>
+                        </div>
+                    )}
+                </aside>
+            </div>
+        </section>
+    );
+}
+
+function lineEdge(
+    id: string,
+    source: string,
+    target: string,
+    kind: Kind,
+    label: string | null,
+    condition: Condition,
+    requisitionTypes: Record<string, string>,
+): Edge {
+    const rule = [
+        condition.requisition_type ? (requisitionTypes[condition.requisition_type] ?? condition.requisition_type) : null,
+        condition.min_amount ? `≥ ${condition.min_amount}` : null,
+        condition.max_amount ? `≤ ${condition.max_amount}` : null,
+    ]
+        .filter(Boolean)
+        .join(' ');
+    const shown = [label, rule ? `if ${rule}` : null].filter(Boolean).join(' · ');
+
+    return {
+        id,
+        source,
+        target,
+        type: 'smoothstep',
+        data: { kind, condition, label },
+        animated: kind === 'forward',
+        style: { stroke: KIND_COLOR[kind], strokeWidth: 2, strokeDasharray: kind === 'send_back' ? '6 4' : undefined },
+        markerEnd: { type: MarkerType.ArrowClosed, color: KIND_COLOR[kind] },
+        ...(shown ? { label: shown, labelBgPadding: [4, 2] as [number, number], labelStyle: { fontSize: 11 } } : {}),
+    };
+}
+
+function OfficeNode({ data, selected }: NodeProps) {
+    const d = data as OfficeData;
+    const Icon = d.approver_type === 'users' || d.approver_type === 'role' ? Users : UserRound;
+
+    return (
+        <div className={`bg-background w-52 rounded-lg border-2 px-3 py-2 shadow-sm ${selected ? 'border-primary' : 'border-border'}`}>
+            <Handle type="target" position={Position.Left} className="!h-3 !w-3 !bg-slate-400" />
+            <div className="flex items-center gap-2 font-medium">
+                <Icon className="h-4 w-4 shrink-0" /> <span className="truncate">{d.name}</span>
+            </div>
+            <p
+                className={`mt-1 text-xs ${d.approver_type !== 'department_head' && d.approver_type !== 'role' && d.approver_ids.length === 0 ? 'text-destructive' : 'text-muted-foreground'}`}
+            >
+                {d.who}
+            </p>
+            {d.conditionText && (
+                <p className="mt-1 rounded bg-sky-50 px-1 text-[11px] text-sky-900 dark:bg-sky-950/40 dark:text-sky-200">{d.conditionText}</p>
+            )}
+            <Handle type="source" position={Position.Right} className="!h-3 !w-3 !bg-slate-600" />
+        </div>
+    );
+}
+
+function TerminalNode({ id, data }: NodeProps) {
+    const d = data as { label: string; tone: 'start' | 'done' | 'back' };
+    const Icon = d.tone === 'start' ? Flag : d.tone === 'done' ? CheckCircle2 : CornerUpLeft;
+    const tone =
+        d.tone === 'start'
+            ? 'bg-slate-800 text-white'
+            : d.tone === 'done'
+              ? 'bg-emerald-600 text-white'
+              : 'bg-amber-100 text-amber-900 dark:bg-amber-900/50 dark:text-amber-100';
+
+    return (
+        <div className={`flex items-center gap-2 rounded-full px-4 py-2 text-sm font-medium shadow-sm ${tone}`}>
+            {id !== FIXED.start && <Handle type="target" position={Position.Left} className="!h-3 !w-3" />}
+            <Icon className="h-4 w-4" /> {d.label}
+            {id === FIXED.start && <Handle type="source" position={Position.Right} className="!h-3 !w-3" />}
+        </div>
+    );
+}
+
+function OfficePanel({
+    data,
+    members,
+    roles,
+    requisitionTypes,
+    onChange,
+}: {
+    data: OfficeData;
+    members: Member[];
+    roles: RoleOption[];
+    requisitionTypes: Record<string, string>;
+    onChange: (patch: Partial<GraphNode>) => void;
+}) {
+    const [search, setSearch] = useState('');
+    const kind = data.approver_type === 'user' ? 'users' : data.approver_type;
+    const shown = members.filter((m) => `${m.name} ${m.email}`.toLowerCase().includes(search.toLowerCase()));
+
+    return (
+        <div className="space-y-3">
+            <label className="block space-y-1">
+                <span className="text-muted-foreground text-xs">Office name</span>
+                <Input value={data.name} onChange={(e) => onChange({ name: e.target.value })} />
+            </label>
+            <div className="space-y-1">
+                <span className="text-muted-foreground text-xs">Who signs here</span>
+                <div className="grid grid-cols-3 gap-1">
+                    {(
+                        [
+                            ['users', 'People'],
+                            ['role', 'A role'],
+                            ['department_head', 'Dept head'],
+                        ] as const
+                    ).map(([value, label]) => (
+                        <button
+                            key={value}
+                            type="button"
+                            onClick={() => onChange({ approver_type: value })}
+                            className={`rounded border px-2 py-1 text-xs ${kind === value ? 'bg-foreground text-background' : ''}`}
+                        >
+                            {label}
+                        </button>
+                    ))}
+                </div>
+            </div>
+            {kind === 'users' && (
+                <div className="space-y-1">
+                    <Input placeholder="Search people" value={search} onChange={(e) => setSearch(e.target.value)} />
+                    <ul className="max-h-44 space-y-1 overflow-y-auto rounded border p-1">
+                        {shown.map((m) => (
+                            <li key={m.id}>
+                                <label className="hover:bg-muted flex cursor-pointer items-center gap-2 rounded px-1 py-0.5">
+                                    <input
+                                        type="checkbox"
+                                        checked={data.approver_ids.includes(m.id)}
+                                        onChange={(e) =>
+                                            onChange({
+                                                approver_type: 'users',
+                                                approver_ids: e.target.checked
+                                                    ? [...data.approver_ids, m.id]
+                                                    : data.approver_ids.filter((id) => id !== m.id),
+                                            })
+                                        }
+                                    />
+                                    <span className="truncate">{m.name}</span>
+                                    <span className="text-muted-foreground ml-auto truncate text-[11px]">{m.role}</span>
+                                </label>
+                            </li>
+                        ))}
+                    </ul>
+                    {data.approver_ids.length > 1 && (
+                        <label className="flex items-center gap-2 text-xs">
+                            <input type="checkbox" checked={data.require_all} onChange={(e) => onChange({ require_all: e.target.checked })} />
+                            All of them must approve (otherwise any one is enough)
+                        </label>
+                    )}
+                </div>
+            )}
+            {kind === 'role' && (
+                <select
+                    className="border-input bg-background h-9 w-full rounded-md border px-2"
+                    value={data.role ?? ''}
+                    onChange={(e) => onChange({ role: e.target.value })}
+                >
+                    <option value="">Choose a role</option>
+                    {roles.map((r) => (
+                        <option key={r.slug} value={r.slug}>
+                            {r.name} ({r.holders})
+                        </option>
+                    ))}
+                </select>
+            )}
+            {kind === 'department_head' && (
+                <p className="text-muted-foreground text-xs">
+                    The head of the requester’s department in People &amp; HR signs here; if none is set, their line manager.
+                </p>
+            )}
+            <label className="block space-y-1">
+                <span className="text-muted-foreground text-xs">Only for</span>
+                <select
+                    className="border-input bg-background h-9 w-full rounded-md border px-2"
+                    value={data.condition.requisition_type ?? ''}
+                    onChange={(e) => onChange({ condition: { ...data.condition, requisition_type: e.target.value || undefined } })}
+                >
+                    <option value="">Every document</option>
+                    {Object.entries(requisitionTypes).map(([v, l]) => (
+                        <option key={v} value={v}>
+                            {l} requisitions
+                        </option>
+                    ))}
+                </select>
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+                <label className="space-y-1">
+                    <span className="text-muted-foreground text-xs">From amount</span>
+                    <Input inputMode="decimal" value={data.min_amount ?? ''} onChange={(e) => onChange({ min_amount: e.target.value || null })} />
+                </label>
+                <label className="space-y-1">
+                    <span className="text-muted-foreground text-xs">Up to amount</span>
+                    <Input inputMode="decimal" value={data.max_amount ?? ''} onChange={(e) => onChange({ max_amount: e.target.value || null })} />
+                </label>
+            </div>
+            <label className="block space-y-1">
+                <span className="text-muted-foreground text-xs">Should sign within (hours)</span>
+                <Input
+                    inputMode="numeric"
+                    value={data.sla_hours ?? ''}
+                    onChange={(e) => onChange({ sla_hours: e.target.value ? Number(e.target.value) : null })}
+                />
+            </label>
+        </div>
+    );
+}
+
+function LinePanel({
+    edge,
+    nodes,
+    requisitionTypes,
+    onChange,
+}: {
+    edge: Edge;
+    nodes: Node[];
+    requisitionTypes: Record<string, string>;
+    onChange: (patch: { kind?: Kind; label?: string | null; condition?: Condition }) => void;
+}) {
+    const d = edge.data as LineData;
+    const nameOf = (id: string) => {
+        const n = nodes.find((x) => x.id === id);
+        return n?.type === 'office' ? (n.data as OfficeData).name : (n?.data as { label: string } | undefined)?.label;
+    };
+    const fromStart = edge.source === FIXED.start;
+    const toDone = edge.target === FIXED.done;
+
+    return (
+        <div className="space-y-3">
+            <p className="flex items-center gap-1 font-medium">
+                {nameOf(edge.source)} <ArrowRight className="h-4 w-4" /> {nameOf(edge.target)}
+            </p>
+            <div className="space-y-1">
+                <span className="text-muted-foreground text-xs">Line type</span>
+                <div className="grid grid-cols-3 gap-1">
+                    {(Object.keys(KIND_LABEL) as Kind[]).map((k) => (
+                        <button
+                            key={k}
+                            type="button"
+                            disabled={k !== 'approve' && (fromStart || toDone)}
+                            onClick={() => onChange({ kind: k })}
+                            className={`rounded border px-1 py-1 text-xs disabled:opacity-40 ${d.kind === k ? 'bg-foreground text-background' : ''}`}
+                        >
+                            {k === 'approve' ? 'Approve' : KIND_LABEL[k]}
+                        </button>
+                    ))}
+                </div>
+                <p className="text-muted-foreground text-[11px]">
+                    {d.kind === 'approve'
+                        ? 'Followed automatically when the office approves.'
+                        : 'Shown to the office as a button it can choose instead of approving.'}
+                </p>
+            </div>
+            <label className="block space-y-1">
+                <span className="text-muted-foreground text-xs">Button / line label (optional)</span>
+                <Input value={d.label ?? ''} onChange={(e) => onChange({ label: e.target.value || null })} />
+            </label>
+            <label className="block space-y-1">
+                <span className="text-muted-foreground text-xs">Only when the requisition is</span>
+                <select
+                    className="border-input bg-background h-9 w-full rounded-md border px-2"
+                    value={d.condition.requisition_type ?? ''}
+                    onChange={(e) => onChange({ condition: { ...d.condition, requisition_type: e.target.value || undefined } })}
+                >
+                    <option value="">Any type</option>
+                    {Object.entries(requisitionTypes).map(([v, l]) => (
+                        <option key={v} value={v}>
+                            {l}
+                        </option>
+                    ))}
+                </select>
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+                <label className="space-y-1">
+                    <span className="text-muted-foreground text-xs">Amount from</span>
+                    <Input
+                        inputMode="decimal"
+                        value={d.condition.min_amount ?? ''}
+                        onChange={(e) => onChange({ condition: { ...d.condition, min_amount: e.target.value || undefined } })}
+                    />
+                </label>
+                <label className="space-y-1">
+                    <span className="text-muted-foreground text-xs">Amount up to</span>
+                    <Input
+                        inputMode="decimal"
+                        value={d.condition.max_amount ?? ''}
+                        onChange={(e) => onChange({ condition: { ...d.condition, max_amount: e.target.value || undefined } })}
+                    />
+                </label>
+            </div>
+            {d.kind === 'approve' && (
+                <p className="text-muted-foreground text-[11px]">
+                    When an office has several approve lines, a line with a rule that fits wins; otherwise the plain one.
+                </p>
+            )}
+        </div>
     );
 }

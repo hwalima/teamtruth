@@ -9,9 +9,12 @@ use App\Modules\Core\Models\ApprovalAction;
 use App\Modules\Core\Models\ApprovalDelegation;
 use App\Modules\Core\Models\ApprovalRequest;
 use App\Modules\Core\Models\ApprovalWorkflow;
+use App\Modules\Core\Models\ApprovalWorkflowLink;
 use App\Modules\Core\Models\ApprovalWorkflowStep;
 use App\Modules\Core\Models\Company;
 use App\Modules\Core\Models\CompanySignatory;
+use App\Modules\Hrm\Models\Department;
+use App\Modules\Hrm\Models\Employee;
 use Carbon\CarbonInterface;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Model;
@@ -50,21 +53,33 @@ class ApprovalWorkflowService
 
             $hasAmountThresholds = $workflow->steps()
                 ->where(fn ($query) => $query->whereNotNull('min_amount')->orWhereNotNull('max_amount'))
-                ->exists();
+                ->exists()
+                || ($workflow->is_map && $workflow->links()->get()->contains(
+                    fn (ApprovalWorkflowLink $link): bool => isset($link->condition_json['min_amount']) || isset($link->condition_json['max_amount'])
+                ));
             if ($hasAmountThresholds && (! $workflow->currency_code || strtoupper((string) $currencyCode) !== $workflow->currency_code)) {
                 throw new LogicException('The approval amount must use the workflow threshold currency.');
             }
 
-            $steps = $this->applicableSteps($workflow, $amount, $context);
-            if ($steps->isEmpty()) {
-                throw new LogicException('No approval steps apply to this amount and document context.');
-            }
-
             $this->assertCompanyMember($requester, $company);
-            foreach ($steps as $step) {
-                if ($this->eligibleUserIds($step, $company, (int) $requester->id)->isEmpty()) {
-                    throw new LogicException("Approval step {$step->id} has no eligible approver other than the requester.");
+            if ($workflow->is_map) {
+                // On a map the document starts where the first matching line from "raised" leads.
+                $landing = $this->land($workflow, $this->followApprove($workflow, null, $amount, $context), $amount, $context, $company, (int) $requester->id);
+                if ($landing['target'] !== 'step') {
+                    throw new LogicException('No approval steps apply to this amount and document context.');
                 }
+                $firstStep = (int) $landing['step']->step_order;
+            } else {
+                $steps = $this->applicableSteps($workflow, $amount, $context);
+                if ($steps->isEmpty()) {
+                    throw new LogicException('No approval steps apply to this amount and document context.');
+                }
+                foreach ($steps as $step) {
+                    if ($this->eligibleUserIds($step, $company, (int) $requester->id, $context)->isEmpty()) {
+                        throw new LogicException("Approval step {$step->id} has no eligible approver other than the requester.");
+                    }
+                }
+                $firstStep = (int) $steps->min('step_order');
             }
 
             if (ApprovalRequest::query()
@@ -81,7 +96,8 @@ class ApprovalWorkflowService
                 'approvable_id' => $approvable->getKey(),
                 'workflow_id' => $workflow->id,
                 'status' => ApprovalStatus::Pending,
-                'current_step' => (int) $steps->min('step_order'),
+                'current_step' => $firstStep,
+                'round' => 1,
                 'amount' => $amount,
                 'currency_code' => $currencyCode ? strtoupper($currencyCode) : null,
                 'context_json' => $context,
@@ -126,17 +142,14 @@ class ApprovalWorkflowService
 
             $company = app(CompanyContext::class)->requireActiveCompany();
             $this->assertCompanyMember($actor, $company);
-            $steps = $this->applicableSteps(
-                $request->workflow,
-                (string) $request->amount,
-                $request->context_json ?? [],
-            )->where('step_order', $request->current_step)->values();
+            $steps = $this->currentSteps($request);
 
             $step = $steps->first(fn (ApprovalWorkflowStep $candidate): bool => $this->isEligible(
                 $candidate,
                 $actor,
                 $company,
                 (int) $request->requested_by,
+                $request->context_json ?? [],
             ));
             if (! $step) {
                 throw new AuthorizationException('You are not an approver for the current step.');
@@ -144,6 +157,7 @@ class ApprovalWorkflowService
 
             if ($request->actions()
                 ->where('step_id', $step->id)
+                ->where('round', $request->round)
                 ->where('actor_id', $actor->id)
                 ->whereIn('action', [
                     ApprovalActionType::Approve->value,
@@ -160,6 +174,7 @@ class ApprovalWorkflowService
                 'step_id' => $step->id,
                 'actor_id' => $actor->id,
                 'action' => $action,
+                'round' => $request->round,
                 'comment' => $comment,
                 'acted_at' => now(),
                 'signature_snapshot' => $signatureSnapshot ?? $this->signatureSnapshot($actor, $company),
@@ -226,16 +241,13 @@ class ApprovalWorkflowService
             $company = app(CompanyContext::class)->requireActiveCompany();
             $this->assertCompanyMember($from, $company);
             $this->assertCompanyMember($to, $company);
-            $steps = $this->applicableSteps(
-                $request->workflow,
-                (string) $request->amount,
-                $request->context_json ?? [],
-            )->where('step_order', $request->current_step);
+            $steps = $this->currentSteps($request);
             $step = $steps->first(fn (ApprovalWorkflowStep $candidate): bool => $this->isEligible(
                 $candidate,
                 $from,
                 $company,
                 (int) $request->requested_by,
+                $request->context_json ?? [],
             ));
 
             if (! $step || $from->is($to) || (int) $request->requested_by === (int) $to->id) {
@@ -269,6 +281,7 @@ class ApprovalWorkflowService
                 'step_id' => $step->id,
                 'actor_id' => $from->id,
                 'action' => ApprovalActionType::Delegate,
+                'round' => $request->round,
                 'comment' => sprintf('Delegated to user %d until %s.', $to->id, $endsAt->toISOString()),
                 'acted_at' => now(),
             ]);
@@ -297,6 +310,7 @@ class ApprovalWorkflowService
             ->pluck('company_user.role')
             ->unique()
             ->values();
+
         return ApprovalRequest::query()
             ->where('status', ApprovalStatus::Pending->value)
             ->whereHas('workflow.steps', function ($steps) use ($candidateUserIds, $candidateRoles): void {
@@ -313,7 +327,17 @@ class ApprovalWorkflowService
                             ->whereIn('approver_id', $candidateUserIds))
                             ->orWhere(fn ($role) => $role
                                 ->where('approver_type', 'role')
-                                ->whereIn('approver_id', $candidateRoles));
+                                ->whereIn('approver_id', $candidateRoles))
+                            // Any of several named people, stored as ",3,8,".
+                            ->orWhere(fn ($people) => $people
+                                ->where('approver_type', 'users')
+                                ->where(function ($ids) use ($candidateUserIds): void {
+                                    foreach ($candidateUserIds as $id) {
+                                        $ids->orWhere('approver_id', 'like', "%,{$id},%");
+                                    }
+                                }))
+                            // Worked out per document; canAct() below checks the person.
+                            ->orWhere('approver_type', 'department_head');
                     });
             })
             ->with(['workflow.steps', 'requester:id,name', 'actions.actor:id,name', 'actions.step'])
@@ -332,19 +356,16 @@ class ApprovalWorkflowService
             return false;
         }
 
-        $steps = $this->applicableSteps(
-            $request->workflow,
-            (string) $request->amount,
-            $request->context_json ?? [],
-        )->where('step_order', $request->current_step);
+        $steps = $this->currentSteps($request);
 
         foreach ($steps as $step) {
-            if (! $this->isEligible($step, $actor, $company, (int) $request->requested_by)) {
+            if (! $this->isEligible($step, $actor, $company, (int) $request->requested_by, $request->context_json ?? [])) {
                 continue;
             }
 
             if ($request->actions()
                 ->where('step_id', $step->id)
+                ->where('round', $request->round)
                 ->where('actor_id', $actor->id)
                 ->whereIn('action', [
                     ApprovalActionType::Approve->value,
@@ -386,6 +407,7 @@ class ApprovalWorkflowService
                 $step,
                 app(CompanyContext::class)->requireActiveCompany(),
                 (int) $request->requested_by,
+                $request->context_json ?? [],
             );
             if ($eligibleIds->isEmpty()) {
                 throw new LogicException("Approval step {$step->id} has no active approvers.");
@@ -393,6 +415,7 @@ class ApprovalWorkflowService
 
             $approvedActions = $request->actions()
                 ->where('step_id', $step->id)
+                ->where('round', $request->round)
                 ->where('action', ApprovalActionType::Approve->value)
                 ->get(['actor_id', 'acted_at']);
             $approvedIds = $approvedActions->flatMap(function (ApprovalAction $action) use ($eligibleIds): array {
@@ -418,6 +441,12 @@ class ApprovalWorkflowService
             if (! $stepComplete) {
                 return;
             }
+        }
+
+        if ($request->workflow->is_map) {
+            $this->moveAlongMap($request, $currentSteps->first(), $actor);
+
+            return;
         }
 
         $allSteps = $this->applicableSteps(
@@ -453,8 +482,9 @@ class ApprovalWorkflowService
         User $user,
         Company $company,
         ?int $excludedUserId = null,
+        array $context = [],
     ): bool {
-        $eligibleIds = $this->eligibleUserIds($step, $company, $excludedUserId);
+        $eligibleIds = $this->eligibleUserIds($step, $company, $excludedUserId, $context);
 
         if (ApprovalDelegation::query()
             ->where('company_id', $company->id)
@@ -473,18 +503,258 @@ class ApprovalWorkflowService
         ApprovalWorkflowStep $step,
         Company $company,
         ?int $excludedUserId = null,
+        array $context = [],
+        bool $excludeRequester = true,
     ): Collection {
         $members = $company->activeUsers()->select('users.id', 'company_user.role');
 
         $userIds = match ($step->approver_type) {
             'user' => $members->where('users.id', (int) $step->approver_id)->pluck('users.id')->map(fn ($id): int => (int) $id),
             'role' => $members->wherePivot('role', (string) $step->approver_id)->pluck('users.id')->map(fn ($id): int => (int) $id),
+            'users' => $members->whereIn('users.id', self::idList($step->approver_id))->pluck('users.id')->map(fn ($id): int => (int) $id),
+            'department_head' => $members->whereIn('users.id', $this->departmentHeadIds($excludedUserId, $context))->pluck('users.id')->map(fn ($id): int => (int) $id),
             default => throw new LogicException("Unsupported approver type '{$step->approver_type}'."),
         };
 
-        return $excludedUserId === null
+        return $excludedUserId === null || ! $excludeRequester
             ? $userIds
             : $userIds->reject(fn (int $id): bool => $id === $excludedUserId)->values();
+    }
+
+    /**
+     * The send-back and forward lines the person can take from where the
+     * document sits now on an approval map (none on a straight list).
+     *
+     * @return Collection<int, ApprovalWorkflowLink>
+     */
+    public function routesFor(ApprovalRequest $request, User $actor): Collection
+    {
+        if (! $request->workflow?->is_map || ! $this->canAct($request, $actor)) {
+            return collect();
+        }
+        $current = $this->currentSteps($request)->first();
+
+        return $request->workflow->links()
+            ->with('toStep')
+            ->where('from_step_id', $current?->id)
+            ->whereIn('kind', ['send_back', 'forward'])
+            ->get()
+            ->filter(fn (ApprovalWorkflowLink $link): bool => $link->matches((string) $request->amount, $request->context_json ?? []))
+            ->values();
+    }
+
+    /**
+     * Send the document along a send-back or forward line chosen by the office
+     * holding it: back to an earlier office, on to another office, or back to
+     * whoever raised it.
+     */
+    public function route(ApprovalRequest $approvalRequest, User $actor, ApprovalWorkflowLink $link, ?string $comment = null): ApprovalRequest
+    {
+        if (! in_array($link->kind, ['send_back', 'forward'], true) || $link->target === 'done') {
+            throw new InvalidArgumentException('Only send-back and forward lines can be chosen.');
+        }
+        if ($link->kind === 'send_back' && trim((string) $comment) === '') {
+            throw ValidationException::withMessages(['comment' => 'Say why it is being sent back.']);
+        }
+
+        return DB::transaction(function () use ($approvalRequest, $actor, $link, $comment): ApprovalRequest {
+            $request = ApprovalRequest::query()->lockForUpdate()->findOrFail($approvalRequest->getKey());
+            if (! $this->routesFor($request, $actor)->contains('id', $link->id)) {
+                throw new AuthorizationException('You cannot send this document along that line.');
+            }
+
+            $company = app(CompanyContext::class)->requireActiveCompany();
+            $step = $this->currentSteps($request)->first();
+            ApprovalAction::create([
+                'company_id' => $company->id,
+                'request_id' => $request->id,
+                'step_id' => $step->id,
+                'actor_id' => $actor->id,
+                'action' => $link->kind === 'forward' ? ApprovalActionType::Forward : ApprovalActionType::Return,
+                'round' => $request->round,
+                'to_step_id' => $link->target === 'step' ? $link->to_step_id : null,
+                'comment' => $comment,
+                'acted_at' => now(),
+                'signature_snapshot' => $this->signatureSnapshot($actor, $company),
+            ]);
+
+            if ($link->target === 'requester') {
+                $request->status = ApprovalStatus::Returned;
+                $request->completed_at = now();
+                $request->save();
+                $this->syncApprovableStatus($request, $actor);
+            } else {
+                $to = $link->toStep;
+                if (! $to || $this->eligibleUserIds($to, $company, (int) $request->requested_by, $request->context_json ?? [])->isEmpty()) {
+                    throw new LogicException('Nobody can act at the office this line leads to.');
+                }
+                $this->moveTo($request, $to, $actor);
+            }
+
+            app(AuditLogService::class)->record(
+                $company,
+                'approval.routed',
+                $request,
+                [],
+                metadata: ['link_id' => $link->id, 'kind' => $link->kind, 'target' => $link->target, 'comment' => $comment],
+                actor: $actor,
+            );
+
+            return $request->fresh();
+        });
+    }
+
+    /** @return list<int> */
+    public static function idList(?string $value): array
+    {
+        return array_values(array_filter(array_map('intval', explode(',', (string) $value))));
+    }
+
+    /**
+     * The steps holding the document now. On a map that is exactly the office
+     * it was sent to; on a straight list, the steps at the current order that
+     * apply to its amount and context.
+     */
+    private function currentSteps(ApprovalRequest $request): Collection
+    {
+        if ($request->workflow->is_map) {
+            return $request->workflow->steps()->where('step_order', $request->current_step)->get();
+        }
+
+        return $this->applicableSteps(
+            $request->workflow,
+            (string) $request->amount,
+            $request->context_json ?? [],
+        )->where('step_order', $request->current_step)->values();
+    }
+
+    /** Where the approve line out of a step (or out of "raised" when null) leads. */
+    private function followApprove(ApprovalWorkflow $workflow, ?int $fromStepId, string $amount, array $context): array
+    {
+        $links = $workflow->links()
+            ->with('toStep')
+            ->where('kind', 'approve')
+            ->when($fromStepId === null, fn ($q) => $q->whereNull('from_step_id'), fn ($q) => $q->where('from_step_id', $fromStepId))
+            ->get();
+        // Lines with conditions win over plain ones; among equals, the drawing order.
+        $link = $links->filter(fn (ApprovalWorkflowLink $l): bool => ! empty($l->condition_json) && $l->matches($amount, $context))->first()
+            ?? $links->first(fn (ApprovalWorkflowLink $l): bool => empty($l->condition_json));
+
+        if (! $link) {
+            if ($fromStepId === null) {
+                throw new LogicException('No line from "Raised" applies to this document.');
+            }
+
+            return ['target' => 'done', 'step' => null];
+        }
+
+        return ['target' => $link->target, 'step' => $link->target === 'step' ? $link->toStep : null];
+    }
+
+    /**
+     * Walk on past offices that don't apply to this document, or whose only
+     * approver is the person who raised it, until an office that can act (or
+     * the end of the map).
+     */
+    private function land(ApprovalWorkflow $workflow, array $landing, string $amount, array $context, Company $company, int $requesterId): array
+    {
+        $seen = [];
+        while ($landing['target'] === 'step') {
+            $step = $landing['step'];
+            if (! $step || isset($seen[$step->id])) {
+                throw new LogicException('The approval map goes round in a circle.');
+            }
+            $seen[$step->id] = true;
+
+            if ($this->stepApplies($step, $amount, $context)) {
+                if ($this->eligibleUserIds($step, $company, $requesterId, $context)->isNotEmpty()) {
+                    return $landing;
+                }
+                if (! $this->eligibleUserIds($step, $company, $requesterId, $context, false)->contains($requesterId)) {
+                    $label = $step->name ?: "step {$step->id}";
+                    throw new LogicException("Nobody can approve at \"{$label}\" yet: add people to that office.");
+                }
+            }
+            $landing = $this->followApprove($workflow, (int) $step->id, $amount, $context);
+        }
+
+        return $landing;
+    }
+
+    private function moveAlongMap(ApprovalRequest $request, ApprovalWorkflowStep $from, User $actor): void
+    {
+        $company = app(CompanyContext::class)->requireActiveCompany();
+        $amount = (string) $request->amount;
+        $context = $request->context_json ?? [];
+        $landing = $this->land($request->workflow, $this->followApprove($request->workflow, (int) $from->id, $amount, $context), $amount, $context, $company, (int) $request->requested_by);
+
+        if ($landing['target'] === 'step') {
+            $this->moveTo($request, $landing['step'], $actor);
+
+            return;
+        }
+
+        $request->status = $landing['target'] === 'requester' ? ApprovalStatus::Returned : ApprovalStatus::Approved;
+        $request->completed_at = now();
+        $request->save();
+        app(AuditLogService::class)->record(
+            $company,
+            'approval.status_changed',
+            $request,
+            ['status' => ['old' => ApprovalStatus::Pending->value, 'new' => $request->status->value]],
+            actor: $actor,
+        );
+    }
+
+    /** Hand the document to an office; a new round so it can approve again if it had it before. */
+    private function moveTo(ApprovalRequest $request, ApprovalWorkflowStep $to, User $actor): void
+    {
+        $previous = $request->current_step;
+        $request->current_step = (int) $to->step_order;
+        $request->round = (int) $request->round + 1;
+        $request->save();
+        app(AuditLogService::class)->record(
+            app(CompanyContext::class)->requireActiveCompany(),
+            'approval.step_advanced',
+            $request,
+            ['current_step' => ['old' => $previous, 'new' => (int) $to->step_order]],
+            actor: $actor,
+        );
+    }
+
+    private function stepApplies(ApprovalWorkflowStep $step, string $amount, array $context): bool
+    {
+        if ($step->min_amount !== null && bccomp($amount, (string) $step->min_amount, 4) < 0) {
+            return false;
+        }
+        if ($step->max_amount !== null && bccomp($amount, (string) $step->max_amount, 4) > 0) {
+            return false;
+        }
+        foreach ($step->condition_json ?? [] as $key => $value) {
+            if (! array_key_exists($key, $context) || $context[$key] != $value) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * The head of the requester's department: from their staff record, else
+     * the department named on the document, else their line manager.
+     *
+     * @return list<int>
+     */
+    private function departmentHeadIds(?int $requesterId, array $context): array
+    {
+        $employee = $requesterId ? Employee::query()->with(['department.head', 'lineManager'])->where('user_id', $requesterId)->first() : null;
+        $head = $employee?->department?->head;
+        if (! $head && filled($context['department'] ?? null)) {
+            $head = Department::query()->with('head')->where('name', (string) $context['department'])->first()?->head;
+        }
+        $head ??= $employee?->lineManager;
+
+        return $head?->user_id ? [(int) $head->user_id] : [];
     }
 
     private function assertBelongsToCompany(Model $approvable, Company $company): void

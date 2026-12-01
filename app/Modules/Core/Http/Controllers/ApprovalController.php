@@ -6,8 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Modules\Core\Enums\ApprovalActionType;
 use App\Modules\Core\Enums\ApprovalStatus;
-use App\Modules\Core\Models\ApprovalDelegation;
 use App\Modules\Core\Models\ApprovalRequest;
+use App\Modules\Core\Models\ApprovalWorkflowLink;
 use App\Modules\Core\Services\ApprovalWorkflowService;
 use App\Modules\Core\Services\CompanyContext;
 use Carbon\Carbon;
@@ -51,7 +51,8 @@ class ApprovalController extends Controller
             'approvable',
         ]);
         $actor = $request->user();
-        $canAct = app(ApprovalWorkflowService::class)->canAct($approvalRequest, $actor);
+        $service = app(ApprovalWorkflowService::class);
+        $canAct = $service->canAct($approvalRequest, $actor);
         $canView = $canAct
             || (int) $approvalRequest->requested_by === (int) $actor->id
             || $approvalRequest->actions->contains(fn ($action): bool => (int) $action->actor_id === (int) $actor->id);
@@ -82,8 +83,10 @@ class ApprovalController extends Controller
                 'completed_at' => $approvalRequest->completed_at,
                 'workflow' => [
                     'name' => $approvalRequest->workflow->name,
+                    'is_map' => (bool) $approvalRequest->workflow->is_map,
                     'steps' => $approvalRequest->workflow->steps->map(fn ($step): array => [
                         'step_order' => $step->step_order,
+                        'name' => $step->name,
                         'approver_type' => $step->approver_type,
                         'approver_id' => $step->approver_id,
                         'min_amount' => $step->min_amount,
@@ -102,10 +105,20 @@ class ApprovalController extends Controller
                     'acted_at' => $action->acted_at,
                     'actor' => $action->actor->only(['id', 'name']),
                     'step_order' => $action->step->step_order,
+                    'step_name' => $action->step->name,
                     'signature' => $action->signature_snapshot,
                 ]),
             ],
             'canAct' => $canAct,
+            'routes' => $service->routesFor($approvalRequest, $actor)->map(fn (ApprovalWorkflowLink $link): array => [
+                'id' => $link->id,
+                'kind' => $link->kind,
+                'label' => $link->label ?: match (true) {
+                    $link->target === 'requester' => __('Send back to the requester'),
+                    $link->kind === 'send_back' => __('Send back to :office', ['office' => $link->toStep?->name]),
+                    default => __('Forward to :office', ['office' => $link->toStep?->name]),
+                },
+            ])->values(),
             'members' => $company->activeUsers()
                 ->whereNotIn('users.id', [$actor->id, $approvalRequest->requested_by])
                 ->orderBy('name')
@@ -133,6 +146,22 @@ class ApprovalController extends Controller
         );
 
         return back()->with('success', __('Approval action recorded.'));
+    }
+
+    /** Send the document along a send-back or forward line drawn on its map. */
+    public function route(Request $request, ApprovalRequest $approvalRequest): RedirectResponse
+    {
+        $validated = $request->validate([
+            'link_id' => ['required', 'integer'],
+            'comment' => ['nullable', 'string', 'max:5000'],
+        ]);
+        $link = ApprovalWorkflowLink::query()
+            ->where('workflow_id', $approvalRequest->workflow_id)
+            ->findOrFail($validated['link_id']);
+
+        app(ApprovalWorkflowService::class)->route($approvalRequest, $request->user(), $link, $validated['comment'] ?? null);
+
+        return back()->with('success', $link->kind === 'forward' ? __('Forwarded.') : __('Sent back.'));
     }
 
     public function delegate(Request $request, ApprovalRequest $approvalRequest): RedirectResponse

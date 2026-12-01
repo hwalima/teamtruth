@@ -145,6 +145,7 @@ class ErpRoleService
      */
     public const DEFAULT_ROLES = [
         'owner' => 'Owner',
+        'director' => 'CEO / Director',
         'admin' => 'Admin',
         'finance' => 'Finance',
         'manager' => 'Manager',
@@ -235,6 +236,22 @@ class ErpRoleService
                 'erp.invoicing.manage',
                 'erp.approvals.view',
                 'erp.approvals.act',
+                'erp.settings.view',
+            ],
+            // Signs off documents and money; sees everything, changes nothing day to day.
+            'director' => [
+                ...self::BASELINE_PERMISSIONS,
+                'erp.project_management.view',
+                'erp.purchase.view',
+                'erp.sales.view',
+                'erp.inventory.view',
+                'erp.accounting.view',
+                'erp.banking.view',
+                'erp.banking.approve',
+                'erp.invoicing.view',
+                'erp.hrm.view',
+                'erp.hrm.leave.approve',
+                'erp.hrm.timesheet.approve',
                 'erp.settings.view',
             ],
             'manager' => [

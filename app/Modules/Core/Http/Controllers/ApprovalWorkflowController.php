@@ -8,9 +8,15 @@ use App\Models\User;
 use App\Modules\Core\Models\ApprovalRequest;
 use App\Modules\Core\Models\ApprovalWorkflow;
 use App\Modules\Core\Models\Company;
+use App\Modules\Core\Services\ApprovalMapService;
 use App\Modules\Core\Services\AuditLogService;
 use App\Modules\Core\Services\CompanyContext;
 use App\Modules\Core\Services\ErpRoleService;
+use App\Modules\Purchase\Models\PurchaseBill;
+use App\Modules\Purchase\Models\PurchaseOrder;
+use App\Modules\Requisitions\Models\Requisition;
+use App\Modules\Sales\Models\Quotation;
+use App\Modules\Sales\Models\SalesOrder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -27,10 +33,11 @@ class ApprovalWorkflowController extends Controller
         $this->authorizeManagement($request, $company);
 
         return Inertia::render('Erp/Approvals/Workflows', [
-            'workflows' => ApprovalWorkflow::query()->with('steps')->latest()->get()
+            'workflows' => ApprovalWorkflow::query()->with(['steps', 'links'])->latest()->get()
                 ->map(function (ApprovalWorkflow $workflow): array {
                     return [
                         ...$workflow->toArray(),
+                        'graph' => $workflow->is_map ? app(ApprovalMapService::class)->toGraph($workflow) : null,
                         'has_requests' => ApprovalRequest::query()
                             ->where('workflow_id', $workflow->id)
                             ->exists(),
@@ -45,6 +52,14 @@ class ApprovalWorkflowController extends Controller
                 ]),
             'roles' => $this->roleOptions($company),
             'currencies' => Currency::query()->orderBy('code')->get(['code', 'name']),
+            'documentTypes' => [
+                Requisition::class => __('Requisitions'),
+                PurchaseOrder::class => __('Purchase orders'),
+                PurchaseBill::class => __('Supplier bills'),
+                Quotation::class => __('Sales quotations'),
+                SalesOrder::class => __('Sales orders'),
+            ],
+            'requisitionTypes' => Requisition::TYPES,
         ]);
     }
 
@@ -81,10 +96,26 @@ class ApprovalWorkflowController extends Controller
         return back()->with('success', __('Approval workflow created.'));
     }
 
+    /** Create or save a workflow drawn on the map builder. */
+    public function saveMap(Request $request, ?ApprovalWorkflow $workflow = null): RedirectResponse
+    {
+        $company = app(CompanyContext::class)->requireActiveCompany();
+        $this->authorizeManagement($request, $company);
+        $saved = app(ApprovalMapService::class)->save($company, $workflow, $request->all(), $request->user());
+        $message = $workflow && $saved->id !== $workflow->id
+            ? __('Saved as version :v: documents already in progress finish on the old map.', ['v' => $saved->version])
+            : __('Approval map saved.');
+
+        return back()->with('success', $message)->with('saved_workflow_id', $saved->id);
+    }
+
     public function update(Request $request, ApprovalWorkflow $workflow): RedirectResponse
     {
         $company = app(CompanyContext::class)->requireActiveCompany();
         $this->authorizeManagement($request, $company);
+        if ($workflow->is_map) {
+            throw ValidationException::withMessages(['workflow' => __('Edit this workflow on its map.')]);
+        }
         if (ApprovalRequest::query()->where('workflow_id', $workflow->id)->exists()) {
             throw ValidationException::withMessages([
                 'workflow' => __('This workflow cannot be changed after approval requests have been submitted. Create a new workflow version instead.'),

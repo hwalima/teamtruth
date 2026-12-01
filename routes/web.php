@@ -124,6 +124,7 @@ use App\Modules\Core\Http\Controllers\CompanyBrandingController;
 use App\Modules\Core\Http\Controllers\CompanyErpRoleController;
 use App\Modules\Core\Http\Controllers\CompanyMemberController;
 use App\Modules\Core\Http\Controllers\CompanySignatoryController;
+use App\Modules\Core\Http\Controllers\DecisionDeskController;
 use App\Modules\Core\Http\Controllers\ErpDashboardController;
 use App\Modules\Core\Http\Controllers\ExchangeRateController;
 use App\Modules\Core\Http\Controllers\StartController;
@@ -739,10 +740,19 @@ Route::middleware(['auth', 'verified'])->prefix('erp')->name('erp.')->group(func
         Route::patch('approvals/workflows/{workflow}', [ApprovalWorkflowController::class, 'update'])
             ->middleware('erp.permission:erp.approvals.manage')
             ->name('approvals.workflows.update');
+        Route::post('approvals/maps', [ApprovalWorkflowController::class, 'saveMap'])
+            ->middleware('erp.permission:erp.approvals.manage')
+            ->name('approvals.maps.store');
+        Route::put('approvals/maps/{workflow}', [ApprovalWorkflowController::class, 'saveMap'])
+            ->middleware('erp.permission:erp.approvals.manage')
+            ->name('approvals.maps.update');
         Route::delete('approvals/workflows/{workflow}', [ApprovalWorkflowController::class, 'destroy'])
             ->middleware('erp.permission:erp.approvals.manage')
             ->name('approvals.workflows.destroy');
 
+        // The CEO / Director decision desk: everything waiting on them, across their companies.
+        Route::get('decisions', [DecisionDeskController::class, 'index'])->name('decisions.index');
+        Route::post('decisions/{approval}', [DecisionDeskController::class, 'decide'])->whereNumber('approval')->name('decisions.decide');
         Route::get('approvals', [ApprovalController::class, 'index'])
             ->middleware('erp.permission:erp.approvals.view')
             ->name('approvals.index');
@@ -752,6 +762,9 @@ Route::middleware(['auth', 'verified'])->prefix('erp')->name('erp.')->group(func
         Route::post('approvals/{approvalRequest}/actions', [ApprovalController::class, 'act'])
             ->middleware('erp.permission:erp.approvals.act')
             ->name('approvals.act');
+        Route::post('approvals/{approvalRequest}/route', [ApprovalController::class, 'route'])
+            ->middleware('erp.permission:erp.approvals.act')
+            ->name('approvals.route');
         Route::post('approvals/{approvalRequest}/delegate', [ApprovalController::class, 'delegate'])
             ->middleware('erp.permission:erp.approvals.act')
             ->name('approvals.delegate');

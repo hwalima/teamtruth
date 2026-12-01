@@ -19,6 +19,8 @@ class ApprovalAction extends Model
         'step_id',
         'actor_id',
         'action',
+        'round',
+        'to_step_id',
         'comment',
         'acted_at',
         'signature_snapshot',
@@ -30,6 +32,7 @@ class ApprovalAction extends Model
             'action' => ApprovalActionType::class,
             'signature_snapshot' => 'array',
             'acted_at' => 'datetime',
+            'round' => 'integer',
         ];
     }
 
@@ -47,6 +50,11 @@ class ApprovalAction extends Model
     public function step(): BelongsTo
     {
         return $this->belongsTo(ApprovalWorkflowStep::class, 'step_id');
+    }
+
+    public function toStep(): BelongsTo
+    {
+        return $this->belongsTo(ApprovalWorkflowStep::class, 'to_step_id');
     }
 
     public function actor(): BelongsTo

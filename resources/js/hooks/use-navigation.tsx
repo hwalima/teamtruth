@@ -24,6 +24,7 @@ import {
     FileText,
     FileUp,
     FolderOpen,
+    Gavel,
     Gift,
     HeartHandshake,
     HelpCircle,
@@ -333,6 +334,10 @@ export function useNavigation() {
             // Overview: what every staff member uses.
             if (canUseErp('erp.dashboard.view')) {
                 items.push({ title: t('ERP Home'), href: route('erp.dashboard'), icon: Home, group: t('Overview') });
+            }
+            // Directors, owners and anyone who signs money out get the one-page decision desk.
+            if (canUseErp('erp.approvals.act') && canUseErp('erp.banking.approve')) {
+                items.push({ title: t('Decision desk'), href: route('erp.decisions.index'), icon: Gavel, group: t('Overview') });
             }
             if (canUseErp('erp.approvals.view')) {
                 items.push({ title: t('My Approvals'), href: route('erp.approvals.index'), icon: ShieldCheck, group: t('Overview') });

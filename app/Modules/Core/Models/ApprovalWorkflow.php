@@ -16,11 +16,19 @@ class ApprovalWorkflow extends Model
         'approvable_type',
         'currency_code',
         'is_active',
+        'is_map',
+        'version',
     ];
 
     protected function casts(): array
     {
-        return ['is_active' => 'boolean'];
+        return ['is_active' => 'boolean', 'is_map' => 'boolean', 'version' => 'integer'];
+    }
+
+    /** Lines between offices on an approval map, in the order they are tried. */
+    public function links(): HasMany
+    {
+        return $this->hasMany(ApprovalWorkflowLink::class, 'workflow_id')->orderBy('sort')->orderBy('id');
     }
 
     public function steps(): HasMany

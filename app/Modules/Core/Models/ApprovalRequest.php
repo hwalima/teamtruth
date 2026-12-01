@@ -21,6 +21,7 @@ class ApprovalRequest extends Model
         'workflow_id',
         'status',
         'current_step',
+        'round',
         'amount',
         'currency_code',
         'context_json',
@@ -36,6 +37,7 @@ class ApprovalRequest extends Model
             'amount' => 'decimal:4',
             'context_json' => 'array',
             'current_step' => 'integer',
+            'round' => 'integer',
             'submitted_at' => 'datetime',
             'completed_at' => 'datetime',
         ];

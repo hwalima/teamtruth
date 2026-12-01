@@ -14,6 +14,7 @@ class ApprovalWorkflowStep extends Model
         'company_id',
         'workflow_id',
         'step_order',
+        'name',
         'approver_type',
         'approver_id',
         'min_amount',
@@ -21,6 +22,8 @@ class ApprovalWorkflowStep extends Model
         'condition_json',
         'require_all',
         'sla_hours',
+        'pos_x',
+        'pos_y',
     ];
 
     protected function casts(): array
@@ -32,6 +35,8 @@ class ApprovalWorkflowStep extends Model
             'require_all' => 'boolean',
             'sla_hours' => 'integer',
             'step_order' => 'integer',
+            'pos_x' => 'integer',
+            'pos_y' => 'integer',
         ];
     }
 
