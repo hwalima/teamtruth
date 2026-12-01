@@ -2,6 +2,7 @@
 
 namespace App\Modules\Banking\Services\Sms;
 
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 
 /**
@@ -14,6 +15,27 @@ class OmniflexClient
     public function isConfigured(): bool
     {
         return filled(config('services.omniflex.key'));
+    }
+
+    /** Credits left on the Omniflex account (1 credit = 1 SMS part), or null when it can't be read. Cached for five minutes. */
+    public function balance(): ?float
+    {
+        if (! $this->isConfigured()) {
+            return null;
+        }
+
+        return Cache::remember('omniflex.balance', 300, function (): ?float {
+            try {
+                $response = Http::withToken((string) config('services.omniflex.key'))->acceptJson()->timeout(8)
+                    ->get(rtrim((string) config('services.omniflex.url'), '/').'/account-balance');
+            } catch (\Throwable) {
+                return null;
+            }
+            // The documented answer is a list: [{ "balance": 842, … }].
+            $balance = $response->successful() ? ($response->json('0.balance') ?? $response->json('balance')) : null;
+
+            return is_numeric($balance) ? (float) $balance : null;
+        });
     }
 
     /** @return array{status: 'sent'|'held'|'failed'|'skipped', response: string} */

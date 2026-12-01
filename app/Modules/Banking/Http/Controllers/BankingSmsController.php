@@ -38,12 +38,19 @@ class BankingSmsController extends Controller
                 ->where(fn ($q) => $q->whereNull('company_id')->orWhereIn('company_id', $ids))
                 ->latest('id')->limit(50)->get()
                 ->map(fn (SmsMessage $m) => [
-                    ...$m->only(['id', 'event', 'phone', 'body', 'status', 'wording', 'response']),
+                    ...$m->only(['id', 'event', 'phone', 'body', 'status', 'delivery_status', 'wording', 'response']),
+                    'delivery_at' => $m->delivery_at?->toIso8601String(),
                     'recipient' => $m->recipient?->name,
                     'sent_at' => $m->created_at?->toIso8601String(),
                 ]),
             'companies' => $this->access->companies($request->user(), 'erp.banking.alerts')->map->only(['id', 'name'])->values(),
-            'gateway' => ['configured' => $sms->isConfigured(), 'ai' => (bool) config('services.omniflex.ai_wording') && $ai->isConfigured()],
+            'gateway' => [
+                'configured' => $sms->isConfigured(),
+                'ai' => (bool) config('services.omniflex.ai_wording') && $ai->isConfigured(),
+                'balance' => $sms->balance(),
+                'webhook' => filled(config('services.omniflex.webhook_secret')),
+                'webhook_url' => route('webhooks.omniflex'),
+            ],
         ]);
     }
 

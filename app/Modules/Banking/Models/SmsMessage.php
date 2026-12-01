@@ -11,7 +11,12 @@ class SmsMessage extends Model
 {
     protected $table = 'banking_sms_messages';
 
-    protected $fillable = ['recipient_id', 'company_id', 'event', 'phone', 'body', 'status', 'wording', 'response', 'subject_type', 'subject_id'];
+    protected $fillable = ['recipient_id', 'company_id', 'event', 'phone', 'body', 'status', 'delivery_status', 'delivery_at', 'provider_log_id', 'wording', 'response', 'subject_type', 'subject_id'];
+
+    protected function casts(): array
+    {
+        return ['delivery_at' => 'datetime'];
+    }
 
     public function recipient(): BelongsTo
     {

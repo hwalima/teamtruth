@@ -13,10 +13,12 @@ use App\Modules\Core\Services\CompanyContext;
 use App\Modules\Core\Services\ErpRoleService;
 use App\Services\Mzitshwa\AiClient;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\Client\Request;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Testing\TestResponse;
 
 const SMS_SIGNATURE = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 
@@ -67,7 +69,7 @@ beforeEach(function () {
     config(['services.omniflex.key' => 'test-key', 'services.omniflex.url' => 'https://sms.example.test/api', 'services.omniflex.ai_wording' => false]);
     // Each test can change what the gateway answers through $this->smsReply.
     $this->smsReply = fn () => Http::response(['ok' => true, 'econet' => 1, 'netone' => 0]);
-    Http::fake(['sms.example.test/*' => fn () => ($this->smsReply)()]);
+    Http::fake(['sms.example.test/*' => fn ($request) => ($this->smsReply)($request)]);
     $this->travelTo(CarbonImmutable::parse('2026-12-01 10:15:00', 'UTC')); // 12:15 in Harare
 
     $this->owner = User::factory()->create(['name' => 'Olive Owner']);
@@ -243,4 +245,61 @@ test('an account statement opens on today, with the full history one click away'
 
     $this->get(route('erp.banking.accounts.show', [$this->account, 'full' => 1]))->assertInertia(fn ($page) => $page
         ->where('statement.from', '2026-10-01')->count('statement.lines', 2));
+});
+
+function omniflexReport(string $event, string $phone, string $logId, ?string $secret = 'hook-secret', ?string $signature = null): TestResponse
+{
+    $body = json_encode(['event' => $event, 'data' => ['campaign_id' => 'cmp_sample', 'phone' => $phone, 'log_id' => $logId], 'timestamp' => '2026-12-01T10:20:00.000Z']);
+    $signature ??= hash_hmac('sha256', $body, (string) $secret);
+
+    return test()->call('POST', route('webhooks.omniflex'), [], [], [], ['CONTENT_TYPE' => 'application/json', 'HTTP_X_OMNIFLEX_SIGNATURE' => $signature], $body);
+}
+
+test('signed Omniflex delivery reports mark the latest text to that phone delivered or not delivered', function () {
+    config(['services.omniflex.webhook_secret' => 'hook-secret']);
+    smsRecipient();
+    smsRecipient(['name' => 'Sample Finance Lead', 'phone' => '263710000002']);
+    foreach (['250', '300'] as $amount) {
+        $this->post(route('erp.banking.transactions.store', $this->account), ['direction' => 'credit', 'transaction_date' => '2026-12-01', 'amount' => $amount])->assertSessionHasNoErrors();
+    }
+    [$older, $latest] = SmsMessage::query()->where('phone', '263770000001')->orderBy('id')->get()->all();
+
+    // Forged or unsigned reports are refused and change nothing.
+    omniflexReport('message.delivered', '263770000001', 'log_1', signature: str_repeat('0', 64))->assertUnauthorized();
+    $this->postJson(route('webhooks.omniflex'), ['event' => 'message.delivered', 'data' => ['phone' => '263770000001']])->assertUnauthorized();
+    expect($latest->refresh()->delivery_status)->toBeNull();
+
+    omniflexReport('message.delivered', '263770000001', 'log_1')->assertOk()->assertJson(['matched' => true]);
+    expect($latest->refresh()->delivery_status)->toBe('delivered')
+        ->and($latest->provider_log_id)->toBe('log_1')
+        ->and($older->refresh()->delivery_status)->toBeNull();
+
+    // The next report for that phone goes to the older text; a later failure for log_1 updates the same text.
+    omniflexReport('message.delivered', '263770000001', 'log_2')->assertOk();
+    omniflexReport('message.failed', '263770000001', 'log_1')->assertOk();
+    expect($older->refresh()->delivery_status)->toBe('delivered')
+        ->and($latest->refresh()->delivery_status)->toBe('failed');
+
+    // Someone else's number on the same Omniflex account is acknowledged and ignored.
+    omniflexReport('message.delivered', '263779999999', 'log_9')->assertOk()->assertJson(['matched' => false]);
+    expect(SmsMessage::query()->where('phone', '263710000002')->whereNotNull('delivery_status')->count())->toBe(0);
+
+    $page = $this->get(route('erp.banking.sms.index'))->viewData('page')['props'];
+    expect(collect($page['messages'])->firstWhere('id', $latest->id)['delivery_status'])->toBe('failed')
+        ->and($page['gateway']['webhook'])->toBeTrue();
+
+    // Without a secret on the server, nothing is trusted.
+    config(['services.omniflex.webhook_secret' => null]);
+    omniflexReport('message.delivered', '263710000002', 'log_3', secret: '')->assertUnauthorized();
+});
+
+test('the SMS alerts screen shows the Omniflex credit left', function () {
+    $this->smsReply = fn (Request $request) => str_ends_with($request->url(), '/account-balance')
+        ? Http::response([['balance' => 842]])
+        : Http::response(['ok' => true]);
+
+    $page = $this->get(route('erp.banking.sms.index'))->assertOk()->viewData('page')['props'];
+    expect($page['gateway']['balance'])->toBe(842.0)
+        ->and($page['gateway']['webhook_url'])->toEndWith('/webhooks/omniflex');
+    Http::assertSent(fn ($request) => $request->method() === 'GET' && $request->hasHeader('Authorization', 'Bearer test-key'));
 });

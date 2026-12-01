@@ -115,6 +115,7 @@ use App\Modules\Banking\Http\Controllers\BankingController;
 use App\Modules\Banking\Http\Controllers\BankingDashboardController;
 use App\Modules\Banking\Http\Controllers\BankingSmsController;
 use App\Modules\Banking\Http\Controllers\FundRequestController;
+use App\Modules\Banking\Http\Controllers\OmniflexWebhookController;
 use App\Modules\Banking\Http\Controllers\StatementExportController;
 use App\Modules\Banking\Http\Controllers\StatementImportController;
 use App\Modules\Core\Http\Controllers\ApprovalController;
@@ -1157,6 +1158,9 @@ Route::withoutMiddleware(['web', VerifyCsrfToken::class])->group(function () {
 // Public form submission routes
 
 // Route::post('/api/public/verify-password', [PublicVCardController::class, 'verifyPassword'])->name('public.vcard.verify-password');
+
+// Omniflex SMS delivery reports (public, signed with the webhook secret)
+Route::post('webhooks/omniflex', OmniflexWebhookController::class)->name('webhooks.omniflex');
 
 // Cashfree webhook (public route)
 Route::post('cashfree/webhook', [CashfreeController::class, 'webhook'])->name('cashfree.webhook');

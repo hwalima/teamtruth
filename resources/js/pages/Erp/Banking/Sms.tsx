@@ -25,6 +25,8 @@ type Message = {
     phone: string;
     body: string;
     status: string;
+    delivery_status: 'delivered' | 'failed' | null;
+    delivery_at: string | null;
     wording: string;
     response: string | null;
     recipient: string | null;
@@ -35,7 +37,7 @@ type Props = {
     recipients: Recipient[];
     messages: Message[];
     companies: { id: number; name: string }[];
-    gateway: { configured: boolean; ai: boolean };
+    gateway: { configured: boolean; ai: boolean; balance: number | null; webhook: boolean; webhook_url: string };
 };
 
 const events: Record<string, string> = {
@@ -50,6 +52,15 @@ const events: Record<string, string> = {
 };
 
 const statusLabels: Record<string, string> = { sent: 'Sent', held: 'Held by Omniflex', failed: 'Failed', skipped: 'Not sent' };
+
+/** What the network finally said once the webhook reports it; until then, what Omniflex said when the text was handed over. */
+const statusBadge = (m: Message) => {
+    if (m.delivery_status === 'delivered') return { value: 'approved', label: 'Delivered' };
+    if (m.delivery_status === 'failed') return { value: 'rejected', label: 'Not delivered' };
+    return { value: m.status === 'sent' ? 'open' : m.status === 'held' ? 'pending' : 'rejected', label: statusLabels[m.status] ?? m.status };
+};
+
+const LOW_CREDIT = 50;
 
 /** 263771234567 → +263 77 123 4567 */
 const prettyPhone = (phone: string) => (/^263\d{9}$/.test(phone) ? `+263 ${phone.slice(3, 5)} ${phone.slice(5, 8)} ${phone.slice(8)}` : phone);
@@ -92,6 +103,41 @@ export default function BankingSms({ recipients, messages, companies, gateway }:
                 <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
                     Texts are not being sent yet: add <code className="font-mono">OMNIFLEX_API_KEY</code> to the server’s .env file. Until then each
                     alert is listed below as “Not sent”.
+                </div>
+            )}
+
+            {gateway.configured && (
+                <div className="grid gap-3 sm:grid-cols-2">
+                    <div
+                        className={`rounded-xl border p-4 ${gateway.balance !== null && gateway.balance < LOW_CREDIT ? 'border-rose-300 bg-rose-50 text-rose-900 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-200' : ''}`}
+                    >
+                        <div className="text-muted-foreground text-xs">Omniflex credit</div>
+                        <div className="mt-1 text-2xl font-semibold tabular-nums">
+                            {gateway.balance === null ? '—' : gateway.balance.toLocaleString()}
+                        </div>
+                        <div className="text-muted-foreground mt-1 text-xs">
+                            {gateway.balance === null
+                                ? 'Could not read the balance from Omniflex just now.'
+                                : gateway.balance < LOW_CREDIT
+                                  ? 'Running low: top up in Omniflex before alerts stop going out.'
+                                  : 'One credit is one SMS part of 160 characters; most alerts use two.'}
+                        </div>
+                    </div>
+                    <div className="rounded-xl border p-4">
+                        <div className="text-muted-foreground text-xs">Delivery reports</div>
+                        <div className="mt-1 font-semibold">{gateway.webhook ? 'On' : 'Not set up'}</div>
+                        <div className="text-muted-foreground mt-1 text-xs break-all">
+                            {gateway.webhook ? (
+                                'Texts show Delivered or Not delivered once the network reports back.'
+                            ) : (
+                                <>
+                                    In Omniflex, Settings → Webhooks, register <code className="font-mono">{gateway.webhook_url}</code> with both
+                                    events, then put the secret it shows in the server .env as{' '}
+                                    <code className="font-mono">OMNIFLEX_WEBHOOK_SECRET</code>.
+                                </>
+                            )}
+                        </div>
+                    </div>
                 </div>
             )}
 
@@ -172,10 +218,12 @@ export default function BankingSms({ recipients, messages, companies, gateway }:
                                             {m.wording === 'ai' && <span className="text-muted-foreground ml-1 text-xs">(AI wording)</span>}
                                         </td>
                                         <td className="py-2 whitespace-nowrap" title={m.response ?? undefined}>
-                                            <StatusBadge
-                                                value={m.status === 'sent' ? 'approved' : m.status === 'held' ? 'pending' : 'rejected'}
-                                                label={statusLabels[m.status] ?? m.status}
-                                            />
+                                            <StatusBadge {...statusBadge(m)} />
+                                            {m.delivery_at && (
+                                                <div className="text-muted-foreground mt-1 text-xs">
+                                                    {new Date(m.delivery_at).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })}
+                                                </div>
+                                            )}
                                         </td>
                                     </tr>
                                 ))}

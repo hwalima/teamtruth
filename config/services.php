@@ -46,6 +46,8 @@ return [
         'key' => env('OMNIFLEX_API_KEY'),
         'url' => env('OMNIFLEX_URL', 'https://omniflex.co.zw/api'),
         'sender_id' => env('OMNIFLEX_SENDER_ID'),
+        // Shown once when the webhook is registered in Omniflex (Settings → Webhooks).
+        'webhook_secret' => env('OMNIFLEX_WEBHOOK_SECRET'),
         'ai_wording' => (bool) env('OMNIFLEX_AI_WORDING', true),
     ],
 
