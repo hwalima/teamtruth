@@ -7,6 +7,8 @@ use App\Modules\Core\Models\ApprovalRequest;
 use App\Modules\Core\Models\ApprovalWorkflow;
 use App\Modules\Core\Models\ApprovalWorkflowLink;
 use App\Modules\Core\Models\Company;
+use App\Modules\Requisitions\Models\Requisition;
+use App\Modules\Requisitions\Services\RequisitionTypeService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
@@ -49,6 +51,7 @@ class ApprovalMapService
             if ($data['is_active']) {
                 ApprovalWorkflow::query()
                     ->where('approvable_type', $data['approvable_type'])
+                    ->where(fn ($q) => $data['applies_to'] === null ? $q->whereNull('applies_to') : $q->where('applies_to', $data['applies_to']))
                     ->where('is_active', true)
                     ->when($workflow, fn ($q) => $q->whereKeyNot($workflow->id))
                     ->update(['is_active' => false]);
@@ -57,6 +60,7 @@ class ApprovalMapService
             $attributes = [
                 'name' => $data['name'],
                 'approvable_type' => $data['approvable_type'],
+                'applies_to' => $data['applies_to'],
                 'currency_code' => $data['currency_code'],
                 'is_active' => $data['is_active'],
                 'is_map' => true,
@@ -147,6 +151,7 @@ class ApprovalMapService
         $v = Validator::make($input, [
             'name' => ['required', 'string', 'max:255'],
             'approvable_type' => ['required', 'string', 'max:255'],
+            'applies_to' => ['nullable', 'string', 'max:40'],
             'currency_code' => ['nullable', 'string', 'size:3', Rule::exists('currencies', 'code')],
             'is_active' => ['required', 'boolean'],
             'nodes' => ['required', 'array', 'min:1', 'max:30'],
@@ -244,6 +249,12 @@ class ApprovalMapService
             $errors['currency_code'] = 'Choose the currency the amounts on this map are in.';
         }
 
+        $appliesTo = filled($data['applies_to'] ?? null) ? (string) $data['applies_to'] : null;
+        if ($appliesTo !== null && ($data['approvable_type'] !== Requisition::class
+            || ! array_key_exists($appliesTo, app(RequisitionTypeService::class)->labels($company)))) {
+            $errors['applies_to'] = 'Choose one of this company\'s requisition types.';
+        }
+
         if ($errors) {
             throw ValidationException::withMessages($errors);
         }
@@ -251,6 +262,7 @@ class ApprovalMapService
         return [
             'name' => $data['name'],
             'approvable_type' => $data['approvable_type'],
+            'applies_to' => $appliesTo,
             'currency_code' => empty($data['currency_code']) ? null : strtoupper($data['currency_code']),
             'is_active' => (bool) $data['is_active'],
             'nodes' => $nodes,

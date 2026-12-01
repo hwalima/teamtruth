@@ -56,6 +56,7 @@ type Workflow = {
     id: number;
     name: string;
     approvable_type: string;
+    applies_to: string | null;
     currency_code: string | null;
     is_active: boolean;
     is_map: boolean;
@@ -73,6 +74,19 @@ type Props = {
     currencies: { code: string; name: string }[];
     documentTypes: Record<string, string>;
     requisitionTypes: Record<string, string>;
+    canManageTypes?: boolean;
+};
+
+/** Which documents a workflow is for: the document kind and, for requisitions, optionally one type. */
+const isRequisition = (type: string) => type.endsWith('\\Requisition');
+const usedForLabel = (
+    w: { approvable_type: string; applies_to: string | null },
+    documentTypes: Record<string, string>,
+    requisitionTypes: Record<string, string>,
+) => {
+    const base = documentTypes[w.approvable_type] ?? w.approvable_type.split('\\').pop() ?? '';
+    if (!isRequisition(w.approvable_type)) return base;
+    return w.applies_to ? `${base} – ${requisitionTypes[w.applies_to] ?? w.applies_to}` : `${base} – all types`;
 };
 
 /** What an office box carries on the canvas. */
@@ -103,7 +117,13 @@ export default function Workflows(props: Props) {
                 </Button>
             </header>
 
-            <WorkflowList workflows={props.workflows} documentTypes={props.documentTypes} openId={openId} onOpen={setOpenId} />
+            <WorkflowList
+                workflows={props.workflows}
+                documentTypes={props.documentTypes}
+                requisitionTypes={props.requisitionTypes}
+                openId={openId}
+                onOpen={setOpenId}
+            />
 
             {openId !== null && (
                 <ReactFlowProvider key={String(openId)}>
@@ -117,11 +137,13 @@ export default function Workflows(props: Props) {
 function WorkflowList({
     workflows,
     documentTypes,
+    requisitionTypes,
     openId,
     onOpen,
 }: {
     workflows: Workflow[];
     documentTypes: Record<string, string>;
+    requisitionTypes: Record<string, string>;
     openId: number | 'new' | null;
     onOpen: (id: number) => void;
 }) {
@@ -147,7 +169,7 @@ function WorkflowList({
                             </span>
                         </div>
                         <p className="text-muted-foreground mt-1 text-xs">
-                            {documentTypes[w.approvable_type] ?? w.approvable_type.split('\\').pop()} · {w.steps.length} office
+                            {usedForLabel(w, documentTypes, requisitionTypes)} · {w.steps.length} office
                             {w.steps.length === 1 ? '' : 's'}
                             {w.version > 1 ? ` · version ${w.version}` : ''}
                             {w.is_map ? '' : ' · simple list'}
@@ -217,6 +239,7 @@ function Builder({
     currencies,
     documentTypes,
     requisitionTypes,
+    canManageTypes,
     onClose,
 }: Props & { workflow?: Workflow; onClose: () => void }) {
     const { errors } = usePage<{ errors: Record<string, string> }>().props;
@@ -224,6 +247,7 @@ function Builder({
     const [meta, setMeta] = useState({
         name: workflow?.name ?? 'Requisition approvals',
         approvable_type: workflow?.approvable_type ?? Object.keys(documentTypes)[0],
+        applies_to: workflow?.applies_to ?? '',
         currency_code: workflow?.currency_code ?? '',
         is_active: workflow?.is_active ?? true,
     });
@@ -348,6 +372,7 @@ function Builder({
         const offices = nodes.filter((n) => n.type === 'office');
         const payload = {
             ...meta,
+            applies_to: isRequisition(meta.approvable_type) && meta.applies_to ? meta.applies_to : null,
             currency_code: meta.currency_code || null,
             nodes: offices.map((n) => {
                 const d = n.data as OfficeData;
@@ -395,17 +420,38 @@ function Builder({
                     <Input value={meta.name} onChange={(e) => setMeta({ ...meta, name: e.target.value })} />
                 </label>
                 <label className="space-y-1 text-sm">
-                    <span className="text-muted-foreground">Used for</span>
+                    <span className="text-muted-foreground flex justify-between gap-2">
+                        Used for
+                        {canManageTypes && (
+                            <a href={route('erp.settings.requisition-types.index')} className="text-primary text-xs underline">
+                                Edit requisition types
+                            </a>
+                        )}
+                    </span>
                     <select
                         className="border-input bg-background h-9 w-full rounded-md border px-2 text-sm"
-                        value={meta.approvable_type}
-                        onChange={(e) => setMeta({ ...meta, approvable_type: e.target.value })}
+                        value={meta.applies_to ? `${meta.approvable_type}::${meta.applies_to}` : meta.approvable_type}
+                        onChange={(e) => {
+                            const [type, only = ''] = e.target.value.split('::');
+                            setMeta({ ...meta, approvable_type: type, applies_to: only });
+                        }}
                     >
-                        {Object.entries(documentTypes).map(([value, label]) => (
-                            <option key={value} value={value}>
-                                {label}
-                            </option>
-                        ))}
+                        {Object.entries(documentTypes).map(([value, label]) =>
+                            isRequisition(value) ? (
+                                <optgroup key={value} label={label}>
+                                    <option value={value}>{label} – all types</option>
+                                    {Object.entries(requisitionTypes).map(([key, name]) => (
+                                        <option key={key} value={`${value}::${key}`}>
+                                            {label} – {name}
+                                        </option>
+                                    ))}
+                                </optgroup>
+                            ) : (
+                                <option key={value} value={value}>
+                                    {label}
+                                </option>
+                            ),
+                        )}
                     </select>
                 </label>
                 <label className="space-y-1 text-sm">

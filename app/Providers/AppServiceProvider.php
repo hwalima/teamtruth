@@ -22,6 +22,7 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->app->singleton(\App\Services\WebhookService::class);
         $this->app->scoped(\App\Modules\Core\Services\CompanyContext::class);
+        $this->app->scoped(\App\Modules\Requisitions\Services\RequisitionTypeService::class);
         $this->app->bind(\App\Modules\Invoicing\Services\FiscalDeviceInterface::class, \App\Modules\Invoicing\Services\NullFiscalDevice::class);
     }
 

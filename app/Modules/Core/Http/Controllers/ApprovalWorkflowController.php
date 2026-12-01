@@ -15,6 +15,7 @@ use App\Modules\Core\Services\ErpRoleService;
 use App\Modules\Purchase\Models\PurchaseBill;
 use App\Modules\Purchase\Models\PurchaseOrder;
 use App\Modules\Requisitions\Models\Requisition;
+use App\Modules\Requisitions\Services\RequisitionTypeService;
 use App\Modules\Sales\Models\Quotation;
 use App\Modules\Sales\Models\SalesOrder;
 use Illuminate\Http\RedirectResponse;
@@ -59,7 +60,8 @@ class ApprovalWorkflowController extends Controller
                 Quotation::class => __('Sales quotations'),
                 SalesOrder::class => __('Sales orders'),
             ],
-            'requisitionTypes' => Requisition::TYPES,
+            'requisitionTypes' => app(RequisitionTypeService::class)->labels($company),
+            'canManageTypes' => app(ErpRoleService::class)->allows($company, $request->user(), 'erp.requisitions.manage'),
         ]);
     }
 
@@ -286,6 +288,7 @@ class ApprovalWorkflowController extends Controller
     ): void {
         $workflows = ApprovalWorkflow::query()
             ->where('approvable_type', $approvableType)
+            ->whereNull('applies_to')
             ->where('is_active', true)
             ->when($exceptId !== null, fn ($query) => $query->whereKeyNot($exceptId))
             ->get();

@@ -10,6 +10,7 @@ use App\Modules\Core\Models\Concerns\HasApprovals;
 use App\Modules\Requisitions\Enums\RequisitionStatus;
 use App\Modules\Requisitions\Models\ErpBudget\ErpBudget;
 use App\Modules\Requisitions\Services\BudgetService;
+use App\Modules\Requisitions\Services\RequisitionTypeService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -47,6 +48,16 @@ class Requisition extends Model
         'project_id',
         'budget_id',
     ];
+
+    /** The type's name as this company calls it. */
+    public function typeLabel(): string
+    {
+        $company = $this->company;
+
+        return $company
+            ? app(RequisitionTypeService::class)->label($company, $this->requisition_type)
+            : (self::TYPES[$this->requisition_type] ?? (string) $this->requisition_type);
+    }
 
     protected function casts(): array
     {

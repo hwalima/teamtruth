@@ -10,13 +10,14 @@ use App\Modules\Core\Models\Company;
 use App\Modules\Core\Services\ApprovalWorkflowService;
 use App\Modules\Core\Services\AuditLogService;
 use App\Modules\Core\Services\CompanyContext;
-use App\Modules\Core\Services\ErpRoleService;
 use App\Modules\Core\Services\DocumentRenderer;
+use App\Modules\Core\Services\ErpRoleService;
 use App\Modules\Requisitions\Enums\RequisitionStatus;
 use App\Modules\Requisitions\Models\ErpBudget\ErpBudget;
 use App\Modules\Requisitions\Models\Requisition;
 use App\Modules\Requisitions\Models\RequisitionAttachment;
 use App\Modules\Requisitions\Services\RequisitionService;
+use App\Modules\Requisitions\Services\RequisitionTypeService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -43,7 +44,7 @@ class RequisitionController extends Controller
                 'id' => $requisition->id,
                 'document_number' => $requisition->document_number,
                 'requisition_type' => $requisition->requisition_type,
-                'type_label' => Requisition::TYPES[$requisition->requisition_type] ?? $requisition->requisition_type,
+                'type_label' => $requisition->typeLabel(),
                 'status' => $requisition->status->value,
                 'requester' => $requisition->requester->name,
                 'department' => $requisition->department,
@@ -58,7 +59,7 @@ class RequisitionController extends Controller
             'requisitions' => $requisitions,
             'canCreate' => true,
             'canViewAll' => $canViewAll,
-            'types' => Requisition::TYPES,
+            'types' => app(RequisitionTypeService::class)->labels($company),
         ]);
     }
 
@@ -69,7 +70,7 @@ class RequisitionController extends Controller
 
         return Inertia::render('Erp/Requisitions/Form', [
             'requisition' => null,
-            'types' => Requisition::TYPES,
+            'types' => app(RequisitionTypeService::class)->options($company),
             'currencies' => Currency::query()->orderBy('code')->get(['code', 'name']),
             'projects' => Project::query()
                 ->where('workspace_id', $company->workspace_id ?? 0)
@@ -90,7 +91,7 @@ class RequisitionController extends Controller
     {
         $company = app(CompanyContext::class)->requireActiveCompany();
         $this->assertActiveMember($request->user(), $company);
-        $validated = $this->validateRequisition($request);
+        $validated = $this->validateRequisition($request, $company);
         $attributes = $this->attributes($validated);
         $attributes['project_id'] = $validated['project_id'] ?? null;
         $attributes['budget_id'] = $validated['budget_id'] ?? null;
@@ -118,7 +119,7 @@ class RequisitionController extends Controller
                     'required_by', 'priority', 'justification', 'currency_code', 'estimated_total',
                     'submitted_at', 'created_at', 'project_id', 'budget_id',
                 ]),
-                'type_label' => Requisition::TYPES[$requisition->requisition_type] ?? $requisition->requisition_type,
+                'type_label' => $requisition->typeLabel(),
                 'requester' => $requisition->requester->only(['id', 'name', 'email']),
                 'project' => $requisition->project ? ['id' => $requisition->project->id, 'title' => $requisition->project->title] : null,
                 'budget' => $requisition->budget ? ['id' => $requisition->budget->id, 'name' => $requisition->budget->name, 'code' => $requisition->budget->code] : null,
@@ -161,7 +162,7 @@ class RequisitionController extends Controller
                     'item', 'description', 'quantity', 'unit', 'estimated_unit_price', 'gl_account', 'budget_line',
                 ])),
             ],
-            'types' => Requisition::TYPES,
+            'types' => app(RequisitionTypeService::class)->options($requisition->company, $requisition->requisition_type),
             'currencies' => Currency::query()->orderBy('code')->get(['code', 'name']),
             'projects' => Project::query()
                 ->where('workspace_id', $requisition->company->workspace_id ?? 0)
@@ -180,7 +181,7 @@ class RequisitionController extends Controller
 
     public function update(Request $request, Requisition $requisition, RequisitionService $service): RedirectResponse
     {
-        $validated = $this->validateRequisition($request);
+        $validated = $this->validateRequisition($request, $requisition->company, $requisition->requisition_type);
         $attributes = $this->attributes($validated);
         $attributes['project_id'] = $validated['project_id'] ?? null;
         $attributes['budget_id'] = $validated['budget_id'] ?? null;
@@ -256,7 +257,7 @@ class RequisitionController extends Controller
         $pdf = $renderer->render(
             $requisition,
             'pdf.documents.requisition',
-            ['documentType' => Requisition::TYPES[$requisition->requisition_type] ?? $requisition->requisition_type],
+            ['documentType' => $requisition->typeLabel()],
         );
 
         $filename = Str::slug(str_replace(['/', '\\'], '-', $requisition->document_number)).'.pdf';
@@ -270,10 +271,10 @@ class RequisitionController extends Controller
         );
     }
 
-    private function validateRequisition(Request $request): array
+    private function validateRequisition(Request $request, Company $company, ?string $keepType = null): array
     {
         return $request->validate([
-            'requisition_type' => ['required', Rule::in(array_keys(Requisition::TYPES))],
+            'requisition_type' => ['required', Rule::in(array_keys(app(RequisitionTypeService::class)->options($company, $keepType)))],
             'department' => ['nullable', 'string', 'max:120'],
             'cost_center' => ['nullable', 'string', 'max:120'],
             'required_by' => ['nullable', 'date', 'after_or_equal:today'],

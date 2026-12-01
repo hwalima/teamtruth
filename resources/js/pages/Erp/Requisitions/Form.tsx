@@ -43,7 +43,7 @@ const blankLine = (): Line => ({
 
 export default function Form({ requisition, types, currencies }: Props) {
     const form = useForm({
-        requisition_type: requisition?.requisition_type ?? 'purchase',
+        requisition_type: requisition?.requisition_type ?? ('purchase' in types ? 'purchase' : (Object.keys(types)[0] ?? '')),
         department: requisition?.department ?? '',
         cost_center: requisition?.cost_center ?? '',
         required_by: requisition?.required_by ?? '',

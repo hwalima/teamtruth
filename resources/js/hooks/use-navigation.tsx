@@ -590,6 +590,9 @@ export function useNavigation() {
             if (canUseErp('erp.settings.view') && canUseErp('erp.approvals.manage')) {
                 items.push({ title: t('Approval Workflows'), href: route('erp.approvals.workflows.index'), icon: CheckSquare, group: admin });
             }
+            if (canUseErp('erp.requisitions.manage')) {
+                items.push({ title: t('Requisition Types'), href: route('erp.settings.requisition-types.index'), icon: CheckSquare, group: admin });
+            }
             if (canUseErp('erp.settings.view')) {
                 items.push({
                     title: t('Documents & Branding'),

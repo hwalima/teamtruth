@@ -4,9 +4,6 @@ namespace App\Modules\Requisitions\Services;
 
 use App\Modules\Core\Models\Company;
 use App\Modules\Requisitions\Models\Requisition;
-use App\Modules\Requisitions\Models\RequisitionLine;
-use Carbon\CarbonImmutable;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 class RequisitionReportService
@@ -34,6 +31,7 @@ class RequisitionReportService
         $byApprover = $requisitions->groupBy(function (Requisition $req) {
             $approval = $req->approvalRequests()->whereIn('status', ['pending', 'returned'])->latest()->first();
             $currentAction = $approval?->actions()->whereNull('acted_at')->first();
+
             return $currentAction?->actor?->name ?? 'No Approver Assigned';
         });
 
@@ -46,7 +44,7 @@ class RequisitionReportService
                     'id' => $r->id,
                     'document_number' => $r->document_number,
                     'type' => $r->requisition_type,
-                    'type_label' => Requisition::TYPES[$r->requisition_type] ?? $r->requisition_type,
+                    'type_label' => $r->typeLabel(),
                     'requester' => $r->requester->name ?? 'N/A',
                     'department' => $r->department,
                     'estimated_total' => $r->estimated_total,
@@ -108,7 +106,7 @@ class RequisitionReportService
                 'id' => $req->id,
                 'document_number' => $req->document_number,
                 'type' => $req->requisition_type,
-                'type_label' => Requisition::TYPES[$req->requisition_type] ?? $req->requisition_type,
+                'type_label' => $req->typeLabel(),
                 'status' => $req->status->value,
                 'requester' => $req->requester->name ?? 'N/A',
                 'department' => $req->department,
@@ -163,7 +161,7 @@ class RequisitionReportService
                     'id' => $r->id,
                     'document_number' => $r->document_number,
                     'type' => $r->requisition_type,
-                    'type_label' => Requisition::TYPES[$r->requisition_type] ?? $r->requisition_type,
+                    'type_label' => $r->typeLabel(),
                     'status' => $r->status->value,
                     'requester' => $r->requester->name ?? 'N/A',
                     'estimated_total' => $r->estimated_total,
@@ -214,7 +212,7 @@ class RequisitionReportService
                 'id' => $req->id,
                 'document_number' => $req->document_number,
                 'type' => $req->requisition_type,
-                'type_label' => Requisition::TYPES[$req->requisition_type] ?? $req->requisition_type,
+                'type_label' => $req->typeLabel(),
                 'status' => $req->status->value,
                 'requester' => $req->requester->name ?? 'N/A',
                 'department' => $req->department,

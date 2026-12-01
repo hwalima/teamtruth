@@ -142,9 +142,8 @@ class DecisionDeskController extends Controller
         if (! $doc) {
             return __('Document');
         }
-        $type = $doc->getAttribute('requisition_type');
-        if ($type && defined($doc::class.'::TYPES')) {
-            return ($doc::TYPES[$type] ?? $type).' '.__('requisition');
+        if (method_exists($doc, 'typeLabel')) {
+            return $doc->typeLabel().' '.__('requisition');
         }
 
         return ucfirst(strtolower(trim((string) preg_replace('/(?<!^)[A-Z]/', ' $0', class_basename($doc)))));

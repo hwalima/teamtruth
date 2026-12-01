@@ -25,6 +25,7 @@ use Illuminate\Validation\ValidationException;
  * {
  *   "company": "Sample Mining",
  *   "document": "requisition",
+ *   "requisition_type": null,     (optional: a type key, e.g. "purchase", for a workflow just for that type)
  *   "name": "Requisition approvals",
  *   "currency": "USD",
  *   "roles": {"buyer@example.com": "procurement-officer", "ceo@example.com": "director"},
@@ -96,6 +97,7 @@ class ImportApprovalWorkflow extends Command
         $payload = [
             'name' => (string) ($spec['name'] ?? 'Approvals'),
             'approvable_type' => $documentClass,
+            'applies_to' => $spec['requisition_type'] ?? null,
             'currency_code' => $spec['currency'] ?? null,
             'is_active' => (bool) ($spec['active'] ?? true),
             'nodes' => collect($spec['offices'] ?? [])->values()->map(fn (array $o, int $i): array => [

@@ -162,6 +162,7 @@ use App\Modules\Purchase\Http\Controllers\PurchaseOrderDocumentController;
 use App\Modules\Purchase\Http\Controllers\VendorController;
 use App\Modules\Requisitions\Http\Controllers\RequisitionController;
 use App\Modules\Requisitions\Http\Controllers\RequisitionReportExportController;
+use App\Modules\Requisitions\Http\Controllers\RequisitionTypeController;
 use App\Modules\Sales\Http\Controllers\LeadController;
 use App\Modules\Sales\Http\Controllers\OpportunityController;
 use App\Modules\Sales\Http\Controllers\QuotationController;
@@ -194,6 +195,18 @@ Route::middleware(['auth', 'verified'])->prefix('erp')->name('erp.')->group(func
         Route::delete('companies/members/{user}', [CompanyMemberController::class, 'deactivate'])
             ->middleware('erp.permission:erp.members.manage')
             ->name('companies.members.deactivate');
+        Route::get('settings/requisition-types', [RequisitionTypeController::class, 'index'])
+            ->middleware('erp.permission:erp.requisitions.manage')
+            ->name('settings.requisition-types.index');
+        Route::post('settings/requisition-types', [RequisitionTypeController::class, 'store'])
+            ->middleware('erp.permission:erp.requisitions.manage')
+            ->name('settings.requisition-types.store');
+        Route::put('settings/requisition-types/{type}', [RequisitionTypeController::class, 'update'])
+            ->middleware('erp.permission:erp.requisitions.manage')
+            ->name('settings.requisition-types.update');
+        Route::delete('settings/requisition-types/{type}', [RequisitionTypeController::class, 'destroy'])
+            ->middleware('erp.permission:erp.requisitions.manage')
+            ->name('settings.requisition-types.destroy');
         Route::get('settings/roles', [CompanyErpRoleController::class, 'index'])
             ->middleware('erp.permission:erp.roles.manage')
             ->name('settings.roles.index');

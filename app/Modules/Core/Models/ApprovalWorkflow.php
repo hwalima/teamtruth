@@ -14,6 +14,7 @@ class ApprovalWorkflow extends Model
         'company_id',
         'name',
         'approvable_type',
+        'applies_to',
         'currency_code',
         'is_active',
         'is_map',

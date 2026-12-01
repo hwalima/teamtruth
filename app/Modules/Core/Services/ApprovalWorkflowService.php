@@ -41,9 +41,15 @@ class ApprovalWorkflowService
         }
 
         return DB::transaction(function () use ($approvable, $requester, $amount, $currencyCode, $context, $company): ApprovalRequest {
+            // A workflow meant for this requisition type wins over one for every type.
+            $type = isset($context['requisition_type']) ? (string) $context['requisition_type'] : null;
             $workflow = ApprovalWorkflow::query()
                 ->where('approvable_type', $approvable::class)
                 ->where('is_active', true)
+                ->where(fn ($q) => $type !== null
+                    ? $q->whereNull('applies_to')->orWhere('applies_to', $type)
+                    : $q->whereNull('applies_to'))
+                ->orderByRaw('CASE WHEN applies_to IS NULL THEN 1 ELSE 0 END')
                 ->orderBy('id')
                 ->first();
 
