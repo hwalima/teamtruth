@@ -162,5 +162,5 @@ test('the daily command runs the alerts for every active company and is schedule
     $this->artisan('hrm:expiry-alerts')->expectsOutputToContain('Sample Mining: 1 document(s), 0 contract(s), 1 person(s) told')->assertSuccessful();
 
     $events = collect(app(Schedule::class)->events());
-    expect($events->contains(fn ($e) => str_contains($e->command, 'hrm:expiry-alerts') && $e->expression === '0 7 * * *'))->toBeTrue();
+    expect($events->contains(fn ($e) => str_contains($e->command, 'hrm:expiry-alerts') && $e->expression === '0 7 * * *' && $e->timezone === 'Africa/Harare'))->toBeTrue();
 });

@@ -12,4 +12,4 @@ Artisan::command('inspire', function () {
 | Scheduled work. The server runs `php artisan schedule:run` every minute from
 | cron; each job below decides when it is actually due.
 */
-Schedule::command('hrm:expiry-alerts')->dailyAt('07:00')->withoutOverlapping()->onOneServer();
+Schedule::command('hrm:expiry-alerts')->timezone('Africa/Harare')->dailyAt('07:00')->withoutOverlapping()->onOneServer();
