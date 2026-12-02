@@ -77,6 +77,10 @@ class StatementImportService
         $companies = $this->access->companies($user, 'erp.banking.manage');
         $sheets = $import->summary['sheets'] ?? [];
         $claimed = BankAccount::query()->pluck('account_number')->map(fn ($n) => (string) $n)->all();
+        // Bringing lines into an existing account is day-to-day work; opening an
+        // account or a company is not, so each needs its own permission.
+        $canOpen = $this->access->companyIds($user, 'erp.banking.accounts');
+        $canCreateCompany = $user->can('erp.company.create');
         $plans = [];
         $newCompanies = [];
 
@@ -95,9 +99,18 @@ class StatementImportService
             $overlap = $account ? $account->transactions()
                 ->whereBetween('transaction_date', [$sheet['first_date'] ?? $sheet['opening']['date'], $sheet['last_date'] ?? $sheet['opening']['date']])
                 ->count() : 0;
-            $include = array_key_exists('include', $choice) ? filter_var($choice['include'], FILTER_VALIDATE_BOOLEAN) : $overlap === 0;
+            $blocked = null;
+            if ($account === null && $company === null && ! $canCreateCompany) {
+                $blocked = "“{$sheet['account_name']}” is not a company you manage banking for, and you are not allowed to create companies. Choose an existing company, or ask someone who can create companies.";
+            } elseif ($account === null && $company !== null && ! in_array((int) $company->id, $canOpen, true)) {
+                $blocked = "{$company->name} has no bank account matching this sheet, and you are not allowed to open bank accounts. Ask someone who can to open the account first, then import again.";
+            }
+            $include = $blocked === null && (array_key_exists('include', $choice) ? filter_var($choice['include'], FILTER_VALIDATE_BOOLEAN) : $overlap === 0);
+            if ($blocked !== null && filter_var($choice['include'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+                throw ValidationException::withMessages(["choices.{$index}.include" => $blocked]);
+            }
 
-            $warnings = [];
+            $warnings = $blocked !== null ? [$blocked] : [];
             if ($overlap > 0) {
                 $warnings[] = "{$account->account_number} already has {$overlap} line(s) in these dates. Bringing this sheet in again would repeat them, so it is left out unless you tick it.";
             }
@@ -120,6 +133,7 @@ class StatementImportService
                 'account_id' => $account?->id,
                 'account_number' => $account?->account_number,
                 'file_account_number' => $sheet['account_number'],
+                'blocked' => $blocked !== null,
                 'warnings' => $warnings,
             ];
 
@@ -313,7 +327,10 @@ class StatementImportService
         $accounts = BankAccount::query()->with('company:id,name')
             ->whereIn('id', collect($this->undoAccounts($import))->pluck('id'))->get();
         foreach ($accounts as $account) {
-            $this->access->authorize($user, $account, 'erp.banking.manage');
+            $this->access->authorize($user, $account, 'erp.banking.correct');
+            // Undoing without keeping the accounts deletes the ones the import opened, and
+            // keeping them resets their opening balance: both are account changes.
+            $this->access->authorize($user, $account, 'erp.banking.accounts');
         }
 
         if ($keep) {

@@ -40,6 +40,7 @@ type Account = {
     balance: number;
     last_date: string | null;
     can_manage: boolean;
+    can_edit: boolean;
 };
 
 type Transfer = {
@@ -61,6 +62,7 @@ type Props = {
     banks: string[];
     nextAccountNumber: string;
     canManage: boolean;
+    canOpenAccounts: boolean;
     savedSignatureUrl: string | null;
 };
 
@@ -110,10 +112,12 @@ export default function BankingIndex(props: Props) {
                             >
                                 <ArrowLeftRight className="mr-1.5 size-4" /> Move funds
                             </button>
-                            <button type="button" className={primaryButton} onClick={() => setAccountDialog('new')}>
-                                <Plus className="mr-1.5 size-4" /> Open account
-                            </button>
                         </>
+                    )}
+                    {props.canOpenAccounts && (
+                        <button type="button" className={primaryButton} onClick={() => setAccountDialog('new')}>
+                            <Plus className="mr-1.5 size-4" /> Open account
+                        </button>
                     )}
                 </>
             }
@@ -128,7 +132,7 @@ export default function BankingIndex(props: Props) {
             </div>
 
             {groups.length === 0 ? (
-                <Empty>No bank accounts yet. {props.canManage && 'Import a statement workbook or open an account to start.'}</Empty>
+                <Empty>No bank accounts yet. {props.canOpenAccounts && 'Import a statement workbook or open an account to start.'}</Empty>
             ) : (
                 groups.map((group) => (
                     <Card
@@ -179,7 +183,7 @@ export default function BankingIndex(props: Props) {
                                                 <RecordActions
                                                     viewHref={route('erp.banking.accounts.show', account.id)}
                                                     onDelete={
-                                                        account.can_manage && account.lines === 0
+                                                        account.can_edit && account.lines === 0
                                                             ? () =>
                                                                   askDelete({
                                                                       url: route('erp.banking.accounts.destroy', account.id),
@@ -189,7 +193,7 @@ export default function BankingIndex(props: Props) {
                                                             : undefined
                                                     }
                                                 />
-                                                {account.can_manage && (
+                                                {account.can_edit && (
                                                     <span className="ml-1 inline-block">
                                                         <ActionButton
                                                             icon={Pencil}

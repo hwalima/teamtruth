@@ -3,6 +3,7 @@
 namespace App\Modules\Banking\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Banking\Models\BankAccount;
 use App\Modules\Banking\Models\StatementImport;
 use App\Modules\Banking\Services\BankingAccess;
 use App\Modules\Banking\Services\StatementImportService;
@@ -54,6 +55,9 @@ class StatementImportController extends Controller
     {
         $this->belongs($import);
         $user = $request->user();
+        $undoAccounts = $import->status === StatementImport::IMPORTED ? $this->imports->undoAccounts($import) : [];
+        $undoable = BankAccount::query()->whereIn('id', array_column($undoAccounts, 'id'))->get()
+            ->every(fn (BankAccount $a) => $access->can($user, $a, 'erp.banking.correct') && $access->can($user, $a, 'erp.banking.accounts'));
 
         return Inertia::render('Erp/Banking/Imports/Show', [
             'import' => [
@@ -65,7 +69,9 @@ class StatementImportController extends Controller
                 'result' => $import->result,
             ],
             'plan' => $import->status === StatementImport::PREVIEW ? $this->imports->plan($import, $user) : [],
-            'undoAccounts' => $import->status === StatementImport::IMPORTED ? $this->imports->undoAccounts($import) : [],
+            'undoAccounts' => $undoAccounts,
+            'canUndo' => $import->status === StatementImport::IMPORTED && $undoable,
+            'canCreateCompany' => $user->can('erp.company.create'),
             'companies' => $access->companies($user, 'erp.banking.manage')->map->only(['id', 'code', 'name'])->values(),
         ]);
     }

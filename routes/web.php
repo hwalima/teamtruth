@@ -375,21 +375,30 @@ Route::middleware(['auth', 'verified'])->prefix('erp')->name('erp.')->group(func
                     ->name('accounts.statement');
             });
 
+            // Day-to-day: record lines, move funds, bring statements into existing accounts.
             Route::middleware('erp.permission:erp.banking.manage')->group(function () use ($banking, $imports) {
-                Route::post('accounts', [$banking, 'storeAccount'])->name('accounts.store');
-                Route::put('accounts/{account}', [$banking, 'updateAccount'])->name('accounts.update');
-                Route::delete('accounts/{account}', [$banking, 'destroyAccount'])->name('accounts.destroy');
                 Route::post('accounts/{account}/transactions', [$banking, 'storeTransaction'])->name('transactions.store');
-                Route::put('transactions/{transaction}', [$banking, 'updateTransaction'])->name('transactions.update');
-                Route::delete('transactions/{transaction}', [$banking, 'destroyTransaction'])->name('transactions.destroy');
                 Route::post('transfers', [$banking, 'storeTransfer'])->name('transfers.store');
-                Route::put('transfers/{transfer}', [$banking, 'updateTransfer'])->name('transfers.update');
-                Route::delete('transfers/{transfer}', [$banking, 'destroyTransfer'])->name('transfers.destroy');
 
                 Route::get('imports', [$imports, 'index'])->name('imports.index');
                 Route::post('imports', [$imports, 'store'])->name('imports.store');
                 Route::get('imports/{import}', [$imports, 'show'])->name('imports.show');
                 Route::post('imports/{import}/commit', [$imports, 'commit'])->name('imports.commit');
+            });
+
+            // Opening, changing and deleting the accounts themselves.
+            Route::middleware('erp.permission:erp.banking.accounts')->group(function () use ($banking) {
+                Route::post('accounts', [$banking, 'storeAccount'])->name('accounts.store');
+                Route::put('accounts/{account}', [$banking, 'updateAccount'])->name('accounts.update');
+                Route::delete('accounts/{account}', [$banking, 'destroyAccount'])->name('accounts.destroy');
+            });
+
+            // Changing what is already on a statement.
+            Route::middleware('erp.permission:erp.banking.correct')->group(function () use ($banking, $imports) {
+                Route::put('transactions/{transaction}', [$banking, 'updateTransaction'])->name('transactions.update');
+                Route::delete('transactions/{transaction}', [$banking, 'destroyTransaction'])->name('transactions.destroy');
+                Route::put('transfers/{transfer}', [$banking, 'updateTransfer'])->name('transfers.update');
+                Route::delete('transfers/{transfer}', [$banking, 'destroyTransfer'])->name('transfers.destroy');
                 Route::post('imports/{import}/undo', [$imports, 'undo'])->name('imports.undo');
             });
         });

@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Permission;
 use App\Models\User;
 use App\Modules\Banking\Models\BankAccount;
 use App\Modules\Banking\Models\BankTransaction;
@@ -7,8 +8,10 @@ use App\Modules\Banking\Models\BankTransfer;
 use App\Modules\Banking\Models\StatementImport;
 use App\Modules\Banking\Services\BankingService;
 use App\Modules\Banking\Services\StatementImportService;
+use App\Modules\Core\Models\AuditEvent;
 use App\Modules\Core\Models\Company;
 use App\Modules\Core\Services\CompanyContext;
+use App\Modules\Core\Services\ErpRoleService;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\View;
@@ -23,6 +26,8 @@ beforeEach(function () {
     $this->user = User::factory()->create();
     $this->company = Company::create(['code' => 'SMP', 'name' => 'Sample Mining']);
     $this->company->users()->attach($this->user->id, ['role' => 'owner', 'is_active' => true]);
+    // Statement imports here open new companies, which needs the right to create companies.
+    $this->user->givePermissionTo(Permission::query()->firstOrCreate(['name' => 'erp.company.create', 'guard_name' => 'web'], ['module' => 'erp_core']));
     $this->actingAs($this->user)->withSession(['active_erp_company_id' => $this->company->id]);
     app(CompanyContext::class)->setActiveCompany($this->company);
 });
@@ -450,4 +455,94 @@ test('a transfer is edited on both statements and both accounts keep the trail',
             ->where('history.0.reason', 'Wrong amount keyed')
             ->where('statement.lines.0.edits', 1));
     }
+});
+
+/** A member of the test company with one of the standard roles. */
+function bankingMember(Company $company, string $role): User
+{
+    app(ErpRoleService::class)->createDefaultRoles($company);
+    $user = User::factory()->create();
+    $company->users()->attach($user->id, [
+        'role' => 'member',
+        'erp_role_id' => $company->erpRoles()->where('slug', $role)->value('id'),
+        'is_active' => true,
+    ]);
+
+    return $user;
+}
+
+test('a finance clerk records lines and moves funds, but cannot open, change or delete accounts or change what is recorded', function () {
+    $banking = app(BankingService::class);
+    $main = $banking->createAccount($this->user, ['company_id' => $this->company->id, 'bank_name' => 'Sample Bank', 'account_name' => 'Main', 'currency' => 'USD', 'opening_balance' => 500, 'opening_date' => '2026-12-01']);
+    $petty = $banking->createAccount($this->user, ['company_id' => $this->company->id, 'bank_name' => 'Sample Bank', 'account_name' => 'Petty cash', 'currency' => 'USD', 'opening_balance' => 0, 'opening_date' => '2026-12-01']);
+    expect(AuditEvent::query()->withoutGlobalScopes()->where('event', 'banking.account.opened')->count())->toBe(2);
+
+    $clerk = bankingMember($this->company, 'finance-clerk');
+    $as = fn (User $user) => $this->actingAs($user)->withSession(['active_erp_company_id' => $this->company->id]);
+
+    // Day-to-day work goes through.
+    $as($clerk)->post(route('erp.banking.transactions.store', $main), ['direction' => 'credit', 'transaction_date' => '2026-12-02', 'amount' => '100'])->assertSessionHasNoErrors();
+    $as($clerk)->post(route('erp.banking.transfers.store'), ['from_account_id' => $main->id, 'to_account_id' => $petty->id, 'transfer_date' => '2026-12-02', 'amount' => '50'])->assertSessionHasNoErrors();
+    $line = BankTransaction::query()->where('account_id', $main->id)->whereNull('transfer_id')->sole();
+    $transfer = BankTransfer::query()->sole();
+
+    // Accounts and the record itself stay out of reach.
+    $as($clerk)->post(route('erp.banking.accounts.store'), ['company_id' => $this->company->id, 'bank_name' => 'Sample Bank', 'account_name' => 'Extra', 'currency' => 'USD', 'opening_date' => '2026-12-01'])->assertForbidden();
+    $as($clerk)->put(route('erp.banking.accounts.update', $petty), ['account_name' => 'Renamed', 'currency' => 'USD', 'status' => 'closed'])->assertForbidden();
+    $as($clerk)->delete(route('erp.banking.accounts.destroy', $petty))->assertForbidden();
+    $as($clerk)->put(route('erp.banking.transactions.update', $line), ['direction' => 'credit', 'transaction_date' => '2026-12-02', 'amount' => '900', 'reason' => 'Typo'])->assertForbidden();
+    $as($clerk)->delete(route('erp.banking.transactions.destroy', $line))->assertForbidden();
+    $as($clerk)->put(route('erp.banking.transfers.update', $transfer), ['transfer_date' => '2026-12-02', 'amount' => '5', 'reason' => 'Typo'])->assertForbidden();
+    $as($clerk)->delete(route('erp.banking.transfers.destroy', $transfer))->assertForbidden();
+    expect(BankAccount::query()->count())->toBe(2)
+        ->and($petty->refresh()->account_name)->toBe('Petty cash')
+        ->and($main->balanceCents())->toBe(55000);
+
+    // Even past the route, the service itself refuses to open an account.
+    expect(fn () => $banking->createAccount($clerk, ['company_id' => $this->company->id, 'bank_name' => 'Sample Bank', 'account_name' => 'Side door', 'currency' => 'USD', 'opening_date' => '2026-12-01']))
+        ->toThrow(ValidationException::class);
+
+    // The screens only offer what the person may do.
+    $as($clerk)->get(route('erp.banking.index'))->assertInertia(fn ($page) => $page
+        ->where('canManage', true)->where('canOpenAccounts', false)->where('companies', [])
+        ->where('accounts.0.can_manage', true)->where('accounts.0.can_edit', false)
+        ->where('transfers.0.can_delete', false));
+    $as($clerk)->get(route('erp.banking.accounts.show', $main))->assertInertia(fn ($page) => $page->where('canManage', true)->where('canCorrect', false));
+
+    // Finance does all of it.
+    $finance = bankingMember($this->company, 'finance');
+    $as($finance)->put(route('erp.banking.transactions.update', $line), ['direction' => 'credit', 'transaction_date' => '2026-12-02', 'amount' => '90', 'reason' => 'Typo'])->assertSessionHasNoErrors();
+    $as($finance)->delete(route('erp.banking.transfers.destroy', $transfer))->assertSessionHasNoErrors();
+    $as($finance)->delete(route('erp.banking.accounts.destroy', $petty))->assertSessionHasNoErrors();
+    expect(BankAccount::query()->whereKey($petty->id)->exists())->toBeFalse()
+        ->and(AuditEvent::query()->withoutGlobalScopes()->where('event', 'banking.account.deleted')->count())->toBe(1);
+});
+
+test('a clerk statement import only brings lines into accounts that already exist, and the clerk cannot undo it', function () {
+    $clerk = bankingMember($this->company, 'finance-clerk');
+    $as = fn (User $user) => $this->actingAs($user)->withSession(['active_erp_company_id' => $this->company->id]);
+
+    $as($clerk)->post(route('erp.banking.imports.store'), ['file' => statementWorkbook()])->assertSessionHasNoErrors();
+    $import = StatementImport::query()->latest('id')->firstOrFail();
+    $plan = app(StatementImportService::class)->plan($import, $clerk);
+
+    // Two sheets would create companies and one would open an account: none is offered.
+    expect(collect($plan)->pluck('blocked')->all())->toBe([true, true, true])
+        ->and(collect($plan)->pluck('include')->all())->toBe([false, false, false]);
+    $choices = [0 => ['include' => false, 'company' => 'new'], 1 => ['include' => true, 'company' => 'new'], 2 => ['include' => false, 'company' => (string) $this->company->id]];
+    $as($clerk)->post(route('erp.banking.imports.commit', $import), ['choices' => $choices])->assertSessionHasErrors('choices.1.include');
+    $choices[1]['include'] = false;
+    $choices[2]['include'] = true;
+    $as($clerk)->post(route('erp.banking.imports.commit', $import), ['choices' => $choices])->assertSessionHasErrors('choices.2.include');
+    expect(Company::query()->count())->toBe(1)->and(BankAccount::query()->count())->toBe(0);
+
+    // Once someone allowed to opens the account, the clerk brings the lines in.
+    app(BankingService::class)->createAccount($this->user, ['company_id' => $this->company->id, 'bank_name' => 'Sample Banking Agency', 'account_name' => 'Sample Mining', 'currency' => 'USD', 'opening_balance' => 1000, 'opening_date' => '2025-10-01']);
+    $as($clerk)->post(route('erp.banking.imports.commit', $import), ['choices' => $choices])->assertSessionHasNoErrors();
+    expect($import->refresh()->status)->toBe(StatementImport::IMPORTED)
+        ->and(BankAccount::query()->count())->toBe(1);
+
+    $as($clerk)->get(route('erp.banking.imports.show', $import))->assertInertia(fn ($page) => $page->where('canUndo', false)->where('canCreateCompany', false));
+    $as($clerk)->post(route('erp.banking.imports.undo', $import))->assertForbidden();
+    expect($import->refresh()->status)->toBe(StatementImport::IMPORTED);
 });

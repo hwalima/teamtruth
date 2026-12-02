@@ -24,11 +24,11 @@ class BankingService
 
     public function createAccount(User $user, array $data): BankAccount
     {
-        $this->assertCompany($user, (int) $data['company_id']);
+        $this->assertCompany($user, (int) $data['company_id'], 'erp.banking.accounts');
         $bank = Bank::query()->firstOrCreate(['name' => trim($data['bank_name'])]);
         $this->assertNotRepeated($bank, (int) $data['company_id'], $data['account_name'], $data['currency'] ?? 'USD');
 
-        return BankAccount::query()->create([
+        $account = BankAccount::query()->create([
             'bank_id' => $bank->id,
             'company_id' => $data['company_id'],
             'account_number' => filled($data['account_number'] ?? null) ? trim($data['account_number']) : $this->nextAccountNumber(),
@@ -40,12 +40,17 @@ class BankingService
             'notes' => $data['notes'] ?? null,
             'created_by' => $user->id,
         ]);
+        $this->trail->account('banking.account.opened', $account, $user, [], [
+            'summary' => "Account {$account->account_number} “{$account->account_name}” opened at {$bank->name} in {$account->currency}",
+        ]);
+
+        return $account;
     }
 
     /** Names, status and notes. The opening balance stays as imported once lines exist. */
     public function updateAccount(User $user, BankAccount $account, array $data): BankAccount
     {
-        $this->access->authorize($user, $account, 'erp.banking.manage');
+        $this->access->authorize($user, $account, 'erp.banking.accounts');
         $hasLines = $account->transactions()->exists();
         $changes = [
             'account_name' => trim($data['account_name']),
@@ -80,11 +85,16 @@ class BankingService
 
     public function deleteAccount(User $user, BankAccount $account): void
     {
-        $this->access->authorize($user, $account, 'erp.banking.manage');
+        $this->access->authorize($user, $account, 'erp.banking.accounts');
         if ($account->transactions()->exists()) {
             throw ValidationException::withMessages(['account' => "Account {$account->account_number} has lines on it, so it cannot be deleted. Close it instead."]);
         }
-        $account->delete();
+        DB::transaction(function () use ($user, $account): void {
+            $this->trail->account('banking.account.deleted', $account, $user, [], [
+                'summary' => "Account {$account->account_number} “{$account->account_name}” deleted",
+            ]);
+            $account->delete();
+        });
     }
 
     public function recordTransaction(User $user, BankAccount $account, array $data): BankTransaction
@@ -123,7 +133,7 @@ class BankingService
      */
     public function updateTransaction(User $user, BankTransaction $line, array $data): BankTransaction
     {
-        $this->access->authorize($user, $line->account, 'erp.banking.manage');
+        $this->access->authorize($user, $line->account, 'erp.banking.correct');
         if ($line->transfer_id) {
             throw ValidationException::withMessages(['transaction' => 'This line is part of a transfer. Edit the transfer so both sides change together.']);
         }
@@ -160,7 +170,7 @@ class BankingService
     /** Hand-entered or imported lines; transfers go with their transfer. The deleted values stay on the trail. */
     public function deleteTransaction(User $user, BankTransaction $line, ?string $reason = null): void
     {
-        $this->access->authorize($user, $line->account, 'erp.banking.manage');
+        $this->access->authorize($user, $line->account, 'erp.banking.correct');
         if ($line->transfer_id) {
             throw ValidationException::withMessages(['transaction' => 'This line is part of a transfer. Delete the transfer to remove both sides.']);
         }
@@ -240,8 +250,8 @@ class BankingService
     public function updateTransfer(User $user, BankTransfer $transfer, array $data): BankTransfer
     {
         $transfer->load(['fromAccount.company:id,name', 'toAccount.company:id,name']);
-        $this->access->authorize($user, $transfer->fromAccount, 'erp.banking.manage');
-        $this->access->authorize($user, $transfer->toAccount, 'erp.banking.manage');
+        $this->access->authorize($user, $transfer->fromAccount, 'erp.banking.correct');
+        $this->access->authorize($user, $transfer->toAccount, 'erp.banking.correct');
         $amount = Money::cents($data['amount']);
         if ($amount <= 0) {
             throw ValidationException::withMessages(['amount' => 'Enter an amount above zero.']);
@@ -292,8 +302,8 @@ class BankingService
 
     public function deleteTransfer(User $user, BankTransfer $transfer): void
     {
-        $this->access->authorize($user, $transfer->fromAccount, 'erp.banking.manage');
-        $this->access->authorize($user, $transfer->toAccount, 'erp.banking.manage');
+        $this->access->authorize($user, $transfer->fromAccount, 'erp.banking.correct');
+        $this->access->authorize($user, $transfer->toAccount, 'erp.banking.correct');
         DB::transaction(fn () => $this->withinFunds([$transfer->fromAccount, $transfer->toAccount], function () use ($transfer, $user): void {
             $this->trail->transfer('banking.transfer.deleted', $transfer, $user);
             // An approved request whose transfer is removed goes back to waiting for its transfer.
@@ -399,10 +409,12 @@ class BankingService
         }
     }
 
-    private function assertCompany(User $user, int $companyId): void
+    private function assertCompany(User $user, int $companyId, string $permission = 'erp.banking.manage'): void
     {
-        if (! in_array($companyId, $this->access->companyIds($user, 'erp.banking.manage'), true)) {
-            throw ValidationException::withMessages(['company_id' => 'Choose a company you manage banking for.']);
+        if (! in_array($companyId, $this->access->companyIds($user, $permission), true)) {
+            throw ValidationException::withMessages(['company_id' => $permission === 'erp.banking.accounts'
+                ? 'You are not allowed to open bank accounts for this company.'
+                : 'Choose a company you manage banking for.']);
         }
     }
 }

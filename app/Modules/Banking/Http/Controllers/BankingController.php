@@ -33,6 +33,8 @@ class BankingController extends Controller
         $user = $request->user();
         $companyIds = $this->access->companyIds($user);
         $manageIds = $this->access->companyIds($user, 'erp.banking.manage');
+        $accountIds = $this->access->companyIds($user, 'erp.banking.accounts');
+        $correctIds = $this->access->companyIds($user, 'erp.banking.correct');
 
         $accounts = BankAccount::query()
             ->with(['bank:id,name', 'company:id,code,name'])
@@ -59,6 +61,7 @@ class BankingController extends Controller
                 'balance' => Money::cents($account->opening_balance) + Money::cents($account->credits) - Money::cents($account->debits),
                 'last_date' => $account->last_date ? substr((string) $account->last_date, 0, 10) : null,
                 'can_manage' => in_array((int) $account->company_id, $manageIds, true),
+                'can_edit' => in_array((int) $account->company_id, $accountIds, true),
             ]);
 
         $transfers = BankTransfer::query()
@@ -78,17 +81,19 @@ class BankingController extends Controller
                 'from' => $transfer->fromAccount->account_number.' · '.$transfer->fromAccount->company->name,
                 'to' => $transfer->toAccount->account_number.' · '.$transfer->toAccount->company->name,
                 'by' => $transfer->creator?->name,
-                'can_delete' => in_array((int) $transfer->fromAccount->company_id, $manageIds, true)
-                    && in_array((int) $transfer->toAccount->company_id, $manageIds, true),
+                'can_delete' => in_array((int) $transfer->fromAccount->company_id, $correctIds, true)
+                    && in_array((int) $transfer->toAccount->company_id, $correctIds, true),
             ]);
 
         return Inertia::render('Erp/Banking/Index', [
             'accounts' => $accounts,
             'transfers' => $transfers,
-            'companies' => $this->access->companies($user, 'erp.banking.manage')->map->only(['id', 'code', 'name', 'default_currency'])->values(),
+            // The companies offered when opening an account.
+            'companies' => $this->access->companies($user, 'erp.banking.accounts')->map->only(['id', 'code', 'name', 'default_currency'])->values(),
             'banks' => Bank::query()->orderBy('name')->pluck('name'),
             'nextAccountNumber' => $this->banking->nextAccountNumber(),
             'canManage' => $manageIds !== [],
+            'canOpenAccounts' => $accountIds !== [],
             'savedSignatureUrl' => $this->savedSignatureUrl($user),
         ]);
     }
@@ -110,6 +115,7 @@ class BankingController extends Controller
         }
         $account->load(['bank:id,name', 'company:id,code,name']);
         $canManage = $this->access->can($user, $account, 'erp.banking.manage');
+        $canCorrect = $this->access->can($user, $account, 'erp.banking.correct');
         $statement = $statements->statement($account, $filters['from'] ?? null, $filters['to'] ?? null);
         $history = $trail->history($account, $account->transactions()->pluck('id')->all());
         // Each line says how often it was changed and by whom last, so edits show on the statement itself.
@@ -141,6 +147,7 @@ class BankingController extends Controller
             'history' => $history,
             'filters' => array_filter($filters),
             'canManage' => $canManage,
+            'canCorrect' => $canCorrect,
             'transferAccounts' => $canManage ? $this->transferAccounts($user, $account) : [],
             'savedSignatureUrl' => $canManage ? $this->savedSignatureUrl($user, $account) : null,
         ]);

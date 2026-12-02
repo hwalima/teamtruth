@@ -64,7 +64,9 @@ class ErpRoleService
             ],
             'Banking' => [
                 'erp.banking.view' => 'View bank accounts and statements',
-                'erp.banking.manage' => 'Import statements, record bank transactions and request transfers between companies',
+                'erp.banking.manage' => 'Record bank lines, import statements into existing accounts, move funds and request transfers between companies',
+                'erp.banking.accounts' => 'Open, edit, close and delete bank accounts (and let a statement import open new ones)',
+                'erp.banking.correct' => 'Change or delete recorded bank lines and transfers, and undo statement imports',
                 'erp.banking.approve' => 'Approve fund requests that pay out of this company',
                 'erp.banking.alerts' => 'Choose who gets SMS alerts when money moves and see the texts sent',
             ],
@@ -211,7 +213,8 @@ class ErpRoleService
                 'erp.inventory.products.manage',
             ],
             // Daily transactions: invoices, customer payments, vendor bills and payments, bank
-            // lines. No ledger setup, journals, period locks, reports or approving fund requests.
+            // lines. No ledger setup, journals, period locks, reports or approving fund requests,
+            // and no opening bank accounts or changing lines once they are recorded.
             'finance-clerk' => [
                 ...self::BASELINE_PERMISSIONS,
                 'erp.purchase.view',
@@ -232,6 +235,8 @@ class ErpRoleService
                 'erp.accounting.manage',
                 'erp.banking.view',
                 'erp.banking.manage',
+                'erp.banking.accounts',
+                'erp.banking.correct',
                 'erp.invoicing.view',
                 'erp.invoicing.manage',
                 'erp.approvals.view',
@@ -319,7 +324,7 @@ class ErpRoleService
             $permissions = [...$permissions, ...array_filter($hrm, fn (string $key) => str_ends_with($key, '.view'))];
         }
 
-        if (array_intersect(['erp.banking.manage', 'erp.banking.approve', 'erp.banking.alerts'], $permissions) !== []) {
+        if (array_intersect(['erp.banking.manage', 'erp.banking.accounts', 'erp.banking.correct', 'erp.banking.approve', 'erp.banking.alerts'], $permissions) !== []) {
             $permissions[] = 'erp.banking.view';
         }
 

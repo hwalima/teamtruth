@@ -111,12 +111,13 @@ type Props = {
     };
     filters: { from?: string; to?: string; full?: boolean };
     canManage: boolean;
+    canCorrect: boolean;
     transferAccounts: TransferAccount[];
     savedSignatureUrl: string | null;
     history: HistoryEvent[];
 };
 
-export default function BankStatement({ account, statement, filters, canManage, transferAccounts, savedSignatureUrl, history }: Props) {
+export default function BankStatement({ account, statement, filters, canManage, canCorrect, transferAccounts, savedSignatureUrl, history }: Props) {
     const [lineOpen, setLineOpen] = useState(false);
     const [editing, setEditing] = useState<Line | null>(null);
     const [deleting, setDeleting] = useState<Line | null>(null);
@@ -218,7 +219,7 @@ export default function BankStatement({ account, statement, filters, canManage, 
                             <th className="px-3 py-2.5 text-right font-medium">Debit</th>
                             <th className="px-3 py-2.5 text-right font-medium">Credit</th>
                             <th className="px-3 py-2.5 text-right font-medium">Balance</th>
-                            {canManage && <th className="px-3 py-2.5" />}
+                            {canCorrect && <th className="px-3 py-2.5" />}
                         </tr>
                     </thead>
                     <tbody>
@@ -230,11 +231,11 @@ export default function BankStatement({ account, statement, filters, canManage, 
                             <td className="px-3 py-2" />
                             <td className="px-3 py-2" />
                             <td className={`px-3 py-2 text-right tabular-nums ${balanceClass(statement.opening)}`}>{money(statement.opening)}</td>
-                            {canManage && <td />}
+                            {canCorrect && <td />}
                         </tr>
                         {statement.lines.length === 0 && (
                             <tr className="border-t">
-                                <td colSpan={canManage ? 8 : 7} className="text-muted-foreground px-3 py-8 text-center">
+                                <td colSpan={canCorrect ? 8 : 7} className="text-muted-foreground px-3 py-8 text-center">
                                     No transactions in this period.
                                 </td>
                             </tr>
@@ -283,7 +284,7 @@ export default function BankStatement({ account, statement, filters, canManage, 
                                         )}
                                         {money(line.balance)}
                                     </td>
-                                    {canManage && (
+                                    {canCorrect && (
                                         <td className="px-3 py-2 text-right whitespace-nowrap">
                                             <div className="inline-flex gap-1">
                                                 <ActionButton
@@ -309,7 +310,7 @@ export default function BankStatement({ account, statement, filters, canManage, 
                             <td className="px-3 py-2 text-right tabular-nums">{money(statement.debits)}</td>
                             <td className="px-3 py-2 text-right tabular-nums">{money(statement.credits)}</td>
                             <td className={`px-3 py-2 text-right tabular-nums ${balanceClass(statement.closing)}`}>{money(statement.closing)}</td>
-                            {canManage && <td />}
+                            {canCorrect && <td />}
                         </tr>
                     </tbody>
                 </table>

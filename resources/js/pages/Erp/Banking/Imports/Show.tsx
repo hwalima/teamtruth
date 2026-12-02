@@ -1,6 +1,6 @@
 import { balanceClass, money, shortDate } from '@/components/banking/money';
 import { Card, Checkbox, Field, Page, Select, StatusBadge, dangerButton, inputClass, primaryButton, secondaryButton } from '@/components/hrm/ui';
-import { router } from '@inertiajs/react';
+import { router, usePage } from '@inertiajs/react';
 import { CheckCircle2, Info, TriangleAlert, Undo2 } from 'lucide-react';
 import { useState } from 'react';
 import { route } from 'ziggy-js';
@@ -63,6 +63,8 @@ type Props = {
     plan: Plan[];
     undoAccounts?: UndoAccount[];
     companies: { id: number; code: string; name: string }[];
+    canUndo?: boolean;
+    canCreateCompany?: boolean;
 };
 
 /** The first day of next month, as YYYY-MM-DD. */
@@ -72,7 +74,9 @@ function nextMonthStart(): string {
     return `${first.getFullYear()}-${String(first.getMonth() + 1).padStart(2, '0')}-01`;
 }
 
-export default function StatementImportShow({ import: item, plan, undoAccounts = [], companies }: Props) {
+export default function StatementImportShow({ import: item, plan, undoAccounts = [], companies, canUndo = false, canCreateCompany = false }: Props) {
+    const { errors } = usePage<{ errors: Record<string, string> }>().props;
+    const choiceErrors = Object.entries(errors).filter(([key]) => key.startsWith('choices'));
     const preview = item.status === 'preview';
     const planFor = (index: number) => plan.find((p) => p.index === index);
     const [choices, setChoices] = useState<Record<number, { include: boolean; company: string }>>(() =>
@@ -117,7 +121,7 @@ export default function StatementImportShow({ import: item, plan, undoAccounts =
                             {busy ? 'Importing…' : `Import ${included} sheet(s)`}
                         </button>
                     )}
-                    {item.status === 'imported' && (
+                    {item.status === 'imported' && canUndo && (
                         <button type="button" className={secondaryButton} onClick={() => setUndoOpen(!undoOpen)} aria-expanded={undoOpen}>
                             <Undo2 className="mr-1.5 size-4" /> Undo import
                         </button>
@@ -125,6 +129,16 @@ export default function StatementImportShow({ import: item, plan, undoAccounts =
                 </>
             }
         >
+            {choiceErrors.length > 0 && (
+                <div className="flex gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">
+                    <TriangleAlert className="mt-0.5 size-5 shrink-0" />
+                    <div className="space-y-1">
+                        {choiceErrors.map(([key, message]) => (
+                            <p key={key}>{message}</p>
+                        ))}
+                    </div>
+                </div>
+            )}
             {preview ? (
                 <div className="flex gap-3 rounded-xl border border-sky-200 bg-sky-50 p-4 text-sm text-sky-900 dark:border-sky-900 dark:bg-sky-950/40 dark:text-sky-200">
                     <Info className="mt-0.5 size-5 shrink-0" />
@@ -284,10 +298,16 @@ export default function StatementImportShow({ import: item, plan, undoAccounts =
                                     value={choice.company}
                                     onChange={(value) => setChoices({ ...choices, [sheet.index]: { ...choice, company: value } })}
                                     options={[
-                                        {
-                                            value: 'new',
-                                            label: `Create new company: ${sheet.account_name}${p.new_company_code ? ` (${p.new_company_code})` : ''}`,
-                                        },
+                                        ...(canCreateCompany || choice.company === 'new'
+                                            ? [
+                                                  {
+                                                      value: 'new',
+                                                      label: canCreateCompany
+                                                          ? `Create new company: ${sheet.account_name}${p.new_company_code ? ` (${p.new_company_code})` : ''}`
+                                                          : `${sheet.account_name}: not a company you manage (choose one)`,
+                                                  },
+                                              ]
+                                            : []),
                                         ...companies.map((c) => ({ value: String(c.id), label: `${c.name} (${c.code})` })),
                                     ]}
                                 />
