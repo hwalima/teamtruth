@@ -234,24 +234,6 @@ export default function Form({ requisition, types, currencies }: Props) {
                                     className="bg-background rounded-md border px-3 py-2"
                                 />
                             </label>
-                            <label className="grid gap-1 text-sm">
-                                GL account
-                                <input
-                                    maxLength={120}
-                                    value={line.gl_account}
-                                    onChange={(event) => updateLine(index, 'gl_account', event.target.value)}
-                                    className="bg-background rounded-md border px-3 py-2"
-                                />
-                            </label>
-                            <label className="grid gap-1 text-sm">
-                                Budget line
-                                <input
-                                    maxLength={120}
-                                    value={line.budget_line}
-                                    onChange={(event) => updateLine(index, 'budget_line', event.target.value)}
-                                    className="bg-background rounded-md border px-3 py-2"
-                                />
-                            </label>
                             <label className="grid gap-1 text-sm sm:col-span-2 lg:col-span-3">
                                 Description
                                 <input

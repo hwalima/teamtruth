@@ -44,6 +44,8 @@ type Props = {
 
 export default function Show({ requisition, canEdit, canSubmit, canCancel }: Props) {
     const [dialogAction, setDialogAction] = useState<'submit' | 'cancel' | null>(null);
+    // GL account and budget line are no longer asked for; show them only on older requisitions that have them.
+    const showGl = requisition.lines.some((line) => line.gl_account || line.budget_line);
     const upload = useForm<{ attachments: File[] }>({ attachments: [] });
     const errors = upload.errors as Record<string, string>;
     const submitFiles = (event: FormEvent<HTMLFormElement>) => {
@@ -151,7 +153,7 @@ export default function Show({ requisition, canEdit, canSubmit, canCancel }: Pro
                                 <th className="p-3">Item</th>
                                 <th className="p-3">Qty</th>
                                 <th className="p-3">Unit price</th>
-                                <th className="p-3">GL / budget</th>
+                                {showGl && <th className="p-3">GL / budget</th>}
                                 <th className="p-3 text-right">Total</th>
                             </tr>
                         </thead>
@@ -168,9 +170,11 @@ export default function Show({ requisition, canEdit, canSubmit, canCancel }: Pro
                                     <td className="p-3">
                                         {requisition.currency_code} {line.estimated_unit_price}
                                     </td>
-                                    <td className="p-3">
-                                        {line.gl_account || '—'} / {line.budget_line || '—'}
-                                    </td>
+                                    {showGl && (
+                                        <td className="p-3">
+                                            {line.gl_account || '—'} / {line.budget_line || '—'}
+                                        </td>
+                                    )}
                                     <td className="p-3 text-right">
                                         {requisition.currency_code} {line.estimated_total}
                                     </td>
