@@ -129,6 +129,7 @@ use App\Modules\Core\Http\Controllers\ErpDashboardController;
 use App\Modules\Core\Http\Controllers\ExchangeRateController;
 use App\Modules\Core\Http\Controllers\StartController;
 use App\Modules\DataImport\Http\Controllers\DataImportController;
+use App\Modules\Hrm\Http\Controllers\AttendanceController;
 use App\Modules\Hrm\Http\Controllers\ContractTemplateController;
 use App\Modules\Hrm\Http\Controllers\CostCenterController;
 use App\Modules\Hrm\Http\Controllers\DepartmentController;
@@ -136,6 +137,7 @@ use App\Modules\Hrm\Http\Controllers\DisciplinaryCaseController;
 use App\Modules\Hrm\Http\Controllers\EmployeeController;
 use App\Modules\Hrm\Http\Controllers\EmployeeExportController;
 use App\Modules\Hrm\Http\Controllers\GradeController;
+use App\Modules\Hrm\Http\Controllers\IclockController;
 use App\Modules\Hrm\Http\Controllers\JobDescriptionController;
 use App\Modules\Hrm\Http\Controllers\LeaveBalanceController;
 use App\Modules\Hrm\Http\Controllers\LeaveCalendarController;
@@ -856,7 +858,27 @@ Route::middleware(['auth', 'verified'])->prefix('erp')->name('erp.')->group(func
             ->middleware('erp.permission:erp.hrm.employee.manage')
             ->name('employees.documents.destroy');
 
-        // Time & Attendance: weekly timesheets
+        // Time & Attendance: clock-in / clock-out from biometric terminals
+        Route::prefix('attendance')->name('attendance.')->middleware('erp.permission:erp.hrm.timesheet.view')->group(function () {
+            Route::get('/', [AttendanceController::class, 'board'])->name('board');
+            Route::get('report', [AttendanceController::class, 'report'])->name('report');
+            Route::get('my', [AttendanceController::class, 'mine'])->name('mine');
+            Route::get('people/{employee}', [AttendanceController::class, 'show'])->name('show');
+            Route::post('people/{employee}/punches', [AttendanceController::class, 'storePunch'])->name('punches.store');
+            Route::post('punches/{punch}/void', [AttendanceController::class, 'voidPunch'])->name('punches.void');
+            Route::middleware('erp.permission:erp.hrm.timesheet.manage')->prefix('setup')->group(function () {
+                Route::get('/', [AttendanceController::class, 'setup'])->name('setup');
+                Route::post('devices', [AttendanceController::class, 'storeDevice'])->name('devices.store');
+                Route::put('devices/{device}', [AttendanceController::class, 'updateDevice'])->name('devices.update');
+                Route::delete('devices/{device}', [AttendanceController::class, 'destroyDevice'])->name('devices.destroy');
+                Route::post('shifts', [AttendanceController::class, 'storeSchedule'])->name('shifts.store');
+                Route::put('shifts/{schedule}', [AttendanceController::class, 'updateSchedule'])->name('shifts.update');
+                Route::delete('shifts/{schedule}', [AttendanceController::class, 'destroySchedule'])->name('shifts.destroy');
+                Route::put('staff/{employee}', [AttendanceController::class, 'updateStaff'])->name('staff.update');
+            });
+        });
+
+        // Older project timesheets (read only; replaced by attendance)
         Route::prefix('timesheets')->name('timesheets.')->middleware('erp.permission:erp.hrm.timesheet.view')->group(function () {
             Route::get('/', [HrmTimesheetController::class, 'index'])->name('index');
             Route::get('my', [HrmTimesheetController::class, 'mine'])->name('mine');
@@ -1220,6 +1242,9 @@ Route::withoutMiddleware(['web', VerifyCsrfToken::class])->group(function () {
 
 // Omniflex SMS delivery reports (public, signed with the webhook secret)
 Route::post('webhooks/omniflex', OmniflexWebhookController::class)->name('webhooks.omniflex');
+
+// Biometric clock terminals (ZKTeco push protocol; known by serial number)
+Route::match(['GET', 'POST'], 'iclock/{path}', IclockController::class)->where('path', '.*')->name('iclock');
 
 // Cashfree webhook (public route)
 Route::post('cashfree/webhook', [CashfreeController::class, 'webhook'])->name('cashfree.webhook');

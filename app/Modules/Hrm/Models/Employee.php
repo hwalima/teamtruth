@@ -24,6 +24,7 @@ class Employee extends Model
         'company_id',
         'user_id',
         'employee_number',
+        'clock_id',
         'first_name',
         'last_name',
         'middle_name',
@@ -54,6 +55,7 @@ class Employee extends Model
         'position_id',
         'grade_id',
         'cost_center_id',
+        'work_schedule_id',
         'created_by',
         'updated_by',
     ];
@@ -103,6 +105,11 @@ class Employee extends Model
     public function grade(): BelongsTo
     {
         return $this->belongsTo(Grade::class);
+    }
+
+    public function workSchedule(): BelongsTo
+    {
+        return $this->belongsTo(WorkSchedule::class, 'work_schedule_id');
     }
 
     public function costCenter(): BelongsTo

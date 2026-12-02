@@ -71,6 +71,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'cashfree/create-session',
             'cashfree/webhook',
             'webhooks/omniflex',
+            'iclock/*',
             'ozow/create-payment',
             'payments/easebuzz/success',
             'payments/easebuzz/invoice-success',

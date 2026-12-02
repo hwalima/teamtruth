@@ -351,10 +351,10 @@ export function useNavigation() {
                 items.push({ title: t('My Leave'), href: route('erp.hrm.leave.requests.index'), icon: CalendarDays, group: t('Overview') });
                 items.push({ title: t('Team Leave Calendar'), href: route('erp.hrm.leave.calendar'), icon: CalendarRange, group: t('Overview') });
             }
-            // Everyone fills in their own week; approvers and HR get Time & Attendance under People & HR.
+            // Everyone sees their own clock-ins; approvers and HR get Time & Attendance under People & HR.
             const reviewsTimesheets = canUseErp('erp.hrm.timesheet.approve') || canUseErp('erp.hrm.timesheet.manage');
             if (canUseErp('erp.hrm.timesheet.view') && !reviewsTimesheets) {
-                items.push({ title: t('My Timesheet'), href: route('erp.hrm.timesheets.mine'), icon: Clock, group: t('Overview') });
+                items.push({ title: t('My Attendance'), href: route('erp.hrm.attendance.mine'), icon: Clock, group: t('Overview') });
             }
             if (canUseErp('erp.hrm.self_service.view') && !canUseErp('erp.hrm.self_service.manage')) {
                 items.push({
@@ -513,9 +513,10 @@ export function useNavigation() {
                     icon: Clock,
                     group: people,
                     children: [
-                        { title: t('My Timesheet'), href: route('erp.hrm.timesheets.mine') },
-                        { title: t('Team Timesheets'), href: route('erp.hrm.timesheets.index') },
-                        { title: t('Hours Report'), href: route('erp.hrm.timesheets.report') },
+                        { title: t('Attendance'), href: route('erp.hrm.attendance.board') },
+                        { title: t('Attendance Report'), href: route('erp.hrm.attendance.report') },
+                        { title: t('My Attendance'), href: route('erp.hrm.attendance.mine') },
+                        ...(canUseErp('erp.hrm.timesheet.manage') ? [{ title: t('Clock Setup'), href: route('erp.hrm.attendance.setup') }] : []),
                     ],
                 });
             }

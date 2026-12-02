@@ -67,33 +67,11 @@ class TimesheetController extends HrmController
         return $this->renderWeek($request, $weekStart, $employee, $timesheet, 'own');
     }
 
+    /** Weekly timesheets are replaced by clock-in attendance; old weeks stay readable. */
     public function saveMine(Request $request): RedirectResponse
     {
-        $data = $request->validate([
-            'week' => 'required|date',
-            'notes' => 'nullable|string|max:2000',
-            'submit' => 'boolean',
-            'rows' => 'array|max:40',
-            'rows.*.activity' => 'nullable|string|max:20',
-            'rows.*.project_id' => 'nullable|integer',
-            'rows.*.task_id' => 'nullable|integer',
-            'rows.*.description' => 'nullable|string|max:500',
-            'rows.*.is_billable' => 'boolean',
-            ...collect(Timesheet::DAYS)->mapWithKeys(fn ($day) => ["rows.*.{$day}" => 'nullable|numeric|min:0|max:24'])->all(),
-        ]);
-        $employee = $this->ownEmployee($request) ?? abort(403, 'Your user account is not linked to an employee record.');
-        $weekStart = $this->timesheets->weekStart($data['week']);
-
-        $timesheet = $this->timesheets->save($request->user(), $employee, $weekStart, $data['rows'] ?? [], $data['notes'] ?? null);
-        if ($data['submit'] ?? false) {
-            $this->timesheets->submit($request->user(), $timesheet);
-
-            return redirect()->route('erp.hrm.timesheets.mine', ['week' => $weekStart->toDateString()])
-                ->with('success', 'Timesheet submitted for approval.');
-        }
-
-        return redirect()->route('erp.hrm.timesheets.mine', ['week' => $weekStart->toDateString()])
-            ->with('success', 'Timesheet saved.');
+        return redirect()->route('erp.hrm.attendance.mine')
+            ->with('error', 'Weekly timesheets have been replaced by clock-in attendance from the terminals.');
     }
 
     public function show(Request $request, Timesheet $timesheet): Response|RedirectResponse
@@ -226,8 +204,6 @@ class TimesheetController extends HrmController
         $timesheet?->load(['rows', 'reviewer:id,name']);
         $projects = $this->timesheets->projects($company);
         $projectIds = $projects->pluck('id')->merge($timesheet?->rows->pluck('project_id')->filter() ?? [])->unique();
-        $editable = $mode === 'own' && $employee !== null && ($timesheet === null || $timesheet->isEditable())
-            && $this->allowsErpPermission('erp.hrm.timesheet.submit');
         $canReview = $mode === 'review' && $timesheet?->status === 'submitted'
             && $this->timesheets->canReview($company, $request->user(), $timesheet);
 
@@ -260,7 +236,7 @@ class TimesheetController extends HrmController
             'activities' => TimesheetRow::ACTIVITIES,
             'statusOptions' => Timesheet::STATUSES,
             'workspaceLinked' => (bool) $company->workspace_id,
-            'canEdit' => $editable,
+            'canEdit' => false, // replaced by clock-in attendance; old weeks are read only
             'canWithdraw' => $mode === 'own' && $timesheet?->status === 'submitted',
             'canReview' => $canReview,
             'canReopen' => $mode === 'review' && in_array($timesheet?->status, ['submitted', 'approved'], true)

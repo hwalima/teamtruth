@@ -166,7 +166,7 @@ test('the HR manager sees people figures and the HR module', function () {
     $this->actingAs(memberOf($this->company, 'hr-manager'))->withSession(['active_erp_company_id' => $this->company->id])
         ->get(route('erp.dashboard'))
         ->assertInertia(fn (Assert $page) => $page
-            ->where('tiles', fn ($tiles) => collect($tiles)->pluck('key')->sort()->values()->all() === ['contracts-ending', 'employees', 'leave-to-approve', 'timesheets-to-approve'])
+            ->where('tiles', fn ($tiles) => collect($tiles)->pluck('key')->sort()->values()->all() === ['attendance-today', 'contracts-ending', 'employees', 'leave-to-approve'])
             ->where('modules', fn ($modules) => collect($modules)->firstWhere('key', 'hrm')['available'] === true));
 });
 

@@ -11,11 +11,12 @@ use App\Modules\Core\Models\Company;
 use App\Modules\Hrm\Enums\ContractStatus;
 use App\Modules\Hrm\Enums\EmployeeStatus;
 use App\Modules\Hrm\Enums\LeaveRequestStatus;
+use App\Modules\Hrm\Models\AttendancePunch;
 use App\Modules\Hrm\Models\Contract;
 use App\Modules\Hrm\Models\Employee;
 use App\Modules\Hrm\Models\LeaveBalance;
 use App\Modules\Hrm\Models\LeaveRequest;
-use App\Modules\Hrm\Models\Timesheet;
+use App\Modules\Hrm\Services\AttendanceService;
 use App\Modules\Inventory\Models\StockMove;
 use App\Modules\Inventory\Services\StockValuationService;
 use App\Modules\Invoicing\Enums\InvoiceStatus;
@@ -152,8 +153,10 @@ class ErpHomeService
             $tiles[] = $this->tile('leave-to-approve', 'People & HR', 'Leave requests waiting', (string) $count, null, route('erp.hrm.leave.requests.index'), $count > 0);
         }
         if ($allows('erp.hrm.timesheet.approve') || $allows('erp.hrm.timesheet.manage')) {
-            $count = Timesheet::query()->where('company_id', $company->id)->where('status', 'submitted')->count();
-            $tiles[] = $this->tile('timesheets-to-approve', 'People & HR', 'Timesheets waiting', (string) $count, null, route('erp.hrm.timesheets.index', ['status' => 'submitted']), $count > 0);
+            $staff = Employee::query()->where('company_id', $company->id)->where('status', EmployeeStatus::Active->value)->count();
+            $in = AttendancePunch::withoutGlobalScopes()->where('company_id', $company->id)->whereNull('voided_at')->whereNotNull('employee_id')
+                ->whereDate('work_date', app(AttendanceService::class)->today()->toDateString())->distinct()->count('employee_id');
+            $tiles[] = $this->tile('attendance-today', 'People & HR', 'Clocked in today', (string) $in, "of {$staff} staff", route('erp.hrm.attendance.board'));
         }
         if ($allows('erp.hrm.contract.view')) {
             $count = Contract::query()->where('company_id', $company->id)

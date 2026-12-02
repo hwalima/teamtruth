@@ -517,7 +517,7 @@ For each subsidiary, collect before go-live:
 
 ## 14. Progress Tracker
 
-_Last reviewed: 2 December 2026. 362 automated tests pass._
+_Last reviewed: 2 December 2026. 366 automated tests pass._
 
 Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not started
 
@@ -567,6 +567,7 @@ Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not 
   - [x] Banking SMS alerts in one formal, consistent format (2 Dec 2026)
   - [x] Approval emails when it is your turn, outcome emails to the requester, 07:00 weekday summary with overdue items (2 Dec 2026)
   - [x] Collapsible sidebar groups, tidy phone header, signatories page redesign (2 Dec 2026)
+  - [x] Biometric clock-in / clock-out attendance per company (ZKTeco push terminals, shifts, day board, report, HR fixes) replaces weekly timesheets (2 Dec 2026)
   - [x] Sales: leads, opportunities, quotations with approval, sales orders, delivery from stock, invoice from what was delivered
     - [x] Quotations: list with search and status tabs, multi-line quotation form with live totals, quotation page, branded PDF, email to the customer
     - [x] Quotation actions: edit a draft, duplicate, cancel (withdraws a pending approval), delete (only quotations with no approval or order history), with buttons on the list and the quotation page
@@ -665,6 +666,8 @@ Found while reviewing the code on 22 November 2026, most valuable first.
 ---
 
 ## 18. Change log
+
+- **2 Dec 2026 — Clock-in / clock-out attendance from biometric terminals replaces weekly timesheets.** Each company has its own ZKTeco push terminal (e.g. SpeedFace M4, face/palm/card), registered under People & HR → Time & Attendance → Clock Setup by serial number. Terminals talk to `/iclock/*` (ADMS push protocol, plain text, CSRF-exempt, `IclockController`): `GET cdata` returns the settings, `POST cdata?table=ATTLOG` delivers punches, other calls get `OK`. Only registered, switched-on serials are heard; others are listed on Clock Setup for a week so HR can register them. Every punch is kept as sent (local Africa/Harare time) in `hrm_attendance_punches`, once only (unique terminal + clock ID + time), matched to the person by their clock ID (new `hrm_employees.clock_id`, or their staff number when they have none); punches under a clock ID nobody has yet are linked as soon as HR gives someone that ID. Shifts per company (`hrm_work_schedules`: start, end, break, grace, working days, one default; `hrm_employees.work_schedule_id`) drive the day: first punch = in, last = out, the break comes off days of 5 h or more, late = minutes after start beyond grace, early leaving likewise, overtime = worked beyond the shift (all of it on days off and holidays); days are present, late, at work, no clock-out, absent, not in yet, on leave (approved leave) or public holiday. No night shifts yet. Pages: Attendance (one day, everyone, with filters and counts), Attendance Report (any period up to three months per person, CSV export), My Attendance / a person's month (day by day, every punch), Clock Setup (terminals with online status, shifts, staff clock IDs and unmatched IDs). HR or the person's line manager adds a missed punch or voids a wrong one, always with a reason kept on record, never on their own record. Permissions reused and relabelled: `erp.hrm.timesheet.view` own attendance, `.approve` everyone's attendance and fixes, `.manage` clock setup. Old weekly timesheets stay readable but can no longer be saved; the ERP home tile is now "Clocked in today" (migration `2026_12_02_000001`, routes `erp.hrm.attendance.*`, `iclock`).
 
 - **2 Dec 2026 — Collapsible sidebar groups, a calmer phone header, signatories page redesign.** Sidebar group headings (Overview, Sales & Customers, Banking, ...) are now buttons with a chevron that fold their links away; folded groups are remembered per browser (`nav_collapsed_groups` in localStorage), every group opens while searching and on the icon rail, and opening a page re-opens the folded group it sits in. The mobile sidebar close button is a round X. The top bar no longer overlaps on phones: the company switcher is a pill that truncates its name (with a switch icon when there are several companies), breadcrumbs show from tablet width up, the assistant and light/dark buttons share one rounded pill, and the account button is just the avatar on phones. Signatories stay (they are printed on invoices, credit notes and PDFs, and a linked person's signature is the one recorded with their approvals); the page now has a hero, cards with signature and stamp previews and chips for document type, level and linked person, and adds or edits in a dialog with image drop tiles and live previews, an Active switch, and the name filled in from the linked person. Edits with new images are sent as POST with `_method=patch`, so replacing a signature or stamp now works.
 
