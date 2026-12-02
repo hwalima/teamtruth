@@ -38,7 +38,7 @@ type Props = {
     messages: Message[];
     companies: { id: number; name: string }[];
     heading: string;
-    gateway: { configured: boolean; ai: boolean; balance: number | null; webhook: boolean; webhook_url: string };
+    gateway: { configured: boolean; balance: number | null; webhook: boolean; webhook_url: string };
 };
 
 const events: Record<string, string> = {
@@ -186,8 +186,8 @@ export default function BankingSms({ recipients, messages, companies, heading, g
                     </div>
                 )}
                 <p className="text-muted-foreground mt-3 text-xs">
-                    Each person gets their own wording, picked at random{gateway.ai ? ' and freshly rephrased by the AI' : ''}; amounts, account
-                    numbers and balances are always exact. Statement imports do not send texts.
+                    Every alert uses one fixed, formal format (CREDIT ALERT, DEBIT ALERT, TRANSFER, FUND REQUEST) with the account, amount, date and
+                    time, purpose and balance always in the same order. Statement imports do not send texts.
                 </p>
             </Card>
 

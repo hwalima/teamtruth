@@ -11,7 +11,6 @@ use App\Modules\Banking\Models\SmsMessage;
 use App\Modules\Banking\Models\SmsRecipient;
 use App\Modules\Banking\Models\SmsSetting;
 use App\Modules\Banking\Services\Sms\OmniflexClient;
-use App\Services\Mzitshwa\AiClient;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -24,24 +23,23 @@ use function Illuminate\Support\defer;
  * whenever money moves: a line on a statement, a transfer, and a fund
  * request when it is asked for, decided and paid.
  *
- * The facts (account, number, amount, purpose, date and time, balance) are
- * worked out here, once. Each person gets their own wording, picked at random
- * from a set of templates and, when the AI is set up, freshly rephrased; the AI
- * text is only used if every amount, account number and balance survives word
- * for word, so a wrong figure can never go out. Texts go after the database
- * commit and after the page has answered, so banking never waits on, or fails
- * because of, the SMS gateway.
+ * Every alert of a kind reads the same way, in one formal bank-alert format:
+ * a label (CREDIT ALERT, DEBIT ALERT, TRANSFER, FUND REQUEST), then the
+ * account, amount, date and time, purpose and balance in a fixed order. The
+ * facts are worked out here, once. Texts go after the database commit and
+ * after the page has answered, so banking never waits on, or fails because
+ * of, the SMS gateway.
  */
 class BankingSmsService
 {
     private const TIMEZONE = 'Africa/Harare';
 
-    private const MAX_LENGTH = 320;
+    private const MAX_LENGTH = 459;
 
     /** Settings key for the line every text starts with. */
     public const HEADING = 'heading';
 
-    public function __construct(private OmniflexClient $sms, private AiClient $ai) {}
+    public function __construct(private OmniflexClient $sms) {}
 
     public function transactionRecorded(BankTransaction $line): void
     {
@@ -49,7 +47,7 @@ class BankingSmsService
         $credit = Money::cents($line->credit) > 0;
         $f = [
             'company' => $account->company->name,
-            'account' => $account->account_name,
+            'account' => $this->accountLabel($account),
             'number' => $account->account_number,
             'bank' => $account->bank?->name ?? 'the bank',
             'amount' => $this->money($account, $credit ? $line->credit : $line->debit),
@@ -57,19 +55,11 @@ class BankingSmsService
             'when' => $this->when($line->transaction_date),
             'balance' => $this->money($account, Money::decimal($account->balanceCents())),
         ];
-        $templates = $credit ? [
-            'Hi {first}, money in! {amount} landed in {company} {account} ({number}) on {when}. For: {purpose}. New balance: {balance}.',
-            '{company} | Deposit of {amount} to acc {number} ({account}), {when}. Purpose: {purpose}. Balance now {balance}.',
-            'Good news {first}: {account} {number} at {bank} was credited {amount} for {purpose} on {when}. Balance: {balance}.',
-            'Credit alert, {first}. {amount} in to {company} {account} ({number}). {purpose}. {when}. Balance: {balance}.',
-        ] : [
-            'Hi {first}, {amount} went out of {company} {account} ({number}) on {when}. For: {purpose}. Balance left: {balance}.',
-            'Debit alert: {amount} paid from acc {number} ({account}, {bank}), {when}. Purpose: {purpose}. New balance {balance}.',
-            '{first}, heads up: {company} spent {amount} from {number} on {purpose}, {when}. Balance now {balance}.',
-            'Money out, {first}. {account} {number}: {amount} for {purpose}, {when}. Remaining: {balance}.',
-        ];
+        $template = $credit
+            ? 'CREDIT ALERT: {account} ({number}) has been credited with {amount} on {when}. Purpose: {purpose}. Available balance: {balance}.'
+            : 'DEBIT ALERT: {account} ({number}) has been debited with {amount} on {when}. Purpose: {purpose}. Available balance: {balance}.';
 
-        $this->queue($credit ? 'transaction.credit' : 'transaction.debit', 'on_transactions', [$account->company_id], $line, $f, $templates, ['amount', 'number', 'balance']);
+        $this->queue($credit ? 'transaction.credit' : 'transaction.debit', 'on_transactions', [$account->company_id], $line, $f, $template);
     }
 
     public function transferMade(BankTransfer $transfer): void
@@ -82,13 +72,9 @@ class BankingSmsService
             'purpose' => $this->purpose($transfer->description ?: 'transfer between accounts'),
             'when' => $this->when($transfer->transfer_date),
         ];
-        $templates = [
-            'Hi {first}, {amount} moved from {fromAccount} ({fromNumber}) to {toAccount} ({toNumber}) on {when}. {purpose}. Balances: {fromNumber} {fromBalance}, {toNumber} {toBalance}.',
-            'Transfer done: {amount} from {fromCompany} {fromNumber} to {toCompany} {toNumber}, {when}. For: {purpose}. Now {fromBalance} and {toBalance}.',
-            '{first}, funds shifted: {amount} out of {fromNumber}, into {toNumber} ({when}). Why: {purpose}. Left in {fromNumber}: {fromBalance}. {toNumber} now {toBalance}.',
-        ];
+        $template = 'TRANSFER: {amount} has been transferred from {fromCompany} ({fromNumber}) to {toCompany} ({toNumber}) on {when}. Purpose: {purpose}. Balances: {fromNumber} {fromBalance}; {toNumber} {toBalance}.';
 
-        $this->queue('transfer', 'on_transfers', [$from->company_id, $to->company_id], $transfer, $f, $templates, ['amount', 'fromNumber', 'toNumber', 'fromBalance', 'toBalance']);
+        $this->queue('transfer', 'on_transfers', [$from->company_id, $to->company_id], $transfer, $f, $template);
     }
 
     /** @param 'submitted'|'approved'|'rejected'|'transferred' $stage */
@@ -105,39 +91,25 @@ class BankingSmsService
             'decider' => (string) ($request->approver_name ?: 'the approver'),
             'when' => $this->when(CarbonImmutable::now(self::TIMEZONE)),
         ];
-        [$templates, $must] = match ($stage) {
-            'submitted' => [[
-                'Hi {first}, approval needed: {requester} asks to move {amount} from {fromCompany} ({fromNumber}) to {toCompany} ({toNumber}). Purpose: {purpose}. Ref {ref}, {when}. Balance now {fromBalance}.',
-                'New fund request {ref}, {first}: {amount} from {fromNumber} to {toCompany} {toNumber}, for {purpose}. Asked by {requester}, {when}. {fromNumber} holds {fromBalance}.',
-                '{first}, {requester} has started an authorisation: {amount}, {fromCompany} to {toCompany}. Why: {purpose}. Ref {ref} ({when}). Balance on {fromNumber}: {fromBalance}.',
-            ], ['amount', 'fromNumber', 'fromBalance']],
-            'approved' => [[
-                'Hi {first}, fund request {ref} approved by {decider}: {amount} from {fromCompany} ({fromNumber}) to {toCompany}. For {purpose}. {when}. Balance {fromBalance}.',
-                'Authorised, {first}: {decider} OKd {amount} from {fromNumber} to {toNumber} ({toCompany}). {purpose}. Ref {ref}, {when}. {fromNumber} balance: {fromBalance}.',
-            ], ['amount', 'fromNumber', 'fromBalance']],
-            'rejected' => [[
-                'Hi {first}, fund request {ref} was declined by {decider}: {amount} from {fromCompany} ({fromNumber}) to {toCompany}. Purpose was {purpose}. {when}. Balance stays {fromBalance}.',
-                '{first}, no go on {ref}: {decider} turned down {amount} from {fromNumber} to {toCompany}. {purpose}. {when}. {fromNumber} still holds {fromBalance}.',
-            ], ['amount', 'fromNumber', 'fromBalance']],
-            default => [[
-                'Done, {first}! {ref}: {amount} paid from {fromCompany} {fromNumber} to {toCompany} {toNumber} on {when}. {purpose}. Balances now {fromBalance} and {toBalance}.',
-                'Authorisation complete: {ref} paid. {amount} left {fromNumber} for {toCompany} {toNumber}, {when}. For {purpose}. Balances: {fromBalance} / {toBalance}.',
-                'Hi {first}, the {amount} transfer for {purpose} ({ref}) has gone through: {fromNumber} to {toNumber}, {when}. Now {fromBalance} and {toBalance}.',
-            ], ['amount', 'fromNumber', 'toNumber', 'fromBalance', 'toBalance']],
+        $template = match ($stage) {
+            'submitted' => 'FUND REQUEST {ref}: {requester} has requested {amount} from {fromCompany} ({fromNumber}) to {toCompany} ({toNumber}) on {when}. Purpose: {purpose}. Status: Awaiting approval. Available balance: {fromBalance}.',
+            'approved' => 'FUND REQUEST {ref}: {amount} from {fromCompany} ({fromNumber}) to {toCompany} ({toNumber}) was approved by {decider} on {when}. Purpose: {purpose}. Status: Approved. Available balance: {fromBalance}.',
+            'rejected' => 'FUND REQUEST {ref}: {amount} from {fromCompany} ({fromNumber}) to {toCompany} ({toNumber}) was declined by {decider} on {when}. Purpose: {purpose}. Status: Declined. Available balance: {fromBalance}.',
+            default => 'FUND REQUEST {ref}: {amount} has been paid from {fromCompany} ({fromNumber}) to {toCompany} ({toNumber}) on {when}. Purpose: {purpose}. Status: Paid. Balances: {fromNumber} {fromBalance}; {toNumber} {toBalance}.',
         };
 
-        $this->queue('request.'.$stage, 'on_requests', [$from->company_id, $to->company_id], $request, $f, $templates, $must);
+        $this->queue('request.'.$stage, 'on_requests', [$from->company_id, $to->company_id], $request, $f, $template);
     }
 
     /** Sends a test text to one person straight away and returns the logged message. */
     public function sendTest(SmsRecipient $recipient): SmsMessage
     {
-        $body = Str::ascii("Hi {$recipient->firstName()}, this is a test banking alert from ".config('app.name').'. You will get a text like this when money moves in the accounts you follow.');
+        $body = Str::ascii('TEST ALERT: This is a test banking alert from '.config('app.name').'. You will receive alerts in this format when money moves in the accounts you follow.');
 
         return $this->deliver($recipient, 'test', $body, 'template', null, $recipient->company_id, 'test-'.$recipient->id.'-'.now()->timestamp);
     }
 
-    private function queue(string $event, string $preference, array $companyIds, Model $subject, array $facts, array $templates, array $must): void
+    private function queue(string $event, string $preference, array $companyIds, Model $subject, array $facts, string $template): void
     {
         $companyIds = array_values(array_unique(array_filter($companyIds)));
         $recipients = SmsRecipient::query()->for($preference, $companyIds)->get();
@@ -146,11 +118,12 @@ class BankingSmsService
         }
 
         // Texts go once the money is saved, and after the page has answered.
-        DB::afterCommit(fn () => defer(function () use ($recipients, $event, $subject, $facts, $templates, $must, $companyIds) {
+        // Everyone gets the same wording, so the alerts read the same every time.
+        $body = $this->compose($facts, $template);
+        DB::afterCommit(fn () => defer(function () use ($recipients, $event, $subject, $body, $companyIds) {
             foreach ($recipients as $recipient) {
                 try {
-                    [$body, $wording] = $this->compose($recipient, $facts, $templates, $must);
-                    $this->deliver($recipient, $event, $body, $wording, $subject, $companyIds[0] ?? null, "banking-{$event}-{$subject->getKey()}-{$recipient->id}");
+                    $this->deliver($recipient, $event, $body, 'template', $subject, $companyIds[0] ?? null, "banking-{$event}-{$subject->getKey()}-{$recipient->id}");
                 } catch (\Throwable $e) {
                     report($e);
                 }
@@ -158,35 +131,10 @@ class BankingSmsService
         }));
     }
 
-    /** @return array{0: string, 1: 'template'|'ai'} */
-    public function compose(SmsRecipient $recipient, array $facts, array $templates, array $must): array
+    /** Fills the alert's one fixed template with the facts. */
+    public function compose(array $facts, string $template): string
     {
-        $facts['first'] = $recipient->firstName();
-        $draft = $this->fit(strtr($templates[array_rand($templates)], $this->placeholders($facts)));
-
-        if (! config('services.omniflex.ai_wording') || ! $this->ai->isConfigured()) {
-            return [$draft, 'template'];
-        }
-
-        try {
-            $reply = $this->ai->chat([
-                ['role' => 'system', 'content' => 'You write short SMS alerts for a company CEO and finance manager about their bank accounts. '
-                    .'Rewrite the draft in fresh, friendly, easy-to-read words, different from a typical bank alert, greeting the person by first name. '
-                    .'Keep every amount, account number, balance, reference, date and time exactly as written. Plain text only, no emojis, no quotes, at most 300 characters. Reply with the SMS text only.'],
-                ['role' => 'user', 'content' => "Draft: {$draft}\nFacts that must appear unchanged: ".implode('; ', array_map(fn ($key) => $facts[$key], $must))],
-            ], temperature: 0.9);
-            $text = $this->fit(trim((string) ($reply['content'] ?? ''), " \n\r\t\"'"));
-        } catch (\Throwable) {
-            return [$draft, 'template'];
-        }
-
-        foreach ($must as $key) {
-            if (! str_contains($text, Str::ascii((string) $facts[$key]))) {
-                return [$draft, 'template'];
-            }
-        }
-
-        return $text !== '' && mb_strlen($text) <= self::MAX_LENGTH ? [$text, 'ai'] : [$draft, 'template'];
+        return $this->fit(strtr($template, $this->placeholders($facts)));
     }
 
     private function deliver(SmsRecipient $recipient, string $event, string $body, string $wording, ?Model $subject, ?int $companyId, string $key): SmsMessage
@@ -231,6 +179,15 @@ class BankingSmsService
             'toNumber' => $to->account_number,
             'toBalance' => $this->money($to, Money::decimal($to->balanceCents())),
         ];
+    }
+
+    /** The account name, with the company in front unless the name already says it. */
+    private function accountLabel(BankAccount $account): string
+    {
+        $name = trim((string) $account->account_name);
+        $company = trim((string) $account->company->name);
+
+        return $name === '' ? $company : (str_contains(mb_strtolower($name), mb_strtolower($company)) ? $name : $company.' '.$name);
     }
 
     private function placeholders(array $facts): array

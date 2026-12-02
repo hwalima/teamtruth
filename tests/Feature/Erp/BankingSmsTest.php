@@ -11,7 +11,6 @@ use App\Modules\Banking\Services\BankingService;
 use App\Modules\Core\Models\Company;
 use App\Modules\Core\Services\CompanyContext;
 use App\Modules\Core\Services\ErpRoleService;
-use App\Services\Mzitshwa\AiClient;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\Request;
 use Illuminate\Http\Client\Request as HttpRequest;
@@ -66,7 +65,7 @@ beforeEach(function () {
     Storage::fake('public');
     Notification::fake();
     $this->withoutDefer();
-    config(['services.omniflex.key' => 'test-key', 'services.omniflex.url' => 'https://sms.example.test/api', 'services.omniflex.ai_wording' => false]);
+    config(['services.omniflex.key' => 'test-key', 'services.omniflex.url' => 'https://sms.example.test/api']);
     // Each test can change what the gateway answers through $this->smsReply.
     $this->smsReply = fn () => Http::response(['ok' => true, 'econet' => 1, 'netone' => 0]);
     Http::fake(['sms.example.test/*' => fn ($request) => ($this->smsReply)($request)]);
@@ -174,34 +173,20 @@ test('banking never fails because of the SMS gateway', function () {
     expect(SmsMessage::query()->latest('id')->value('status'))->toBe('held');
 });
 
-test('the AI may reword a text but never change a figure', function () {
+test('every alert of a kind reads the same, in one formal format', function () {
     smsRecipient();
-    config(['services.omniflex.ai_wording' => true]);
-    $reply = 'Sample, fresh cash! USD 250.00 arrived in 300301 today, 1 Dec 2026 12:15, for fees. You now hold USD 5,250.00.';
-    app()->instance(AiClient::class, new class($reply) extends AiClient
-    {
-        public function __construct(public string $reply) {}
-
-        public function isConfigured(): bool
-        {
-            return true;
-        }
-
-        public function chat(array $messages, array $tools = [], float $temperature = 0.3): array
-        {
-            return ['content' => $this->reply, 'tool_calls' => []];
-        }
-    });
+    smsRecipient(['name' => 'Sample Finance Lead', 'phone' => '0712 000 002']);
 
     $this->post(route('erp.banking.transactions.store', $this->account), ['direction' => 'credit', 'transaction_date' => '2026-12-01', 'amount' => '250', 'description' => 'Fees'])->assertSessionHasNoErrors();
-    $first = SmsMessage::query()->latest('id')->first();
-    expect($first->wording)->toBe('ai')->and($first->body)->toBe($reply);
+    $this->post(route('erp.banking.transactions.store', $this->account), ['direction' => 'debit', 'transaction_date' => '2026-12-01', 'amount' => '40', 'description' => 'Stationery'])->assertSessionHasNoErrors();
 
-    // A reply with a wrong balance is thrown away for the exact template.
-    app(AiClient::class)->reply = 'Hi Sample, USD 250.00 came into 300301. Balance USD 9,999.00.';
-    $this->post(route('erp.banking.transactions.store', $this->account), ['direction' => 'credit', 'transaction_date' => '2026-12-01', 'amount' => '250', 'description' => 'Fees'])->assertSessionHasNoErrors();
-    $second = SmsMessage::query()->latest('id')->first();
-    expect($second->wording)->toBe('template')->and($second->body)->toContain('USD 5,500.00')->not->toContain('9,999');
+    $credit = SmsMessage::query()->where('event', 'transaction.credit')->pluck('body')->unique();
+    $debit = SmsMessage::query()->where('event', 'transaction.debit')->pluck('body')->unique();
+    expect($credit)->toHaveCount(1)->and($debit)->toHaveCount(1)
+        ->and($credit->first())->toBe('CREDIT ALERT: Sample Academy Main (300301) has been credited with USD 250.00 on 1 Dec 2026 12:15. Purpose: Fees. Available balance: USD 5,250.00.')
+        ->and($debit->first())->toStartWith('DEBIT ALERT: Sample Academy')->toContain('has been debited with USD 40.00')->toEndWith('Available balance: USD 5,210.00.')
+        ->and(SmsMessage::query()->pluck('body')->filter(fn ($b) => str_contains($b, 'Hi ') || str_contains($b, '!')))->toBeEmpty()
+        ->and(SmsMessage::query()->pluck('wording')->unique()->all())->toBe(['template']);
 });
 
 test('people on the alert list are kept on the SMS alerts screen', function () {
@@ -309,7 +294,7 @@ test('every text starts with the saved heading, so people know who it is from', 
 
     // No heading yet: the text starts straight away.
     $this->post(route('erp.banking.sms.test', $recipient))->assertSessionHas('success');
-    expect(smsSent()[0]['message'])->toStartWith('Hi ');
+    expect(smsSent()[0]['message'])->toStartWith('TEST ALERT: ');
 
     $this->put(route('erp.banking.sms.settings'), ['heading' => '  From the  Sample Banking Agency '])->assertSessionHasNoErrors();
     $this->put(route('erp.banking.sms.settings'), ['heading' => str_repeat('x', 61)])->assertSessionHasErrors('heading');
@@ -322,7 +307,7 @@ test('every text starts with the saved heading, so people know who it is from', 
     ])->assertSessionHasNoErrors();
     $texts = collect(smsSent())->pluck('message');
     expect($texts)->toHaveCount(3)
-        ->and($texts->get(1))->toStartWith("From the Sample Banking Agency\nHi ")
+        ->and($texts->get(1))->toStartWith("From the Sample Banking Agency\nTEST ALERT: ")
         ->and($texts->get(2))->toStartWith("From the Sample Banking Agency\n")->toContain('USD 100.00')
         ->and(SmsMessage::query()->latest('id')->value('body'))->toBe($texts->get(2));
 

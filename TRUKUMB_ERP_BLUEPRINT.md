@@ -564,6 +564,7 @@ Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not 
   - [x] Two decimal places across pages; approvers see requisition items; requisition form and page redesigned (2 Dec 2026)
   - [x] Approval journey page; approvers in the chain edit requisitions, only the requester deletes, never once approved (2 Dec 2026)
   - [x] Requester edits a requisition while in approval; language selector removed, English only (2 Dec 2026)
+  - [x] Banking SMS alerts in one formal, consistent format (2 Dec 2026)
   - [x] Sales: leads, opportunities, quotations with approval, sales orders, delivery from stock, invoice from what was delivered
     - [x] Quotations: list with search and status tabs, multi-line quotation form with live totals, quotation page, branded PDF, email to the customer
     - [x] Quotation actions: edit a draft, duplicate, cancel (withdraws a pending approval), delete (only quotations with no approval or order history), with buttons on the list and the quotation page
@@ -662,6 +663,8 @@ Found while reviewing the code on 22 November 2026, most valuable first.
 ---
 
 ## 18. Change log
+
+- **2 Dec 2026 — Banking SMS: one formal format.** Users found the alerts too playful and too varied. Every alert of a kind now reads the same, in a fixed bank-alert format with no greeting: `CREDIT ALERT` / `DEBIT ALERT: <account> (<number>) has been credited/debited with <amount> on <date time>. Purpose: <purpose>. Available balance: <balance>.`; `TRANSFER: <amount> has been transferred from <company> (<number>) to <company> (<number>) on <date time>. Purpose: ... Balances: ...`; `FUND REQUEST <ref>: ... Status: Awaiting approval / Approved / Declined / Paid ...`; `TEST ALERT: ...`. The random templates and AI rewording are removed (`OMNIFLEX_AI_WORDING` no longer used). The company is put before the account name only when the name does not already contain it. Texts may run to three SMS parts (459 characters) so a long name never cuts off a balance.
 
 - **2 Dec 2026 — Requester edits while in approval; English only.** The requester may now edit their own requisition while it waits for approval (as well as anyone in the approval chain); the approval amount and budget hold follow the edit. Once approved or rejected nobody edits it. The language selector is removed from the header, sign-in pages and the shared project page; the app always runs in English (the server sends `userLanguage` = `en` and the front end pins i18n to English, clearing any earlier saved choice).
 

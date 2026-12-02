@@ -10,7 +10,6 @@ use App\Modules\Banking\Models\SmsSetting;
 use App\Modules\Banking\Services\BankingAccess;
 use App\Modules\Banking\Services\BankingSmsService;
 use App\Modules\Banking\Services\Sms\OmniflexClient;
-use App\Services\Mzitshwa\AiClient;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -23,7 +22,7 @@ class BankingSmsController extends Controller
 {
     public function __construct(private BankingAccess $access) {}
 
-    public function index(Request $request, OmniflexClient $sms, AiClient $ai): Response
+    public function index(Request $request, OmniflexClient $sms): Response
     {
         $ids = $this->companyIds($request->user());
 
@@ -48,7 +47,6 @@ class BankingSmsController extends Controller
             'heading' => (string) SmsSetting::get(BankingSmsService::HEADING, ''),
             'gateway' => [
                 'configured' => $sms->isConfigured(),
-                'ai' => (bool) config('services.omniflex.ai_wording') && $ai->isConfigured(),
                 'balance' => $sms->balance(),
                 'webhook' => filled(config('services.omniflex.webhook_secret')),
                 'webhook_url' => route('webhooks.omniflex'),
