@@ -4,6 +4,7 @@ namespace App\Modules\Sales\Http\Requests;
 
 use App\Modules\Core\Services\CompanyContext;
 use App\Modules\Core\Services\ErpRoleService;
+use App\Modules\Invoicing\Services\CustomerResolver;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StoreQuotationRequest extends FormRequest
@@ -19,7 +20,7 @@ class StoreQuotationRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'customer_id' => ['required', 'exists:inv_customers,id'],
+            ...CustomerResolver::rules(),
             'opportunity_id' => ['nullable', 'exists:sal_opportunities,id'],
             'currency_code' => ['required', 'string', 'size:3', 'exists:currencies,code'],
             'valid_until' => ['nullable', 'date'],

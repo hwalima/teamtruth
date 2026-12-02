@@ -1,10 +1,26 @@
+import { ItemPicker, type PickerProduct } from '@/components/erp/item-picker';
 import { router, useForm } from '@inertiajs/react';
 import type { FormEvent } from 'react';
 import { route } from 'ziggy-js';
 
-type Customer = { id: number; code: string; name: string; currency_code: string; payment_term_id: number | null; payment_term: { id: number; name: string; net_days: number; discount_days: number | null; discount_percent: number | null } | null };
+type Customer = {
+    id: number;
+    code: string;
+    name: string;
+    currency_code: string;
+    payment_term_id: number | null;
+    payment_term: { id: number; name: string; net_days: number; discount_days: number | null; discount_percent: number | null } | null;
+};
 type PaymentTerm = { id: number; name: string; net_days: number; discount_days: number | null; discount_percent: number | null };
-type Product = { id: number; sku: string; name: string; unit_id: number | null; unit: { abbreviation: string } | null; type: string };
+type Product = {
+    id: number;
+    sku: string;
+    name: string;
+    unit_id: number | null;
+    unit: { abbreviation: string } | null;
+    type: string;
+    sale_price: string | null;
+};
 type Account = { id: number; code: string; name: string };
 type Journal = { id: number; code: string; name: string };
 type Currency = { code: string; name: string };
@@ -77,7 +93,7 @@ const blankLine = (index: number): LineInput => ({
 export default function InvoicingEdit(props: Props) {
     const { invoice } = props;
     const form = useForm({
-        customer_id: invoice.customer_id.toString(),
+        customer_id: invoice.customer.id.toString(),
         type: invoice.type,
         invoice_date: invoice.invoice_date,
         due_date: invoice.due_date,
@@ -113,16 +129,22 @@ export default function InvoicingEdit(props: Props) {
         }
     };
 
-    // Update line from product selection
-    const updateLineFromProduct = (index: number, productId: string) => {
-        const product = props.products.find((p) => p.id.toString() === productId);
-        if (product) {
-            form.setData('lines', form.data.lines.map((line, i) =>
-                i === index
-                    ? { ...line, name: product.name, unit: product.unit?.abbreviation ?? '', unit_price: '0' }
-                    : line
-            ));
-        }
+    // A line is either one of the company's products (unit and price fill in) or typed freely.
+    const setLineItem = (index: number, text: string, product: PickerProduct | null) => {
+        form.setData(
+            'lines',
+            form.data.lines.map((line, i) => {
+                if (i !== index) return line;
+                if (!product) return { ...line, name: text, product_id: null };
+                return {
+                    ...line,
+                    name: product.name,
+                    product_id: product.id.toString(),
+                    unit: product.unit?.abbreviation ?? line.unit,
+                    unit_price: product.sale_price && Number(product.sale_price) > 0 ? String(Number(product.sale_price)) : line.unit_price,
+                };
+            }),
+        );
     };
 
     // Initialize due date if empty
@@ -144,20 +166,23 @@ export default function InvoicingEdit(props: Props) {
             </header>
 
             {!isEditable && (
-                <div className="border-yellow-200 bg-yellow-50 text-yellow-800 rounded-xl border p-4 dark:bg-yellow-900/20 dark:text-yellow-200">
+                <div className="rounded-xl border border-yellow-200 bg-yellow-50 p-4 text-yellow-800 dark:bg-yellow-900/20 dark:text-yellow-200">
                     <p className="font-medium">This invoice is not in draft status and cannot be edited.</p>
-                    <p className="text-sm mt-1">Only draft invoices can be modified. Current status: {invoice.status.replaceAll('_', ' ')}</p>
+                    <p className="mt-1 text-sm">Only draft invoices can be modified. Current status: {invoice.status.replaceAll('_', ' ')}</p>
                 </div>
             )}
 
-            <form onSubmit={(event: FormEvent<HTMLFormElement>) => {
-                event.preventDefault();
-                form.put(route('erp.invoicing.update', invoice.id), {
-                    onSuccess: () => router.visit(route('erp.invoicing.show', invoice.id)),
-                });
-            }} className="space-y-6">
+            <form
+                onSubmit={(event: FormEvent<HTMLFormElement>) => {
+                    event.preventDefault();
+                    form.put(route('erp.invoicing.update', invoice.id), {
+                        onSuccess: () => router.visit(route('erp.invoicing.show', invoice.id)),
+                    });
+                }}
+                className="space-y-6"
+            >
                 {/* Header Section */}
-                <section className="space-y-4 rounded-xl border bg-card/70 p-5 shadow-[0_8px_32px_rgba(0,26,77,0.06)] backdrop-blur-xl">
+                <section className="bg-card/70 space-y-4 rounded-xl border p-5 shadow-[0_8px_32px_rgba(0,26,77,0.06)] backdrop-blur-xl">
                     <h2 className="text-lg font-medium">Invoice Details</h2>
                     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                         <div>
@@ -167,7 +192,7 @@ export default function InvoicingEdit(props: Props) {
                                     value={form.data.type}
                                     onChange={(e) => form.setData('type', e.target.value)}
                                     disabled={!isEditable}
-                                    className="border-input bg-background/70 text-foreground focus:border-primary/60 focus:ring-primary/10 w-full rounded-xl border px-3 py-2.5 shadow-sm transition outline-none focus:ring-4 disabled:opacity-50 disabled:pointer-events-none"
+                                    className="border-input bg-background/70 text-foreground focus:border-primary/60 focus:ring-primary/10 w-full rounded-xl border px-3 py-2.5 shadow-sm transition outline-none focus:ring-4 disabled:pointer-events-none disabled:opacity-50"
                                 >
                                     <option value="invoice">Invoice</option>
                                     <option value="proforma">Proforma</option>
@@ -185,7 +210,7 @@ export default function InvoicingEdit(props: Props) {
                                         calculateDueDate();
                                     }}
                                     disabled={!isEditable}
-                                    className="border-input bg-background/70 text-foreground focus:border-primary/60 focus:ring-primary/10 w-full rounded-xl border px-3 py-2.5 shadow-sm transition outline-none focus:ring-4 disabled:opacity-50 disabled:pointer-events-none"
+                                    className="border-input bg-background/70 text-foreground focus:border-primary/60 focus:ring-primary/10 w-full rounded-xl border px-3 py-2.5 shadow-sm transition outline-none focus:ring-4 disabled:pointer-events-none disabled:opacity-50"
                                 >
                                     <option value="">Select customer</option>
                                     {props.customers.map((customer) => (
@@ -208,7 +233,7 @@ export default function InvoicingEdit(props: Props) {
                                         calculateDueDate();
                                     }}
                                     disabled={!isEditable}
-                                    className="border-input bg-background/70 text-foreground focus:border-primary/60 focus:ring-primary/10 w-full rounded-xl border px-3 py-2.5 shadow-sm transition outline-none focus:ring-4 disabled:opacity-50 disabled:pointer-events-none"
+                                    className="border-input bg-background/70 text-foreground focus:border-primary/60 focus:ring-primary/10 w-full rounded-xl border px-3 py-2.5 shadow-sm transition outline-none focus:ring-4 disabled:pointer-events-none disabled:opacity-50"
                                     required
                                 />
                                 {errors.invoice_date && <span className="text-destructive text-sm">{errors.invoice_date}</span>}
@@ -222,7 +247,7 @@ export default function InvoicingEdit(props: Props) {
                                     value={form.data.due_date}
                                     onChange={(e) => form.setData('due_date', e.target.value)}
                                     disabled={!isEditable}
-                                    className="border-input bg-background/70 text-foreground focus:border-primary/60 focus:ring-primary/10 w-full rounded-xl border px-3 py-2.5 shadow-sm transition outline-none focus:ring-4 disabled:opacity-50 disabled:pointer-events-none"
+                                    className="border-input bg-background/70 text-foreground focus:border-primary/60 focus:ring-primary/10 w-full rounded-xl border px-3 py-2.5 shadow-sm transition outline-none focus:ring-4 disabled:pointer-events-none disabled:opacity-50"
                                     required
                                 />
                                 {errors.due_date && <span className="text-destructive text-sm">{errors.due_date}</span>}
@@ -235,7 +260,7 @@ export default function InvoicingEdit(props: Props) {
                                     value={form.data.currency_code}
                                     onChange={(e) => form.setData('currency_code', e.target.value)}
                                     disabled={!isEditable}
-                                    className="border-input bg-background/70 text-foreground focus:border-primary/60 focus:ring-primary/10 w-full rounded-xl border px-3 py-2.5 shadow-sm transition outline-none focus:ring-4 disabled:opacity-50 disabled:pointer-events-none"
+                                    className="border-input bg-background/70 text-foreground focus:border-primary/60 focus:ring-primary/10 w-full rounded-xl border px-3 py-2.5 shadow-sm transition outline-none focus:ring-4 disabled:pointer-events-none disabled:opacity-50"
                                 >
                                     {props.currencies.map((currency) => (
                                         <option key={currency.code} value={currency.code}>
@@ -253,7 +278,7 @@ export default function InvoicingEdit(props: Props) {
                                     value={form.data.journal_id}
                                     onChange={(e) => form.setData('journal_id', e.target.value)}
                                     disabled={!isEditable}
-                                    className="border-input bg-background/70 text-foreground focus:border-primary/60 focus:ring-primary/10 w-full rounded-xl border px-3 py-2.5 shadow-sm transition outline-none focus:ring-4 disabled:opacity-50 disabled:pointer-events-none"
+                                    className="border-input bg-background/70 text-foreground focus:border-primary/60 focus:ring-primary/10 w-full rounded-xl border px-3 py-2.5 shadow-sm transition outline-none focus:ring-4 disabled:pointer-events-none disabled:opacity-50"
                                 >
                                     <option value="">Select journal</option>
                                     {props.journals.map((journal) => (
@@ -273,7 +298,7 @@ export default function InvoicingEdit(props: Props) {
                                     onChange={(e) => form.setData('notes', e.target.value)}
                                     rows={3}
                                     disabled={!isEditable}
-                                    className="border-input bg-background/70 text-foreground focus:border-primary/60 focus:ring-primary/10 w-full rounded-xl border px-3 py-2.5 shadow-sm transition outline-none focus:ring-4 resize-none disabled:opacity-50 disabled:pointer-events-none"
+                                    className="border-input bg-background/70 text-foreground focus:border-primary/60 focus:ring-primary/10 w-full resize-none rounded-xl border px-3 py-2.5 shadow-sm transition outline-none focus:ring-4 disabled:pointer-events-none disabled:opacity-50"
                                     placeholder="Internal notes not shown on PDF"
                                 />
                                 {errors.notes && <span className="text-destructive text-sm">{errors.notes}</span>}
@@ -287,7 +312,7 @@ export default function InvoicingEdit(props: Props) {
                                     onChange={(e) => form.setData('terms', e.target.value)}
                                     rows={3}
                                     disabled={!isEditable}
-                                    className="border-input bg-background/70 text-foreground focus:border-primary/60 focus:ring-primary/10 w-full rounded-xl border px-3 py-2.5 shadow-sm transition outline-none focus:ring-4 resize-none disabled:opacity-50 disabled:pointer-events-none"
+                                    className="border-input bg-background/70 text-foreground focus:border-primary/60 focus:ring-primary/10 w-full resize-none rounded-xl border px-3 py-2.5 shadow-sm transition outline-none focus:ring-4 disabled:pointer-events-none disabled:opacity-50"
                                     placeholder="Terms shown on PDF"
                                 />
                                 {errors.terms && <span className="text-destructive text-sm">{errors.terms}</span>}
@@ -301,7 +326,7 @@ export default function InvoicingEdit(props: Props) {
                                     onChange={(e) => form.setData('footer_notes', e.target.value)}
                                     rows={2}
                                     disabled={!isEditable}
-                                    className="border-input bg-background/70 text-foreground focus:border-primary/60 focus:ring-primary/10 w-full rounded-xl border px-3 py-2.5 shadow-sm transition outline-none focus:ring-4 resize-none disabled:opacity-50 disabled:pointer-events-none"
+                                    className="border-input bg-background/70 text-foreground focus:border-primary/60 focus:ring-primary/10 w-full resize-none rounded-xl border px-3 py-2.5 shadow-sm transition outline-none focus:ring-4 disabled:pointer-events-none disabled:opacity-50"
                                     placeholder="Footer notes shown on PDF"
                                 />
                                 {errors.footer_notes && <span className="text-destructive text-sm">{errors.footer_notes}</span>}
@@ -311,8 +336,8 @@ export default function InvoicingEdit(props: Props) {
                 </section>
 
                 {/* Lines Section */}
-                <section className="space-y-4 rounded-xl border bg-card/70 p-5 shadow-[0_8px_32px_rgba(0,26,77,0.06)] backdrop-blur-xl">
-                    <div className="flex flex-wrap justify-between gap-3 items-center">
+                <section className="bg-card/70 space-y-4 rounded-xl border p-5 shadow-[0_8px_32px_rgba(0,26,77,0.06)] backdrop-blur-xl">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
                         <h2 className="text-lg font-medium">Invoice Lines</h2>
                         {isEditable && (
                             <button
@@ -333,96 +358,97 @@ export default function InvoicingEdit(props: Props) {
                                 className="border-border/70 bg-background/35 grid gap-3 rounded-xl border p-3 sm:grid-cols-[1fr_1fr_1fr_1fr_1fr_auto]"
                             >
                                 <div className="space-y-1">
-                                    <label className="text-xs font-medium text-foreground/85">Product / Description</label>
-                                    <select
-                                        value={line.product_id ?? (line.account_id ? `account_${line.account_id}` : '')}
-                                        onChange={(e) => {
-                                            const value = e.target.value;
-                                            if (value.startsWith('account_')) {
-                                                form.setData('lines', form.data.lines.map((l, i) =>
-                                                    i === index ? { ...l, product_id: null, account_id: value.replace('account_', '') } : l
-                                                ));
-                                            } else {
-                                                form.setData('lines', form.data.lines.map((l, i) =>
-                                                    i === index ? { ...l, product_id: value || null, account_id: null } : l
-                                                ));
-                                                if (value) updateLineFromProduct(index, value);
-                                            }
-                                        }}
+                                    <label className="text-foreground/85 text-xs font-medium">Item</label>
+                                    <ItemPicker
+                                        products={props.products}
+                                        text={line.name}
+                                        onChange={(text, product) => setLineItem(index, text, product)}
                                         disabled={!isEditable}
-                                        className="border-input bg-background/70 text-foreground focus:border-primary/60 focus:ring-primary/10 w-full rounded-xl border px-3 py-2 shadow-sm transition outline-none focus:ring-4 disabled:opacity-50 disabled:pointer-events-none"
-                                    >
-                                        <option value="">Select product or enter manually</option>
-                                        <optgroup label="Products">
-                                            {props.products.map((product) => (
-                                                <option key={product.id} value={product.id.toString()}>
-                                                    {product.sku} — {product.name}
-                                                </option>
-                                            ))}
-                                        </optgroup>
-                                        <optgroup label="Accounts">
-                                            {props.accounts.map((account) => (
-                                                <option key={account.id} value={`account_${account.id}`}>
-                                                    [{account.code}] {account.name}
-                                                </option>
-                                            ))}
-                                        </optgroup>
-                                    </select>
-                                    {errors[`lines.${index}.product_id`] && <span className="text-destructive text-xs">{errors[`lines.${index}.product_id`]}</span>}
+                                    />
+                                    {line.product_id && <span className="text-muted-foreground text-xs">From your products</span>}
+                                    {(errors[`lines.${index}.name`] || errors[`lines.${index}.product_id`]) && (
+                                        <span className="text-destructive text-xs">
+                                            {errors[`lines.${index}.name`] || errors[`lines.${index}.product_id`]}
+                                        </span>
+                                    )}
                                 </div>
 
                                 <div className="space-y-1">
-                                    <label className="text-xs font-medium text-foreground/85">Qty</label>
+                                    <label className="text-foreground/85 text-xs font-medium">Qty</label>
                                     <input
                                         type="number"
                                         min="0.0001"
                                         step="0.0001"
                                         value={line.quantity}
-                                        onChange={(e) => form.setData('lines', form.data.lines.map((l, i) => i === index ? { ...l, quantity: e.target.value } : l))}
+                                        onChange={(e) =>
+                                            form.setData(
+                                                'lines',
+                                                form.data.lines.map((l, i) => (i === index ? { ...l, quantity: e.target.value } : l)),
+                                            )
+                                        }
                                         disabled={!isEditable}
-                                        className="border-input bg-background/70 text-foreground focus:border-primary/60 focus:ring-primary/10 w-full rounded-xl border px-3 py-2 shadow-sm transition outline-none focus:ring-4 disabled:opacity-50 disabled:pointer-events-none"
+                                        className="border-input bg-background/70 text-foreground focus:border-primary/60 focus:ring-primary/10 w-full rounded-xl border px-3 py-2 shadow-sm transition outline-none focus:ring-4 disabled:pointer-events-none disabled:opacity-50"
                                         required
                                     />
-                                    {errors[`lines.${index}.quantity`] && <span className="text-destructive text-xs">{errors[`lines.${index}.quantity`]}</span>}
+                                    {errors[`lines.${index}.quantity`] && (
+                                        <span className="text-destructive text-xs">{errors[`lines.${index}.quantity`]}</span>
+                                    )}
                                 </div>
 
                                 <div className="space-y-1">
-                                    <label className="text-xs font-medium text-foreground/85">Unit</label>
+                                    <label className="text-foreground/85 text-xs font-medium">Unit</label>
                                     <input
                                         type="text"
                                         value={line.unit}
-                                        onChange={(e) => form.setData('lines', form.data.lines.map((l, i) => i === index ? { ...l, unit: e.target.value } : l))}
+                                        onChange={(e) =>
+                                            form.setData(
+                                                'lines',
+                                                form.data.lines.map((l, i) => (i === index ? { ...l, unit: e.target.value } : l)),
+                                            )
+                                        }
                                         disabled={!isEditable}
-                                        className="border-input bg-background/70 text-foreground focus:border-primary/60 focus:ring-primary/10 w-full rounded-xl border px-3 py-2 shadow-sm transition outline-none focus:ring-4 disabled:opacity-50 disabled:pointer-events-none"
+                                        className="border-input bg-background/70 text-foreground focus:border-primary/60 focus:ring-primary/10 w-full rounded-xl border px-3 py-2 shadow-sm transition outline-none focus:ring-4 disabled:pointer-events-none disabled:opacity-50"
                                     />
                                 </div>
 
                                 <div className="space-y-1">
-                                    <label className="text-xs font-medium text-foreground/85">Unit Price</label>
+                                    <label className="text-foreground/85 text-xs font-medium">Unit Price</label>
                                     <input
                                         type="number"
                                         min="0"
                                         step="0.0001"
                                         value={line.unit_price}
-                                        onChange={(e) => form.setData('lines', form.data.lines.map((l, i) => i === index ? { ...l, unit_price: e.target.value } : l))}
+                                        onChange={(e) =>
+                                            form.setData(
+                                                'lines',
+                                                form.data.lines.map((l, i) => (i === index ? { ...l, unit_price: e.target.value } : l)),
+                                            )
+                                        }
                                         disabled={!isEditable}
-                                        className="border-input bg-background/70 text-foreground focus:border-primary/60 focus:ring-primary/10 w-full rounded-xl border px-3 py-2 shadow-sm transition outline-none focus:ring-4 disabled:opacity-50 disabled:pointer-events-none"
+                                        className="border-input bg-background/70 text-foreground focus:border-primary/60 focus:ring-primary/10 w-full rounded-xl border px-3 py-2 shadow-sm transition outline-none focus:ring-4 disabled:pointer-events-none disabled:opacity-50"
                                         required
                                     />
-                                    {errors[`lines.${index}.unit_price`] && <span className="text-destructive text-xs">{errors[`lines.${index}.unit_price`]}</span>}
+                                    {errors[`lines.${index}.unit_price`] && (
+                                        <span className="text-destructive text-xs">{errors[`lines.${index}.unit_price`]}</span>
+                                    )}
                                 </div>
 
                                 <div className="space-y-1">
-                                    <label className="text-xs font-medium text-foreground/85">Discount %</label>
+                                    <label className="text-foreground/85 text-xs font-medium">Discount %</label>
                                     <input
                                         type="number"
                                         min="0"
                                         max="100"
                                         step="0.01"
                                         value={line.discount_percent}
-                                        onChange={(e) => form.setData('lines', form.data.lines.map((l, i) => i === index ? { ...l, discount_percent: e.target.value } : l))}
+                                        onChange={(e) =>
+                                            form.setData(
+                                                'lines',
+                                                form.data.lines.map((l, i) => (i === index ? { ...l, discount_percent: e.target.value } : l)),
+                                            )
+                                        }
                                         disabled={!isEditable}
-                                        className="border-input bg-background/70 text-foreground focus:border-primary/60 focus:ring-primary/10 w-full rounded-xl border px-3 py-2 shadow-sm transition outline-none focus:ring-4 disabled:opacity-50 disabled:pointer-events-none"
+                                        className="border-input bg-background/70 text-foreground focus:border-primary/60 focus:ring-primary/10 w-full rounded-xl border px-3 py-2 shadow-sm transition outline-none focus:ring-4 disabled:pointer-events-none disabled:opacity-50"
                                     />
                                 </div>
 
@@ -430,7 +456,12 @@ export default function InvoicingEdit(props: Props) {
                                     <button
                                         type="button"
                                         disabled={form.data.lines.length <= 1}
-                                        onClick={() => form.setData('lines', form.data.lines.filter((_, i) => i !== index))}
+                                        onClick={() =>
+                                            form.setData(
+                                                'lines',
+                                                form.data.lines.filter((_, i) => i !== index),
+                                            )
+                                        }
                                         className="text-destructive self-end pb-2 text-sm underline disabled:opacity-40"
                                     >
                                         Remove
@@ -443,46 +474,55 @@ export default function InvoicingEdit(props: Props) {
                 </section>
 
                 {/* Totals Preview */}
-                <section className="rounded-xl border bg-card/70 p-5 shadow-[0_8px_32px_rgba(0,26,77,0.06)] backdrop-blur-xl">
-                    <h2 className="text-lg font-medium mb-4">Totals Preview</h2>
+                <section className="bg-card/70 rounded-xl border p-5 shadow-[0_8px_32px_rgba(0,26,77,0.06)] backdrop-blur-xl">
+                    <h2 className="mb-4 text-lg font-medium">Totals Preview</h2>
                     <div className="grid gap-4 sm:grid-cols-3">
                         <div className="sm:col-span-2" />
                         <div className="space-y-2 text-right">
                             <div className="flex justify-between text-sm">
                                 <span className="text-muted-foreground">Subtotal</span>
                                 <span className="font-medium">
-                                    {form.data.currency_code} {Number(form.data.lines.reduce((sum, line) => {
-                                        const qty = Number(line.quantity) || 0;
-                                        const price = Number(line.unit_price) || 0;
-                                        const discount = Number(line.discount_percent) || 0;
-                                        return sum + (qty * price * (1 - discount / 100));
-                                    }, 0)).toFixed(2)}
+                                    {form.data.currency_code}{' '}
+                                    {Number(
+                                        form.data.lines.reduce((sum, line) => {
+                                            const qty = Number(line.quantity) || 0;
+                                            const price = Number(line.unit_price) || 0;
+                                            const discount = Number(line.discount_percent) || 0;
+                                            return sum + qty * price * (1 - discount / 100);
+                                        }, 0),
+                                    ).toFixed(2)}
                                 </span>
                             </div>
                             <div className="flex justify-between text-sm">
                                 <span className="text-muted-foreground">Tax (estimated)</span>
                                 <span className="font-medium">
-                                    {form.data.currency_code} {Number(form.data.lines.reduce((sum, line) => {
-                                        const qty = Number(line.quantity) || 0;
-                                        const price = Number(line.unit_price) || 0;
-                                        const discount = Number(line.discount_percent) || 0;
-                                        const tax = Number(line.tax_rate) || 0;
-                                        const lineNet = qty * price * (1 - discount / 100);
-                                        return sum + (lineNet * tax / 100);
-                                    }, 0)).toFixed(2)}
+                                    {form.data.currency_code}{' '}
+                                    {Number(
+                                        form.data.lines.reduce((sum, line) => {
+                                            const qty = Number(line.quantity) || 0;
+                                            const price = Number(line.unit_price) || 0;
+                                            const discount = Number(line.discount_percent) || 0;
+                                            const tax = Number(line.tax_rate) || 0;
+                                            const lineNet = qty * price * (1 - discount / 100);
+                                            return sum + (lineNet * tax) / 100;
+                                        }, 0),
+                                    ).toFixed(2)}
                                 </span>
                             </div>
-                            <div className="flex justify-between text-lg font-semibold border-t pt-2">
+                            <div className="flex justify-between border-t pt-2 text-lg font-semibold">
                                 <span>Total</span>
                                 <span>
-                                    {form.data.currency_code} {Number(form.data.lines.reduce((sum, line) => {
-                                        const qty = Number(line.quantity) || 0;
-                                        const price = Number(line.unit_price) || 0;
-                                        const discount = Number(line.discount_percent) || 0;
-                                        const tax = Number(line.tax_rate) || 0;
-                                        const lineNet = qty * price * (1 - discount / 100);
-                                        return sum + lineNet + (lineNet * tax / 100);
-                                    }, 0)).toFixed(2)}
+                                    {form.data.currency_code}{' '}
+                                    {Number(
+                                        form.data.lines.reduce((sum, line) => {
+                                            const qty = Number(line.quantity) || 0;
+                                            const price = Number(line.unit_price) || 0;
+                                            const discount = Number(line.discount_percent) || 0;
+                                            const tax = Number(line.tax_rate) || 0;
+                                            const lineNet = qty * price * (1 - discount / 100);
+                                            return sum + lineNet + (lineNet * tax) / 100;
+                                        }, 0),
+                                    ).toFixed(2)}
                                 </span>
                             </div>
                         </div>

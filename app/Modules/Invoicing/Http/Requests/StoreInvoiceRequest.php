@@ -4,6 +4,7 @@ namespace App\Modules\Invoicing\Http\Requests;
 
 use App\Modules\Core\Services\CompanyContext;
 use App\Modules\Core\Services\ErpRoleService;
+use App\Modules\Invoicing\Services\CustomerResolver;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -21,7 +22,7 @@ class StoreInvoiceRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'customer_id' => ['required', 'exists:inv_customers,id'],
+            ...CustomerResolver::rules(),
             'type' => ['required', Rule::in(['invoice', 'proforma'])],
             'invoice_date' => ['required', 'date'],
             'due_date' => ['nullable', 'date', 'after_or_equal:invoice_date'],

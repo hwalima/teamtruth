@@ -1,3 +1,4 @@
+import { CustomerPicker, type CustomerValue } from '@/components/erp/customer-picker';
 import { money } from '@/components/erp/sales';
 import { Card, Field, inputClass, primaryButton, secondaryButton } from '@/components/hrm/ui';
 import { Link, useForm } from '@inertiajs/react';
@@ -7,7 +8,14 @@ import { route } from 'ziggy-js';
 
 type Customer = { id: number; code: string; name: string; currency_code: string | null };
 type Opportunity = { id: number; title: string; customer_id: number | null };
-type Product = { id: number; sku: string; name: string; description: string | null; sale_price: string | null; unit: { abbreviation: string } | null };
+type Product = {
+    id: number;
+    sku: string;
+    name: string;
+    description: string | null;
+    sale_price: string | null;
+    unit: { abbreviation: string } | null;
+};
 type Props = {
     company: { id: number; code: string; name: string; default_currency: string };
     customers: Customer[];
@@ -25,7 +33,15 @@ type Props = {
         valid_until: string | null;
         notes: string | null;
         terms: string | null;
-        lines: { product_id: number | null; description: string; quantity: string; unit_price: string; discount: string; tax_rate: string; notes: string | null }[];
+        lines: {
+            product_id: number | null;
+            description: string;
+            quantity: string;
+            unit_price: string;
+            discount: string;
+            tax_rate: string;
+            notes: string | null;
+        }[];
     } | null;
 };
 
@@ -65,6 +81,9 @@ export default function QuotationCreate({ company, customers, opportunities, pro
         quotation
             ? {
                   customer_id: String(quotation.customer_id),
+                  customer_name: '',
+                  customer_email: '',
+                  customer_phone: '',
                   opportunity_id: quotation.opportunity_id ? String(quotation.opportunity_id) : '',
                   currency_code: quotation.currency_code,
                   valid_until: quotation.valid_until ?? '',
@@ -80,6 +99,9 @@ export default function QuotationCreate({ company, customers, opportunities, pro
               }
             : {
                   customer_id: presetCustomer ? String(presetCustomer.id) : '',
+                  customer_name: '',
+                  customer_email: '',
+                  customer_phone: '',
                   opportunity_id: preset ? String(preset.id) : '',
                   currency_code: presetCustomer?.currency_code || company.default_currency,
                   valid_until: defaults.valid_until,
@@ -95,21 +117,26 @@ export default function QuotationCreate({ company, customers, opportunities, pro
         (opportunity) => !form.data.customer_id || opportunity.customer_id === null || String(opportunity.customer_id) === form.data.customer_id,
     );
 
-    const chooseCustomer = (id: string) => {
+    const chooseCustomer = (value: CustomerValue) => {
+        const id = value.customer_id;
         const customer = customers.find((candidate) => String(candidate.id) === id);
         const keepOpportunity = opportunities.some(
-            (opportunity) => String(opportunity.id) === form.data.opportunity_id && (opportunity.customer_id === null || String(opportunity.customer_id) === id),
+            (opportunity) =>
+                String(opportunity.id) === form.data.opportunity_id && (opportunity.customer_id === null || String(opportunity.customer_id) === id),
         );
         form.setData((data) => ({
             ...data,
-            customer_id: id,
+            ...value,
             currency_code: customer?.currency_code || data.currency_code,
             opportunity_id: keepOpportunity ? data.opportunity_id : '',
         }));
     };
 
     const setLine = (index: number, patch: Partial<Line>) =>
-        form.setData('lines', form.data.lines.map((line, i) => (i === index ? { ...line, ...patch } : line)));
+        form.setData(
+            'lines',
+            form.data.lines.map((line, i) => (i === index ? { ...line, ...patch } : line)),
+        );
 
     const chooseProduct = (index: number, id: string) => {
         const product = products.find((candidate) => String(candidate.id) === id);
@@ -125,12 +152,21 @@ export default function QuotationCreate({ company, customers, opportunities, pro
         });
     };
 
-    const removeLine = (index: number) => form.setData('lines', form.data.lines.filter((_, i) => i !== index));
+    const removeLine = (index: number) =>
+        form.setData(
+            'lines',
+            form.data.lines.filter((_, i) => i !== index),
+        );
 
     const totals = form.data.lines.reduce(
         (sum, line) => {
             const amounts = lineAmounts(line);
-            return { discount: sum.discount + amounts.discount, net: sum.net + amounts.net, tax: sum.tax + amounts.tax, total: sum.total + amounts.total };
+            return {
+                discount: sum.discount + amounts.discount,
+                net: sum.net + amounts.net,
+                tax: sum.tax + amounts.tax,
+                total: sum.total + amounts.total,
+            };
         },
         { discount: 0, net: 0, tax: 0, total: 0 },
     );
@@ -141,7 +177,12 @@ export default function QuotationCreate({ company, customers, opportunities, pro
             ...data,
             opportunity_id: data.opportunity_id || null,
             valid_until: data.valid_until || null,
-            lines: data.lines.map((line, index) => ({ ...line, product_id: line.product_id || null, notes: line.notes || null, sort_order: index + 1 })),
+            lines: data.lines.map((line, index) => ({
+                ...line,
+                product_id: line.product_id || null,
+                notes: line.notes || null,
+                sort_order: index + 1,
+            })),
         }));
         if (quotation) {
             form.put(route('erp.sales.quotations.update', quotation.id));
@@ -185,18 +226,28 @@ export default function QuotationCreate({ company, customers, opportunities, pro
             <form onSubmit={submit} className="space-y-6">
                 <Card title="Customer">
                     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                        <Field label="Customer" error={errors.customer_id} className="sm:col-span-2">
-                            <select value={form.data.customer_id} onChange={(e) => chooseCustomer(e.target.value)} className={inputClass} required>
-                                <option value="">Select a customer</option>
-                                {customers.map((customer) => (
-                                    <option key={customer.id} value={customer.id}>
-                                        {customer.name} ({customer.code})
-                                    </option>
-                                ))}
-                            </select>
-                        </Field>
+                        <div className="grid content-start gap-1.5 text-sm sm:col-span-2">
+                            <span className="text-foreground/85 font-medium">Customer</span>
+                            <CustomerPicker
+                                customers={customers}
+                                value={{
+                                    customer_id: form.data.customer_id,
+                                    customer_name: form.data.customer_name,
+                                    customer_email: form.data.customer_email,
+                                    customer_phone: form.data.customer_phone,
+                                }}
+                                onChange={chooseCustomer}
+                                error={errors.customer_id || errors.customer_name || errors.customer_email}
+                                documentName="quotation"
+                            />
+                        </div>
                         <Field label="Currency" error={errors.currency_code}>
-                            <select value={form.data.currency_code} onChange={(e) => form.setData('currency_code', e.target.value)} className={inputClass} required>
+                            <select
+                                value={form.data.currency_code}
+                                onChange={(e) => form.setData('currency_code', e.target.value)}
+                                className={inputClass}
+                                required
+                            >
                                 {currencies.map((currency) => (
                                     <option key={currency.code} value={currency.code}>
                                         {currency.code} · {currency.name}
@@ -205,10 +256,19 @@ export default function QuotationCreate({ company, customers, opportunities, pro
                             </select>
                         </Field>
                         <Field label="Valid until" error={errors.valid_until}>
-                            <input type="date" value={form.data.valid_until} onChange={(e) => form.setData('valid_until', e.target.value)} className={inputClass} />
+                            <input
+                                type="date"
+                                value={form.data.valid_until}
+                                onChange={(e) => form.setData('valid_until', e.target.value)}
+                                className={inputClass}
+                            />
                         </Field>
                         <Field label="Opportunity (optional)" error={errors.opportunity_id} className="sm:col-span-2">
-                            <select value={form.data.opportunity_id} onChange={(e) => form.setData('opportunity_id', e.target.value)} className={inputClass}>
+                            <select
+                                value={form.data.opportunity_id}
+                                onChange={(e) => form.setData('opportunity_id', e.target.value)}
+                                className={inputClass}
+                            >
                                 <option value="">None</option>
                                 {customerOpportunities.map((opportunity) => (
                                     <option key={opportunity.id} value={opportunity.id}>
@@ -223,7 +283,11 @@ export default function QuotationCreate({ company, customers, opportunities, pro
                 <Card
                     title="Lines"
                     actions={
-                        <button type="button" onClick={() => form.setData('lines', [...form.data.lines, blankLine()])} className={`${secondaryButton} gap-2`}>
+                        <button
+                            type="button"
+                            onClick={() => form.setData('lines', [...form.data.lines, blankLine()])}
+                            className={`${secondaryButton} gap-2`}
+                        >
                             <Plus className="size-4" /> Add line
                         </button>
                     }
@@ -248,7 +312,11 @@ export default function QuotationCreate({ company, customers, opportunities, pro
                                 <li key={index} className="border-border/60 rounded-xl border p-3 md:border-0 md:p-0">
                                     <div className={lineGrid}>
                                         <LineField label="Product" error={error('product_id')} className="col-span-2 sm:col-span-2 md:col-span-1">
-                                            <select value={line.product_id} onChange={(e) => chooseProduct(index, e.target.value)} className={inputClass}>
+                                            <select
+                                                value={line.product_id}
+                                                onChange={(e) => chooseProduct(index, e.target.value)}
+                                                className={inputClass}
+                                            >
                                                 <option value="">No product (service or other)</option>
                                                 {products.map((product) => (
                                                     <option key={product.id} value={product.id}>
@@ -257,7 +325,11 @@ export default function QuotationCreate({ company, customers, opportunities, pro
                                                 ))}
                                             </select>
                                         </LineField>
-                                        <LineField label="Description" error={error('description')} className="col-span-2 sm:col-span-2 md:col-span-1">
+                                        <LineField
+                                            label="Description"
+                                            error={error('description')}
+                                            className="col-span-2 sm:col-span-2 md:col-span-1"
+                                        >
                                             <input
                                                 value={line.description}
                                                 onChange={(e) => setLine(index, { description: e.target.value })}
@@ -313,7 +385,9 @@ export default function QuotationCreate({ company, customers, opportunities, pro
                                         </LineField>
                                         <div className="col-span-1 grid content-start gap-1 text-sm sm:col-span-3 md:col-span-1">
                                             <span className="text-muted-foreground text-xs md:sr-only">Amount</span>
-                                            <span className="py-2.5 font-medium tabular-nums md:text-right">{money(form.data.currency_code, amounts.total)}</span>
+                                            <span className="py-2.5 font-medium tabular-nums md:text-right">
+                                                {money(form.data.currency_code, amounts.total)}
+                                            </span>
                                         </div>
                                         <div className="flex items-end justify-end md:items-start">
                                             <button
@@ -358,7 +432,13 @@ export default function QuotationCreate({ company, customers, opportunities, pro
                 <Card title="Notes and terms">
                     <div className="grid gap-4 md:grid-cols-2">
                         <Field label="Notes for the customer (optional)" error={errors.notes}>
-                            <textarea rows={4} value={form.data.notes} onChange={(e) => form.setData('notes', e.target.value)} className={inputClass} maxLength={5000} />
+                            <textarea
+                                rows={4}
+                                value={form.data.notes}
+                                onChange={(e) => form.setData('notes', e.target.value)}
+                                className={inputClass}
+                                maxLength={5000}
+                            />
                         </Field>
                         <Field label="Terms (optional)" error={errors.terms}>
                             <textarea

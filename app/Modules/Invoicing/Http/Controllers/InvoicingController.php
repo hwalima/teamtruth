@@ -17,9 +17,11 @@ use App\Modules\Invoicing\Models\Customer;
 use App\Modules\Invoicing\Models\Invoice;
 use App\Modules\Invoicing\Models\InvoiceLine;
 use App\Modules\Invoicing\Models\PaymentTerm;
+use App\Modules\Invoicing\Services\CustomerResolver;
 use App\Modules\Invoicing\Services\InvoicingService;
 use App\Notifications\InvoiceCreatedNotification;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -135,7 +137,7 @@ class InvoicingController extends Controller
             ->where('is_active', true)
             ->with('unit')
             ->orderBy('name')
-            ->get(['id', 'sku', 'name', 'unit_id', 'type']);
+            ->get(['id', 'sku', 'name', 'unit_id', 'type', 'sale_price']);
 
         $accounts = AccountingAccount::query()
             ->where('company_id', $company->id)
@@ -174,8 +176,14 @@ class InvoicingController extends Controller
         ]);
 
         $lines = $request->input('lines', []);
+        $company = app(CompanyContext::class)->requireActiveCompany();
 
-        $invoice = $this->invoicingService->createInvoice($user, $data, $lines);
+        // A typed-in customer is saved with the invoice, so next time they are in the list.
+        $invoice = DB::transaction(function () use ($company, $request, $user, $data, $lines) {
+            $data['customer_id'] = app(CustomerResolver::class)->resolve($company, $request->only(['customer_id', 'customer_name', 'customer_email', 'customer_phone', 'currency_code']))->id;
+
+            return $this->invoicingService->createInvoice($user, $data, $lines);
+        });
 
         return redirect()->route('erp.invoicing.show', $invoice)
             ->with('success', 'Invoice created successfully.');
@@ -230,7 +238,7 @@ class InvoicingController extends Controller
             ->where('is_active', true)
             ->with('unit')
             ->orderBy('name')
-            ->get(['id', 'sku', 'name', 'unit_id', 'type']);
+            ->get(['id', 'sku', 'name', 'unit_id', 'type', 'sale_price']);
 
         $accounts = AccountingAccount::query()
             ->where('company_id', $company->id)

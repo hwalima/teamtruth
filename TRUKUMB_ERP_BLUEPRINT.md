@@ -517,7 +517,7 @@ For each subsidiary, collect before go-live:
 
 ## 14. Progress Tracker
 
-_Last reviewed: 2 December 2026. 347 automated tests pass._
+_Last reviewed: 2 December 2026. 351 automated tests pass._
 
 Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not started
 
@@ -558,6 +558,7 @@ Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not 
   - [x] Requisition form: GL account and budget line removed from each line (2 Dec 2026)
   - [x] Requisition register filters, PDF/CSV export with totals, print at any stage, personal signatures (2 Dec 2026)
   - [x] Quotes / invoices / receipts overview, numbered branded receipts, receipts list, quotation date filter (2 Dec 2026)
+  - [x] Type a new customer on an invoice or quotation (saved for next time); invoice lines from products or typed freely (2 Dec 2026)
   - [x] Sales: leads, opportunities, quotations with approval, sales orders, delivery from stock, invoice from what was delivered
     - [x] Quotations: list with search and status tabs, multi-line quotation form with live totals, quotation page, branded PDF, email to the customer
     - [x] Quotation actions: edit a draft, duplicate, cancel (withdraws a pending approval), delete (only quotations with no approval or order history), with buttons on the list and the quotation page
@@ -656,6 +657,8 @@ Found while reviewing the code on 22 November 2026, most valuable first.
 ---
 
 ## 18. Change log
+
+- **2 Dec 2026 — Typed customers and free-text lines.** Invoices and quotations take a customer by typing a name: an existing customer is matched (case and extra spaces ignored), and a new name is saved as a customer (code CUS-0001…, optional email and phone) in the same transaction as the document, so it is offered next time (`CustomerResolver`). Invoice lines use one box: pick one of the company's products (unit and sale price fill in) or type the item freely; both can be mixed on one invoice. The broken "Accounts" option in the invoice line picker was removed, and the create form now lands on the saved invoice.
 
 ### 2 December 2026 — Quotes, invoices and receipts overview; printable receipts
 

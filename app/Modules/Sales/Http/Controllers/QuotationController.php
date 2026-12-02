@@ -10,6 +10,7 @@ use App\Modules\Core\Services\DocumentRenderer;
 use App\Modules\Core\Services\ErpRoleService;
 use App\Modules\Inventory\Models\InventoryProduct;
 use App\Modules\Invoicing\Models\Customer;
+use App\Modules\Invoicing\Services\CustomerResolver;
 use App\Modules\Sales\Http\Requests\StoreQuotationRequest;
 use App\Modules\Sales\Mail\QuotationMail;
 use App\Modules\Sales\Models\Opportunity;
@@ -18,6 +19,7 @@ use App\Modules\Sales\Services\SalesService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
@@ -136,7 +138,7 @@ class QuotationController extends Controller
 
     public function update(StoreQuotationRequest $request, Quotation $quotation): RedirectResponse
     {
-        $quotation = $this->salesService->updateQuotation($quotation, $request->validated(), $request->user());
+        $quotation = DB::transaction(fn () => $this->salesService->updateQuotation($quotation, $this->withCustomer($request->validated()), $request->user()));
 
         return redirect()->route('erp.sales.quotations.show', $quotation)
             ->with('success', 'Quotation '.$quotation->document_number.' updated.');
@@ -177,6 +179,15 @@ class QuotationController extends Controller
     }
 
     /** @return array<string, mixed> */
+    /** Picks or saves the customer (a typed-in name becomes a saved customer) and returns the data with its id. */
+    private function withCustomer(array $data): array
+    {
+        $company = app(CompanyContext::class)->requireActiveCompany();
+        $data['customer_id'] = app(CustomerResolver::class)->resolve($company, $data)->id;
+
+        return collect($data)->except(['customer_name', 'customer_email', 'customer_phone'])->all();
+    }
+
     private function formProps(): array
     {
         $company = app(CompanyContext::class)->requireActiveCompany();
@@ -196,7 +207,7 @@ class QuotationController extends Controller
 
     public function store(StoreQuotationRequest $request): RedirectResponse
     {
-        $quotation = $this->salesService->createQuotation($request->validated(), $request->user());
+        $quotation = DB::transaction(fn () => $this->salesService->createQuotation($this->withCustomer($request->validated()), $request->user()));
 
         return redirect()->route('erp.sales.quotations.show', $quotation)
             ->with('success', 'Quotation '.$quotation->document_number.' created.');
