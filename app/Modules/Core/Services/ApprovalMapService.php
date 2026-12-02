@@ -39,6 +39,8 @@ class ApprovalMapService
 
         return DB::transaction(function () use ($company, $workflow, $data, $actor): ApprovalWorkflow {
             $version = 1;
+            // A new version stays linked to the same group map as the one it replaces.
+            $groupKey = $workflow?->group_key;
             if ($workflow && ApprovalRequest::query()->where('workflow_id', $workflow->id)->exists()) {
                 // Requests already follow this map: keep it for them and start a new version.
                 $version = (int) $workflow->version + 1;
@@ -71,7 +73,7 @@ class ApprovalMapService
                 $workflow->links()->delete();
                 $workflow->steps()->delete();
             } else {
-                $workflow = ApprovalWorkflow::create([...$attributes, 'company_id' => $company->id]);
+                $workflow = ApprovalWorkflow::create([...$attributes, 'company_id' => $company->id, 'group_key' => $groupKey]);
             }
 
             $ids = [];

@@ -18,7 +18,7 @@ import {
     useNodesState,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { ArrowRight, CheckCircle2, CornerUpLeft, Flag, Plus, Save, Trash2, UserRound, Users } from 'lucide-react';
+import { ArrowRight, Building2, CheckCircle2, CornerUpLeft, Flag, Link2, Plus, Save, Trash2, UserRound, Users } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 import { route } from 'ziggy-js';
 
@@ -62,6 +62,7 @@ type Workflow = {
     is_map: boolean;
     version: number;
     has_requests: boolean;
+    linked_company_ids: number[];
     steps: LegacyStep[];
     graph: { nodes: GraphNode[]; links: GraphLink[] } | null;
 };
@@ -75,6 +76,7 @@ type Props = {
     documentTypes: Record<string, string>;
     requisitionTypes: Record<string, string>;
     canManageTypes?: boolean;
+    shareTargets: { id: number; name: string }[];
 };
 
 /** Which documents a workflow is for: the document kind and, for requisitions, optionally one type. */
@@ -174,6 +176,12 @@ function WorkflowList({
                             {w.version > 1 ? ` · version ${w.version}` : ''}
                             {w.is_map ? '' : ' · simple list'}
                         </p>
+                        {w.linked_company_ids.length > 0 && (
+                            <p className="mt-1 flex items-center gap-1 text-xs text-blue-700 dark:text-blue-300">
+                                <Link2 className="h-3 w-3" /> Group map · also in {w.linked_company_ids.length} other compan
+                                {w.linked_company_ids.length === 1 ? 'y' : 'ies'}
+                            </p>
+                        )}
                     </button>
                 </li>
             ))}
@@ -240,6 +248,7 @@ function Builder({
     documentTypes,
     requisitionTypes,
     canManageTypes,
+    shareTargets,
     onClose,
 }: Props & { workflow?: Workflow; onClose: () => void }) {
     const { errors } = usePage<{ errors: Record<string, string> }>().props;
@@ -488,6 +497,9 @@ function Builder({
                     Documents already use this workflow. Saving keeps it for them and starts a new version for new documents.
                 </p>
             )}
+            {workflow?.is_map && shareTargets.length > 0 && (
+                <ShareMap key={`${workflow.id}:${workflow.linked_company_ids.join(',')}`} workflow={workflow} targets={shareTargets} />
+            )}
             {errorList.length > 0 && (
                 <ul className="text-destructive rounded-md border border-red-300 p-2 text-sm">
                     {errorList.map(([key, message]) => (
@@ -571,6 +583,78 @@ function Builder({
                 </aside>
             </div>
         </section>
+    );
+}
+
+/**
+ * Group maps: use this saved map in other companies. Each company gets its own
+ * linked copy; pressing again later sends the latest saved change to them.
+ */
+function ShareMap({ workflow, targets }: { workflow: Workflow; targets: { id: number; name: string }[] }) {
+    const linked = workflow.linked_company_ids;
+    const [open, setOpen] = useState(false);
+    const [chosen, setChosen] = useState<number[]>(linked);
+    const [sending, setSending] = useState(false);
+    const namesPeople = (workflow.graph?.nodes ?? []).some((n) => n.approver_type === 'user' || n.approver_type === 'users');
+    const linkedNames = targets.filter((t) => linked.includes(t.id)).map((t) => t.name);
+
+    const send = () => {
+        setSending(true);
+        router.post(
+            route('erp.approvals.maps.share', workflow.id),
+            { company_ids: chosen },
+            { preserveScroll: true, preserveState: true, onFinish: () => setSending(false), onSuccess: () => setOpen(false) },
+        );
+    };
+
+    return (
+        <div className="rounded-md border border-blue-200 bg-blue-50/60 p-2 text-sm dark:border-blue-900 dark:bg-blue-950/30">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="flex items-center gap-1 text-xs">
+                    <Building2 className="h-4 w-4" />
+                    {linkedNames.length > 0
+                        ? `Group map: also in use at ${linkedNames.join(', ')}. After saving a change here, update them so every company follows the same route.`
+                        : 'Use this map in your other companies instead of drawing it again in each one.'}
+                </p>
+                <Button size="sm" variant="outline" onClick={() => setOpen(!open)}>
+                    <Link2 className="mr-1 h-4 w-4" /> {linkedNames.length > 0 ? 'Update linked companies' : 'Use in other companies'}
+                </Button>
+            </div>
+            {open && (
+                <div className="mt-2 space-y-2 border-t pt-2">
+                    <p className="text-muted-foreground text-xs">
+                        Copies the map as last saved. Each company keeps its own copy and history, and the copy replaces the map that company uses for
+                        the same documents now. Offices set to a role or a head of department find the right people in each company.
+                        {namesPeople &&
+                            ' Offices naming people only work where those people belong; a company where they don’t is skipped and told why.'}
+                    </p>
+                    <div className="flex flex-wrap gap-x-4 gap-y-1">
+                        <label className="flex items-center gap-2 text-xs font-medium">
+                            <input
+                                type="checkbox"
+                                checked={chosen.length === targets.length}
+                                onChange={(e) => setChosen(e.target.checked ? targets.map((t) => t.id) : [])}
+                            />
+                            All companies
+                        </label>
+                        {targets.map((t) => (
+                            <label key={t.id} className="flex items-center gap-2 text-xs">
+                                <input
+                                    type="checkbox"
+                                    checked={chosen.includes(t.id)}
+                                    onChange={(e) => setChosen(e.target.checked ? [...chosen, t.id] : chosen.filter((id) => id !== t.id))}
+                                />
+                                {t.name}
+                                {linked.includes(t.id) && <span className="text-blue-700 dark:text-blue-300">(linked)</span>}
+                            </label>
+                        ))}
+                    </div>
+                    <Button size="sm" onClick={send} disabled={sending || chosen.length === 0}>
+                        {sending ? 'Copying…' : `Copy to ${chosen.length} compan${chosen.length === 1 ? 'y' : 'ies'}`}
+                    </Button>
+                </div>
+            )}
+        </div>
     );
 }
 

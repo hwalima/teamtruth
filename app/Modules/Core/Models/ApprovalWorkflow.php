@@ -19,6 +19,7 @@ class ApprovalWorkflow extends Model
         'is_active',
         'is_map',
         'version',
+        'group_key',
     ];
 
     protected function casts(): array

@@ -9,6 +9,7 @@ use App\Modules\Core\Models\ApprovalRequest;
 use App\Modules\Core\Models\ApprovalWorkflow;
 use App\Modules\Core\Models\Company;
 use App\Modules\Core\Services\ApprovalMapService;
+use App\Modules\Core\Services\ApprovalMapShareService;
 use App\Modules\Core\Services\AuditLogService;
 use App\Modules\Core\Services\CompanyContext;
 use App\Modules\Core\Services\ErpRoleService;
@@ -32,18 +33,23 @@ class ApprovalWorkflowController extends Controller
     {
         $company = app(CompanyContext::class)->requireActiveCompany();
         $this->authorizeManagement($request, $company);
+        $sharing = app(ApprovalMapShareService::class);
+        $targets = collect($sharing->targets($request->user(), $company));
 
         return Inertia::render('Erp/Approvals/Workflows', [
             'workflows' => ApprovalWorkflow::query()->with(['steps', 'links'])->latest()->get()
-                ->map(function (ApprovalWorkflow $workflow): array {
+                ->map(function (ApprovalWorkflow $workflow) use ($sharing): array {
                     return [
                         ...$workflow->toArray(),
                         'graph' => $workflow->is_map ? app(ApprovalMapService::class)->toGraph($workflow) : null,
                         'has_requests' => ApprovalRequest::query()
                             ->where('workflow_id', $workflow->id)
                             ->exists(),
+                        'linked_company_ids' => $sharing->linkedCompanyIds($workflow),
                     ];
                 }),
+            // Other companies this user manages approvals in, for group maps.
+            'shareTargets' => $targets->map(fn (array $t): array => ['id' => $t['id'], 'name' => $t['name']])->values(),
             'members' => $company->activeUsers()->orderBy('name')->get(['users.id', 'users.name', 'users.email'])
                 ->map(fn (User $user): array => [
                     'id' => $user->id,
@@ -109,6 +115,34 @@ class ApprovalWorkflowController extends Controller
             : __('Approval map saved.');
 
         return back()->with('success', $message)->with('saved_workflow_id', $saved->id);
+    }
+
+    /** Use this saved map in other companies, or send its latest change to the linked copies. */
+    public function share(Request $request, ApprovalWorkflow $workflow): RedirectResponse
+    {
+        $company = app(CompanyContext::class)->requireActiveCompany();
+        $this->authorizeManagement($request, $company);
+        $data = $request->validate([
+            'company_ids' => ['required', 'array', 'min:1', 'max:50'],
+            'company_ids.*' => ['integer'],
+        ]);
+        $results = collect(app(ApprovalMapShareService::class)->share($company, $workflow, $data['company_ids'], $request->user()));
+
+        $done = $results->where('status', '!=', 'skipped');
+        $skipped = $results->where('status', 'skipped');
+        $response = back();
+        if ($done->isNotEmpty()) {
+            $response = $response->with('success', __('Map now in use at: :list', [
+                'list' => $done->map(fn (array $r): string => $r['company'].($r['reason'] ? ' ('.$r['reason'].')' : ''))->implode('; '),
+            ]));
+        }
+        if ($skipped->isNotEmpty()) {
+            $response = $response->with('error', __('Not copied to: :list', [
+                'list' => $skipped->map(fn (array $r): string => $r['company'].' – '.$r['reason'])->implode('; '),
+            ]));
+        }
+
+        return $response;
     }
 
     public function update(Request $request, ApprovalWorkflow $workflow): RedirectResponse

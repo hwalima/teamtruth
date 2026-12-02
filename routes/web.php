@@ -768,6 +768,9 @@ Route::middleware(['auth', 'verified'])->prefix('erp')->name('erp.')->group(func
         Route::put('approvals/maps/{workflow}', [ApprovalWorkflowController::class, 'saveMap'])
             ->middleware('erp.permission:erp.approvals.manage')
             ->name('approvals.maps.update');
+        Route::post('approvals/maps/{workflow}/share', [ApprovalWorkflowController::class, 'share'])
+            ->middleware('erp.permission:erp.approvals.manage')
+            ->name('approvals.maps.share');
         Route::delete('approvals/workflows/{workflow}', [ApprovalWorkflowController::class, 'destroy'])
             ->middleware('erp.permission:erp.approvals.manage')
             ->name('approvals.workflows.destroy');
