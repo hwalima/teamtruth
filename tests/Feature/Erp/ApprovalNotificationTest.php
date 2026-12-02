@@ -1,0 +1,145 @@
+<?php
+
+use App\Models\Currency;
+use App\Models\User;
+use App\Modules\Core\Enums\ApprovalActionType;
+use App\Modules\Core\Models\ApprovalWorkflow;
+use App\Modules\Core\Models\ApprovalWorkflowStep;
+use App\Modules\Core\Models\Company;
+use App\Modules\Core\Models\CompanyErpRole;
+use App\Modules\Core\Notifications\ApprovalDigestNotification;
+use App\Modules\Core\Notifications\ApprovalNotification;
+use App\Modules\Core\Services\CompanyContext;
+use App\Modules\Core\Services\ErpRoleService;
+use App\Modules\Requisitions\Enums\RequisitionStatus;
+use App\Modules\Requisitions\Models\Requisition;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
+
+/**
+ * A requester, a finance officer (step 1) and a director (step 2), and a
+ * draft requisition ready to submit.
+ *
+ * @return array{company: Company, requester: User, finance: User, director: User, requisition: Requisition}
+ */
+function notifySetup(?int $financeSlaHours = null): array
+{
+    $requester = User::factory()->create(['name' => 'Sample Requester']);
+    $finance = User::factory()->create(['name' => 'Sample Finance']);
+    $director = User::factory()->create(['name' => 'Sample Director']);
+    $company = Company::create(['code' => 'NTF-A', 'name' => 'NTF-A Holdings', 'default_currency' => 'USD', 'status' => 'active']);
+    $company->users()->attach($requester->id, ['role' => 'owner', 'is_active' => true]);
+    $company->users()->attach($director->id, ['role' => 'owner', 'is_active' => true]);
+    $company->users()->attach($finance->id, ['role' => 'finance', 'is_active' => true]);
+    app(CompanyContext::class)->setActiveCompany($company);
+    Currency::create(['name' => 'US Dollar', 'code' => 'USD', 'symbol' => '$']);
+    app(ErpRoleService::class)->createDefaultRoles($company);
+    DB::table('company_user')->where('company_id', $company->id)->where('user_id', $finance->id)
+        ->update(['erp_role_id' => CompanyErpRole::where('company_id', $company->id)->where('slug', 'finance')->value('id')]);
+
+    $workflow = ApprovalWorkflow::create(['name' => 'Requisitions', 'approvable_type' => Requisition::class, 'is_active' => true]);
+    ApprovalWorkflowStep::create(['workflow_id' => $workflow->id, 'step_order' => 1, 'name' => 'Finance', 'approver_type' => 'role', 'approver_id' => 'finance', 'require_all' => false, 'sla_hours' => $financeSlaHours]);
+    ApprovalWorkflowStep::create(['workflow_id' => $workflow->id, 'step_order' => 2, 'name' => 'Director', 'approver_type' => 'user', 'approver_id' => (string) $director->id, 'require_all' => false]);
+
+    $requisition = Requisition::create([
+        'document_number' => 'NTF-A/REQ/2026/00001',
+        'requisition_type' => 'purchase',
+        'status' => RequisitionStatus::Draft,
+        'requested_by' => $requester->id,
+        'justification' => 'Printer toner for the front office.',
+        'currency_code' => 'USD',
+        'estimated_total' => '120.0000',
+    ]);
+    $requisition->lines()->create(['item' => 'Toner', 'quantity' => '2.0000', 'unit' => 'each', 'estimated_unit_price' => '60.0000', 'estimated_total' => '120.0000', 'sort_order' => 1]);
+
+    return compact('company', 'requester', 'finance', 'director', 'requisition');
+}
+
+function notifyAs(User $user, Company $company): void
+{
+    test()->actingAs($user)->withSession(['active_erp_company_id' => $company->id]);
+}
+
+beforeEach(function () {
+    Notification::fake();
+    $this->withoutDefer();
+});
+
+test('each office is emailed when the document reaches it, and the requester when it is approved', function () {
+    ['company' => $company, 'requester' => $requester, 'finance' => $finance, 'director' => $director, 'requisition' => $requisition] = notifySetup();
+
+    notifyAs($requester, $company);
+    $this->post(route('erp.requisitions.submit', $requisition))->assertRedirect();
+    Notification::assertSentTo($finance, ApprovalNotification::class, fn (ApprovalNotification $n, array $channels) => $n->event === 'waiting' && in_array('mail', $channels, true));
+    Notification::assertNotSentTo($director, ApprovalNotification::class);
+    Notification::assertNotSentTo($requester, ApprovalNotification::class);
+
+    $approval = $requisition->approvalRequests()->firstOrFail();
+    $mail = (new ApprovalNotification($approval, 'waiting', 'Sample Requester'))->toMail($finance);
+    expect($mail->subject)->toContain('Awaiting your approval')->toContain('NTF-A/REQ/2026/00001')->toContain('USD 120.00')
+        ->and($mail->actionText)->toBe('Open and decide')
+        ->and($mail->actionUrl)->toBe(route('erp.approvals.show', $approval))
+        ->and(implode(' ', $mail->introLines))->toContain('Printer toner')->toContain('Sample Requester');
+
+    // A comment moves nothing, so nobody is emailed again.
+    notifyAs($finance, $company);
+    $this->post(route('erp.approvals.act', $approval), ['action' => ApprovalActionType::Comment->value, 'comment' => 'Checking the quote.'])->assertRedirect();
+    Notification::assertSentToTimes($finance, ApprovalNotification::class, 1);
+
+    $this->post(route('erp.approvals.act', $approval), ['action' => ApprovalActionType::Approve->value])->assertRedirect();
+    Notification::assertSentTo($director, ApprovalNotification::class, fn (ApprovalNotification $n) => $n->event === 'waiting');
+    Notification::assertNotSentTo($requester, ApprovalNotification::class);
+
+    notifyAs($director, $company);
+    $this->post(route('erp.approvals.act', $approval), ['action' => ApprovalActionType::Approve->value])->assertRedirect();
+    Notification::assertSentTo($requester, ApprovalNotification::class, fn (ApprovalNotification $n) => $n->event === 'approved' && $n->actorName === 'Sample Director');
+    Notification::assertSentToTimes($director, ApprovalNotification::class, 1);
+});
+
+test('the requester is emailed with the comment when it is returned or rejected', function () {
+    ['company' => $company, 'requester' => $requester, 'finance' => $finance, 'requisition' => $requisition] = notifySetup();
+    notifyAs($requester, $company);
+    $this->post(route('erp.requisitions.submit', $requisition))->assertRedirect();
+    $approval = $requisition->approvalRequests()->firstOrFail();
+
+    notifyAs($finance, $company);
+    $this->post(route('erp.approvals.act', $approval), ['action' => ApprovalActionType::Return->value, 'comment' => 'Attach the supplier quote.'])->assertRedirect();
+
+    Notification::assertSentTo($requester, ApprovalNotification::class, function (ApprovalNotification $n) use ($requester) {
+        $mail = $n->toMail($requester);
+
+        return $n->event === 'returned'
+            && str_contains($mail->subject, 'Returned to you')
+            && str_contains(implode(' ', $mail->introLines), 'Attach the supplier quote.');
+    });
+
+    // Submitted again, it reaches finance again; this time it is rejected.
+    notifyAs($requester, $company);
+    $this->post(route('erp.requisitions.submit', $requisition))->assertRedirect();
+    Notification::assertSentToTimes($finance, ApprovalNotification::class, 2);
+    notifyAs($finance, $company);
+    $this->post(route('erp.approvals.act', $requisition->approvalRequests()->latest('id')->firstOrFail()), ['action' => ApprovalActionType::Reject->value, 'comment' => 'Not in this budget.'])->assertRedirect();
+    Notification::assertSentTo($requester, ApprovalNotification::class, fn (ApprovalNotification $n) => $n->event === 'rejected' && $n->comment === 'Not in this budget.');
+});
+
+test('the morning summary lists what is still waiting, oldest first, with overdue items marked', function () {
+    ['company' => $company, 'requester' => $requester, 'finance' => $finance, 'director' => $director, 'requisition' => $requisition] = notifySetup(financeSlaHours: 24);
+    notifyAs($requester, $company);
+    $this->post(route('erp.requisitions.submit', $requisition))->assertRedirect();
+
+    $this->travel(2)->days();
+    $this->artisan('erp:approval-digest')->expectsOutputToContain('Approval summaries sent: 1')->assertSuccessful();
+
+    Notification::assertSentTo($finance, ApprovalDigestNotification::class, function (ApprovalDigestNotification $n) use ($finance) {
+        $mail = $n->toMail($finance);
+
+        return count($n->items) === 1
+            && $n->items[0]['overdue'] === true
+            && $n->items[0]['company'] === 'NTF-A Holdings'
+            && str_contains($mail->subject, '1 item awaiting your approval (1 overdue)')
+            && str_contains(implode(' ', $mail->introLines), 'OVERDUE')
+            && $mail->actionUrl === route('erp.decisions.index');
+    });
+    Notification::assertNotSentTo($director, ApprovalDigestNotification::class);
+    Notification::assertNotSentTo($requester, ApprovalDigestNotification::class);
+});

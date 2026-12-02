@@ -517,7 +517,7 @@ For each subsidiary, collect before go-live:
 
 ## 14. Progress Tracker
 
-_Last reviewed: 2 December 2026. 359 automated tests pass._
+_Last reviewed: 2 December 2026. 362 automated tests pass._
 
 Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not started
 
@@ -565,6 +565,7 @@ Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not 
   - [x] Approval journey page; approvers in the chain edit requisitions, only the requester deletes, never once approved (2 Dec 2026)
   - [x] Requester edits a requisition while in approval; language selector removed, English only (2 Dec 2026)
   - [x] Banking SMS alerts in one formal, consistent format (2 Dec 2026)
+  - [x] Approval emails when it is your turn, outcome emails to the requester, 07:00 weekday summary with overdue items (2 Dec 2026)
   - [x] Sales: leads, opportunities, quotations with approval, sales orders, delivery from stock, invoice from what was delivered
     - [x] Quotations: list with search and status tabs, multi-line quotation form with live totals, quotation page, branded PDF, email to the customer
     - [x] Quotation actions: edit a draft, duplicate, cancel (withdraws a pending approval), delete (only quotations with no approval or order history), with buttons on the list and the quotation page
@@ -663,6 +664,8 @@ Found while reviewing the code on 22 November 2026, most valuable first.
 ---
 
 ## 18. Change log
+
+- **2 Dec 2026 — Approval emails and the morning summary.** Document approvals now nudge people by email and in-app notice (`ApprovalNotification`). When a document reaches an office (on submit, when a step completes, or when it is forwarded or sent back to an office on a map), everyone who can decide there is told, including anyone they delegated to and leaving out whoever already acted. Each email carries the company, document and reference, the requester, the amount and the purpose, with an "Open and decide" button to the approval page. The requester is emailed when the document is fully approved, returned (with the comment) or rejected (with the comment). A comment alone emails nobody. Notices go after the save and after the page has answered (`DB::afterCommit` + `defer`), and a mail failure never undoes a decision. New command `erp:approval-digest`, scheduled weekdays at 07:00 Africa/Harare: each approver with `erp.approvals.act` gets one email listing everything still waiting for them across all companies, oldest first, with how long each has waited and items past their step's SLA hours marked OVERDUE, linking to the decision desk. People with nothing waiting get no email. Fund requests keep their own emails as before.
 
 - **2 Dec 2026 — Banking SMS: one formal format.** Users found the alerts too playful and too varied. Every alert of a kind now reads the same, in a fixed bank-alert format with no greeting: `CREDIT ALERT` / `DEBIT ALERT: <account> (<number>) has been credited/debited with <amount> on <date time>. Purpose: <purpose>. Available balance: <balance>.`; `TRANSFER: <amount> has been transferred from <company> (<number>) to <company> (<number>) on <date time>. Purpose: ... Balances: ...`; `FUND REQUEST <ref>: ... Status: Awaiting approval / Approved / Declined / Paid ...`; `TEST ALERT: ...`. The random templates and AI rewording are removed (`OMNIFLEX_AI_WORDING` no longer used). The company is put before the account name only when the name does not already contain it. Texts may run to three SMS parts (459 characters) so a long name never cuts off a balance.
 

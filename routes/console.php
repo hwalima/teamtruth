@@ -13,3 +13,4 @@ Artisan::command('inspire', function () {
 | cron; each job below decides when it is actually due.
 */
 Schedule::command('hrm:expiry-alerts')->timezone('Africa/Harare')->dailyAt('07:00')->withoutOverlapping()->onOneServer();
+Schedule::command('erp:approval-digest')->timezone('Africa/Harare')->weekdays()->dailyAt('07:00')->withoutOverlapping()->onOneServer();

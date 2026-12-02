@@ -14,6 +14,7 @@ use App\Modules\Core\Models\ApprovalWorkflowLink;
 use App\Modules\Core\Models\ApprovalWorkflowStep;
 use App\Modules\Core\Models\Company;
 use App\Modules\Core\Models\CompanySignatory;
+use App\Modules\Core\Notifications\ApprovalNotification;
 use App\Modules\Hrm\Models\Department;
 use App\Modules\Hrm\Models\Employee;
 use Carbon\CarbonInterface;
@@ -24,6 +25,9 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 use LogicException;
+use Throwable;
+
+use function Illuminate\Support\defer;
 
 class ApprovalWorkflowService
 {
@@ -41,7 +45,7 @@ class ApprovalWorkflowService
             throw new InvalidArgumentException('Approval amounts must be non-negative decimal strings with at most 4 decimal places.');
         }
 
-        return DB::transaction(function () use ($approvable, $requester, $amount, $currencyCode, $context, $company): ApprovalRequest {
+        $request = DB::transaction(function () use ($approvable, $requester, $amount, $currencyCode, $context, $company): ApprovalRequest {
             // A workflow meant for this requisition type wins over one for every type.
             $type = isset($context['requisition_type']) ? (string) $context['requisition_type'] : null;
             $workflow = ApprovalWorkflow::query()
@@ -123,6 +127,9 @@ class ApprovalWorkflowService
 
             return $request;
         });
+        $this->announce($request, null, $requester);
+
+        return $request;
     }
 
     public function act(
@@ -140,7 +147,8 @@ class ApprovalWorkflowService
             throw ValidationException::withMessages(['comment' => 'A comment is required for rejection or return.']);
         }
 
-        return DB::transaction(function () use ($approvalRequest, $actor, $action, $comment, $signatureSnapshot): ApprovalRequest {
+        $before = $this->stateOf($approvalRequest);
+        $result = DB::transaction(function () use ($approvalRequest, $actor, $action, $comment, $signatureSnapshot): ApprovalRequest {
             $request = ApprovalRequest::query()->lockForUpdate()->findOrFail($approvalRequest->getKey());
 
             if ($request->status !== ApprovalStatus::Pending) {
@@ -226,6 +234,9 @@ class ApprovalWorkflowService
 
             return $request;
         });
+        $this->announce($result, $before, $actor, $comment);
+
+        return $result;
     }
 
     public function delegate(
@@ -611,7 +622,8 @@ class ApprovalWorkflowService
             throw ValidationException::withMessages(['comment' => 'Say why it is being sent back.']);
         }
 
-        return DB::transaction(function () use ($approvalRequest, $actor, $link, $comment): ApprovalRequest {
+        $before = $this->stateOf($approvalRequest);
+        $result = DB::transaction(function () use ($approvalRequest, $actor, $link, $comment): ApprovalRequest {
             $request = ApprovalRequest::query()->lockForUpdate()->findOrFail($approvalRequest->getKey());
             if (! $this->routesFor($request, $actor)->contains('id', $link->id)) {
                 throw new AuthorizationException('You cannot send this document along that line.');
@@ -656,6 +668,97 @@ class ApprovalWorkflowService
 
             return $request->fresh();
         });
+        $this->announce($result, $before, $actor, $comment);
+
+        return $result;
+    }
+
+    /**
+     * The people who can decide the document where it sits now, and anyone
+     * they have delegated to, leaving out whoever has already acted there.
+     *
+     * @return Collection<int, User>
+     */
+    public function waitingOn(ApprovalRequest $request): Collection
+    {
+        if ($request->status !== ApprovalStatus::Pending) {
+            return collect();
+        }
+        $company = Company::query()->findOrFail($request->company_id);
+        $steps = $this->currentSteps($request);
+        $ids = $steps->flatMap(fn (ApprovalWorkflowStep $step) => $this->eligibleUserIds($step, $company, (int) $request->requested_by, $request->context_json ?? []))->unique();
+        $delegates = ApprovalDelegation::query()
+            ->where('company_id', $company->id)
+            ->whereIn('from_user_id', $ids)
+            ->where('starts_at', '<=', now())
+            ->where('ends_at', '>', now())
+            ->pluck('to_user_id')
+            ->map(fn ($id): int => (int) $id);
+        $acted = $request->actions()
+            ->where('round', $request->round)
+            ->whereIn('step_id', $steps->pluck('id'))
+            ->whereIn('action', [ApprovalActionType::Approve->value, ApprovalActionType::Reject->value, ApprovalActionType::Return->value])
+            ->pluck('actor_id')
+            ->map(fn ($id): int => (int) $id);
+
+        return User::query()->whereIn('id', $ids->merge($delegates)->unique()->diff($acted)->values())->get();
+    }
+
+    /** @return array{status: ApprovalStatus, step: int, round: int} */
+    private function stateOf(ApprovalRequest $request): array
+    {
+        $fresh = ApprovalRequest::query()->findOrFail($request->getKey());
+
+        return ['status' => $fresh->status, 'step' => (int) $fresh->current_step, 'round' => (int) $fresh->round];
+    }
+
+    /**
+     * Emails and in-app notices after a change: the approvers when the document
+     * reaches a new office, the requester when it is approved, returned or
+     * rejected. They go after the save and after the page has answered, and a
+     * mail problem never undoes a decision.
+     *
+     * @param  array{status: ApprovalStatus, step: int, round: int}|null  $before
+     */
+    private function announce(ApprovalRequest $request, ?array $before, User $actor, ?string $comment = null): void
+    {
+        try {
+            if ($request->status === ApprovalStatus::Pending) {
+                $moved = $before === null
+                    || $before['status'] !== ApprovalStatus::Pending
+                    || $before['step'] !== (int) $request->current_step
+                    || $before['round'] !== (int) $request->round;
+                if (! $moved) {
+                    return;
+                }
+                $event = 'waiting';
+                $recipients = $this->waitingOn($request)->reject(fn (User $user): bool => (int) $user->id === (int) $actor->id);
+            } elseif ($before !== null && $before['status'] === ApprovalStatus::Pending
+                && in_array($request->status, [ApprovalStatus::Approved, ApprovalStatus::Returned, ApprovalStatus::Rejected], true)) {
+                $event = $request->status->value;
+                $recipients = User::query()->whereKey($request->requested_by)->whereKeyNot($actor->id)->get();
+            } else {
+                return;
+            }
+        } catch (Throwable $exception) {
+            report($exception);
+
+            return;
+        }
+        if ($recipients->isEmpty()) {
+            return;
+        }
+
+        $notification = new ApprovalNotification($request, $event, (string) $actor->name, $event === 'waiting' ? null : $comment);
+        DB::afterCommit(fn () => defer(function () use ($recipients, $notification): void {
+            foreach ($recipients as $user) {
+                try {
+                    $user->notify($notification);
+                } catch (Throwable $exception) {
+                    report($exception);
+                }
+            }
+        }));
     }
 
     /** @return list<int> */
