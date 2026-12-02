@@ -250,6 +250,22 @@ test('company owners can manage document signatories', function () {
 
     $this->assertSame('Finance Director', $signatory->fresh()->name);
     $this->assertSame($signatory->signature_image_path, $signatory->fresh()->signature_image_path);
+
+    // The edit dialog sends files as POST with _method=patch; the new signature and stamp replace the old.
+    $this->post(route('erp.settings.signatories.update', $signatory->id), [
+        '_method' => 'patch',
+        'name' => 'Finance Director',
+        'title' => 'Director',
+        'is_active' => true,
+        'sort_order' => 2,
+        'signature' => UploadedFile::fake()->image('new-signature.png'),
+        'stamp' => UploadedFile::fake()->image('stamp.png'),
+    ])->assertRedirect();
+    $updated = $signatory->fresh();
+    $this->assertNotSame($signatory->signature_image_path, $updated->signature_image_path);
+    Storage::disk('public')->assertExists([$updated->signature_image_path, $updated->stamp_image_path]);
+    $this->assertTrue($updated->is_active);
+
     $this->assertDatabaseHas('audit_events', [
         'company_id' => $company->id,
         'actor_id' => $user->id,

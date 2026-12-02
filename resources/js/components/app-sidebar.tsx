@@ -1,5 +1,5 @@
 import { NavMain } from '@/components/nav-main';
-import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarTrigger } from '@/components/ui/sidebar';
+import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, useSidebar } from '@/components/ui/sidebar';
 import { useBrand } from '@/contexts/BrandContext';
 import { useLayout } from '@/contexts/LayoutContext';
 import { useSidebarSettings } from '@/contexts/SidebarContext';
@@ -59,6 +59,7 @@ export function AppSidebar() {
     const { logoLight, logoDark, favicon, updateBrandSettings } = useBrand();
     const [sidebarStyle, setSidebarStyle] = useState({});
     const [searchQuery, setSearchQuery] = useState('');
+    const { setOpenMobile } = useSidebar();
 
     useEffect(() => {
         // Apply styles based on sidebar style
@@ -119,7 +120,14 @@ export function AppSidebar() {
                 <SidebarHeader className={style !== 'plain' ? 'sidebar-styled' : ''} style={sidebarStyle}>
                     <div className="relative flex items-center justify-center p-2">
                         {/* Close button — only shown on mobile inside the Sheet */}
-                        <SidebarTrigger className="absolute top-1/2 right-2 h-8 w-8 -translate-y-1/2 md:hidden" />
+                        <button
+                            type="button"
+                            onClick={() => setOpenMobile(false)}
+                            aria-label="Close menu"
+                            className="bg-background/80 text-foreground/70 hover:bg-muted hover:text-foreground absolute top-1/2 right-2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border shadow-sm transition-colors md:hidden"
+                        >
+                            <X className="h-4 w-4" />
+                        </button>
                         <Link href={getFirstAvailableHref()} prefetch className="flex items-center justify-center">
                             {/* Logo for expanded sidebar */}
                             <div className="flex items-center group-data-[collapsible=icon]:hidden">
@@ -211,7 +219,7 @@ export function AppSidebar() {
                             <p className="mt-1 text-xs text-gray-400">"{searchQuery}"</p>
                         </div>
                     ) : (
-                        <NavMain items={filteredNavItems} position={effectivePosition} sidebarStyle={style} />
+                        <NavMain items={filteredNavItems} position={effectivePosition} sidebarStyle={style} searching={searchQuery.trim() !== ''} />
                     )}
                 </SidebarContent>
 

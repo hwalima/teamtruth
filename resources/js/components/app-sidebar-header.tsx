@@ -8,7 +8,7 @@ import { WorkspaceSwitcher } from '@/components/workspace-switcher';
 import { useLayout } from '@/contexts/LayoutContext';
 import { type BreadcrumbItem as BreadcrumbItemType } from '@/types';
 import { router, usePage } from '@inertiajs/react';
-import { Building2, Moon, Sun } from 'lucide-react';
+import { Building2, ChevronsUpDown, Moon, Sun } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { route } from 'ziggy-js';
@@ -124,10 +124,15 @@ export function AppSidebarHeader({ breadcrumbs = [] }: { breadcrumbs?: Breadcrum
                         {erpContext?.activeCompany && (
                             <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
-                                    <button className="hover:bg-muted flex max-w-[220px] items-center gap-2 rounded-md border px-2 py-1.5 text-sm font-medium">
-                                        <Building2 className="h-4 w-4 shrink-0" />
-                                        <span className="truncate">{erpContext.activeCompany.name}</span>
-                                        {erpContext.companies.length > 1 && <span className="text-muted-foreground">⌄</span>}
+                                    <button
+                                        className="bg-background/70 hover:bg-muted flex max-w-[52vw] min-w-0 items-center gap-2 rounded-full border py-1 pr-2.5 pl-1 text-sm font-medium shadow-sm transition-colors sm:max-w-[260px]"
+                                        title={erpContext.activeCompany.name}
+                                    >
+                                        <span className="bg-primary/10 text-primary flex h-7 w-7 shrink-0 items-center justify-center rounded-full">
+                                            <Building2 className="h-4 w-4" />
+                                        </span>
+                                        <span className="min-w-0 truncate">{erpContext.activeCompany.name}</span>
+                                        {erpContext.companies.length > 1 && <ChevronsUpDown className="text-muted-foreground h-3.5 w-3.5 shrink-0" />}
                                     </button>
                                 </DropdownMenuTrigger>
                                 {erpContext.companies.length > 1 && (
@@ -148,9 +153,11 @@ export function AppSidebarHeader({ breadcrumbs = [] }: { breadcrumbs?: Breadcrum
                                 )}
                             </DropdownMenu>
                         )}
-                        <Breadcrumbs items={breadcrumbs.map((b) => ({ label: b.title, href: b.href }))} />
+                        <div className="hidden min-w-0 md:block">
+                            <Breadcrumbs items={breadcrumbs.map((b) => ({ label: b.title, href: b.href }))} />
+                        </div>
                     </div>
-                    <div className="flex shrink-0 items-center gap-1.5">
+                    <div className="flex shrink-0 items-center gap-2 pl-2">
                         {(usePage().props as any).isImpersonating && (
                             <button
                                 onClick={() => router.post(route('impersonate.leave'))}
@@ -169,15 +176,19 @@ export function AppSidebarHeader({ breadcrumbs = [] }: { breadcrumbs?: Breadcrum
                                 <WorkspaceSwitcher />
                             </div>
                         )}
-                        <MzitshwaLauncher />
-                        {/* Dark/Light Mode Toggle */}
-                        <button
-                            onClick={handleToggle}
-                            className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border bg-white shadow-sm transition-colors hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:hover:bg-gray-800"
-                            title={isDark ? t('Switch to Light Mode') : t('Switch to Dark Mode')}
-                        >
-                            {isDark ? <Sun className="h-4 w-4 text-yellow-500" /> : <Moon className="h-4 w-4 text-gray-600 dark:text-gray-400" />}
-                        </button>
+                        {/* Assistant and light/dark mode share one pill, so the bar stays calm on a phone. */}
+                        <div className="bg-background/70 flex items-center gap-0.5 rounded-full border p-0.5 shadow-sm">
+                            <MzitshwaLauncher className="hover:bg-primary/10 h-8 w-8 rounded-full border-0 bg-transparent shadow-none dark:bg-transparent" />
+                            <span className="bg-border h-4 w-px" aria-hidden />
+                            <button
+                                onClick={handleToggle}
+                                className="hover:bg-primary/10 flex h-8 w-8 cursor-pointer items-center justify-center rounded-full transition-colors"
+                                title={isDark ? t('Switch to Light Mode') : t('Switch to Dark Mode')}
+                                aria-label={isDark ? t('Switch to Light Mode') : t('Switch to Dark Mode')}
+                            >
+                                {isDark ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="text-foreground/70 h-4 w-4" />}
+                            </button>
+                        </div>
                         <ProfileMenu />
                         {position === 'right' && <SidebarTrigger className="-mr-1 shrink-0" />}
                     </div>
