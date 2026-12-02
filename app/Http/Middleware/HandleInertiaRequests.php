@@ -321,9 +321,8 @@ class HandleInertiaRequests extends Middleware
                     ];
                 })()
                 : null,
-            'userLanguage' => config('app.is_demo')
-                ? $request->cookie('app_language', $request->user()?->lang ?? $globalSettings['defaultLanguage'] ?? 'en')
-                : ($request->user()?->lang ?? $globalSettings['defaultLanguage'] ?? 'en'),
+            // The app runs in English only.
+            'userLanguage' => 'en',
             'is_demo' => config('app.is_demo', false),
             'isDemoMode' => config('app.is_demo', false),
             'isSaasMode' => isSaasMode(),

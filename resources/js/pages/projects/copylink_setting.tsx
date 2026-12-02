@@ -3,7 +3,6 @@ import { Progress } from '@/components/ui/progress';
 import { Users, Calendar, DollarSign, Clock, Pin, Paperclip, Bug, ChevronRight, CheckSquare, Timer, Receipt, BarChart3, AlertTriangle, CheckCircle, Eye, User, File, FileText, FileSpreadsheet, FileArchive, FileCode, Image } from 'lucide-react';
 import { formatCurrency } from '@/utils/currency';
 import { useState } from 'react';
-import { LanguageSwitcher } from '@/components/language-switcher';
 import { useTranslation } from 'react-i18next';
 import { isTimesheetOverdue, getDaysOverdue } from '@/utils/timesheetUtils';
 import { BrandProvider } from '@/contexts/BrandContext';
@@ -122,10 +121,6 @@ function ProjectLinkContent({ project, encryptedId }: { project: any; encryptedI
     return (
         <div className="min-h-screen bg-gray-100 dark:bg-gray-950">
             <Head title={`Project Details - ${(usePage().props as any).globalSettings?.titleText || 'Team Truth'}`} />
-            {/* Language Switcher - Top Right */}
-            <div className="absolute top-7 right-4 z-50 mr-75">
-                <LanguageSwitcher />
-            </div>
             <div className="max-w-7xl mx-auto px-6 py-8 flex gap-6">
                 {/* Left Sidebar */}
                 <div className="w-72 shrink-0 sticky top-8 h-fit">

@@ -89,18 +89,30 @@ test('someone in the approval chain can edit a requisition waiting for approval'
         ->assertInertia(fn ($page) => $page->where('approval.document.details.edit_url', route('erp.requisitions.edit', $requisition)));
 });
 
-test('people outside the approval chain cannot edit, and the requester waits until it comes back', function () {
-    ['company' => $company, 'requester' => $requester, 'outsider' => $outsider, 'requisition' => $requisition] = submittedRequisitionSetup();
+test('people outside the approval chain cannot edit a requisition waiting for approval', function () {
+    ['company' => $company, 'outsider' => $outsider, 'requisition' => $requisition] = submittedRequisitionSetup();
     DB::table('company_user')->where('company_id', $company->id)->where('user_id', $outsider->id)->update(['role' => 'staff']);
 
     $this->actingAs($outsider)->withSession(['active_erp_company_id' => $company->id])
         ->put(route('erp.requisitions.update', $requisition), editPayload())
         ->assertSessionHasErrors('requisition');
-    $this->actingAs($requester)->withSession(['active_erp_company_id' => $company->id])
-        ->get(route('erp.requisitions.edit', $requisition))
-        ->assertForbidden();
 
     expect((string) $requisition->fresh()->estimated_total)->toBe('10.0000');
+});
+
+test('the requester can edit and delete a requisition waiting for approval', function () {
+    ['company' => $company, 'requester' => $requester, 'requisition' => $requisition] = submittedRequisitionSetup();
+
+    $this->actingAs($requester)->withSession(['active_erp_company_id' => $company->id]);
+    $this->get(route('erp.requisitions.show', $requisition))
+        ->assertInertia(fn ($page) => $page->where('canEdit', true)->where('canDelete', true));
+    $this->get(route('erp.requisitions.edit', $requisition))->assertOk();
+    $this->put(route('erp.requisitions.update', $requisition), editPayload())->assertRedirect(route('erp.requisitions.show', $requisition));
+
+    $requisition->refresh();
+    expect((string) $requisition->estimated_total)->toBe('37.5000')
+        ->and($requisition->status)->toBe(RequisitionStatus::InApproval)
+        ->and($requisition->approvalRequests()->firstOrFail()->status)->toBe(ApprovalStatus::Pending);
 });
 
 test('only the requester can delete a requisition, which cancels its pending approval', function () {

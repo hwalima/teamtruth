@@ -148,7 +148,8 @@ class Requisition extends Model
 
     /**
      * Who may change it: the requester while it is a draft or returned, and
-     * anyone in the approval chain while it is waiting for approval.
+     * the requester or anyone in the approval chain while it is waiting for
+     * approval. Once approved or rejected nobody edits it.
      */
     public function canBeEditedBy(User $user): bool
     {
@@ -159,8 +160,12 @@ class Requisition extends Model
             return false;
         }
         $approval = $this->pendingApproval();
+        if ($approval === null) {
+            return false;
+        }
 
-        return $approval !== null && app(ApprovalWorkflowService::class)->isInChain($approval, $user);
+        return (int) $this->requested_by === (int) $user->id
+            || app(ApprovalWorkflowService::class)->isInChain($approval, $user);
     }
 
     /** Only the requester deletes, and never once it has been approved. */

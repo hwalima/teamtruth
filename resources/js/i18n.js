@@ -121,7 +121,8 @@ i18n
     .use(LanguageDetector)
     .use(initReactI18next)
     .init({
-        lng: getInitialLanguage(),
+        // The app runs in English only.
+        lng: 'en',
         fallbackLng: 'en',
         load: 'currentOnly',
         debug: process.env.NODE_ENV === 'development',
@@ -165,8 +166,17 @@ i18n.changeLanguage = function(lng, callback) {
     }
     
     // Call original changeLanguage
-    return originalChangeLanguage(lng, callback);
+    // English only: any request for another language stays on English.
+    return originalChangeLanguage('en', callback);
 };
+
+// Forget any language chosen before the switcher was removed.
+try {
+    localStorage.setItem('i18nextLng', 'en');
+    document.cookie = 'app_language=en; path=/; max-age=31536000; SameSite=Lax';
+} catch (e) {
+    // Storage may be blocked; English is already the language.
+}
 
 // Export the initialized instance
 export default i18n;

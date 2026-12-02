@@ -1,5 +1,4 @@
 import { Breadcrumbs } from '@/components/breadcrumbs';
-import { LanguageSwitcher } from '@/components/language-switcher';
 import { MzitshwaLauncher } from '@/components/Mzitshwa';
 import { ProfileMenu } from '@/components/profile-menu';
 import NavigationTimer from '@/components/timesheets/NavigationTimer';
@@ -179,9 +178,6 @@ export function AppSidebarHeader({ breadcrumbs = [] }: { breadcrumbs?: Breadcrum
                         >
                             {isDark ? <Sun className="h-4 w-4 text-yellow-500" /> : <Moon className="h-4 w-4 text-gray-600 dark:text-gray-400" />}
                         </button>
-                        <div className="hidden sm:block">
-                            <LanguageSwitcher />
-                        </div>
                         <ProfileMenu />
                         {position === 'right' && <SidebarTrigger className="-mr-1 shrink-0" />}
                     </div>

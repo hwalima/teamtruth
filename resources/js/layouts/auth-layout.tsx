@@ -3,7 +3,6 @@ import { Head, usePage } from '@inertiajs/react';
 import { BarChart3, CheckCircle2, Clock3, Receipt, ShieldCheck, Ticket } from 'lucide-react';
 import { ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { LanguageSwitcher } from '@/components/language-switcher';
 import { useBrand } from '@/contexts/BrandContext';
 import { THEME_COLORS } from '@/hooks/use-appearance';
 import { isDemoMode, getCookie } from '@/utils/cookie-utils';
@@ -312,11 +311,6 @@ export default function AuthLayout({
                     />
                 ))}
                 <div className="tt-noise" />
-            </div>
-
-            {/* Language switcher */}
-            <div className="absolute top-4 right-4 z-30 sm:top-5 sm:right-5">
-                <LanguageSwitcher />
             </div>
 
             <div className="relative z-10 mx-auto grid min-h-screen w-full max-w-7xl grid-cols-1 lg:grid-cols-[1.1fr_1fr]">
