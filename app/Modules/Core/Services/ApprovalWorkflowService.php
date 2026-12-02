@@ -389,6 +389,53 @@ class ApprovalWorkflowService
         return false;
     }
 
+    /**
+     * Whether the person approves at any step of this request's workflow,
+     * directly or by delegation. The requester is never part of the chain.
+     */
+    public function isInChain(ApprovalRequest $request, User $user): bool
+    {
+        $company = app(CompanyContext::class)->requireActiveCompany();
+        if ((int) $request->company_id !== (int) $company->id) {
+            return false;
+        }
+        $context = $request->context_json ?? [];
+        $steps = $request->workflow->is_map
+            ? $request->workflow->steps
+            : $this->applicableSteps($request->workflow, (string) $request->amount, $context);
+
+        foreach ($steps as $step) {
+            if ($this->isEligible($step, $user, $company, (int) $request->requested_by, $context)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Add a note to the request's activity at the step it sits on now. */
+    public function note(ApprovalRequest $request, User $actor, string $comment): void
+    {
+        $company = app(CompanyContext::class)->requireActiveCompany();
+        $step = $this->currentSteps($request)->first()
+            ?? $request->workflow->steps()->where('step_order', $request->current_step)->first();
+        if (! $step) {
+            return;
+        }
+
+        ApprovalAction::create([
+            'company_id' => $company->id,
+            'request_id' => $request->id,
+            'step_id' => $step->id,
+            'actor_id' => $actor->id,
+            'action' => ApprovalActionType::Comment,
+            'round' => $request->round,
+            'comment' => $comment,
+            'acted_at' => now(),
+            'signature_snapshot' => $this->signatureSnapshot($actor, $company),
+        ]);
+    }
+
     private function applicableSteps(ApprovalWorkflow $workflow, string $amount, array $context): Collection
     {
         return $workflow->steps()

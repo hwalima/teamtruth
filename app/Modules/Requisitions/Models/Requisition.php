@@ -5,8 +5,10 @@ namespace App\Modules\Requisitions\Models;
 use App\Models\Project;
 use App\Models\User;
 use App\Modules\Core\Enums\ApprovalStatus;
+use App\Modules\Core\Models\ApprovalRequest;
 use App\Modules\Core\Models\Concerns\BelongsToCompany;
 use App\Modules\Core\Models\Concerns\HasApprovals;
+use App\Modules\Core\Services\ApprovalWorkflowService;
 use App\Modules\Requisitions\Enums\RequisitionStatus;
 use App\Modules\Requisitions\Models\ErpBudget\ErpBudget;
 use App\Modules\Requisitions\Services\BudgetService;
@@ -19,6 +21,15 @@ class Requisition extends Model
 {
     use BelongsToCompany;
     use HasApprovals;
+
+    /** Statuses a requester may still delete from; approved and later never. */
+    public const DELETABLE_STATUSES = [
+        RequisitionStatus::Draft,
+        RequisitionStatus::Returned,
+        RequisitionStatus::InApproval,
+        RequisitionStatus::Rejected,
+        RequisitionStatus::Cancelled,
+    ];
 
     public const TYPES = [
         'purchase' => 'Purchase',
@@ -122,9 +133,40 @@ class Requisition extends Model
         $this->save();
     }
 
+    /** The requester's own draft or returned request: theirs to change and submit. */
     public function isEditableBy(User $user): bool
     {
         return (int) $this->requested_by === (int) $user->id
             && in_array($this->status, [RequisitionStatus::Draft, RequisitionStatus::Returned], true);
+    }
+
+    /** The approval waiting on this requisition, if any. */
+    public function pendingApproval(): ?ApprovalRequest
+    {
+        return $this->approvalRequests()->where('status', ApprovalStatus::Pending->value)->latest('id')->first();
+    }
+
+    /**
+     * Who may change it: the requester while it is a draft or returned, and
+     * anyone in the approval chain while it is waiting for approval.
+     */
+    public function canBeEditedBy(User $user): bool
+    {
+        if ($this->isEditableBy($user)) {
+            return true;
+        }
+        if ($this->status !== RequisitionStatus::InApproval) {
+            return false;
+        }
+        $approval = $this->pendingApproval();
+
+        return $approval !== null && app(ApprovalWorkflowService::class)->isInChain($approval, $user);
+    }
+
+    /** Only the requester deletes, and never once it has been approved. */
+    public function canBeDeletedBy(User $user): bool
+    {
+        return (int) $this->requested_by === (int) $user->id
+            && in_array($this->status, self::DELETABLE_STATUSES, true);
     }
 }

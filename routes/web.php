@@ -230,12 +230,16 @@ Route::middleware(['auth', 'verified'])->prefix('erp')->name('erp.')->group(func
         Route::post('requisitions', [RequisitionController::class, 'store'])
             ->middleware('erp.permission:erp.requisitions.create')
             ->name('requisitions.store');
+        // Edit, update and attachments are also open to approvers in the chain; the requisition checks who may.
         Route::get('requisitions/{requisition}/edit', [RequisitionController::class, 'edit'])
-            ->middleware('erp.permission:erp.requisitions.create')
+            ->middleware('erp.permission:erp.requisitions.view')
             ->name('requisitions.edit');
         Route::put('requisitions/{requisition}', [RequisitionController::class, 'update'])
-            ->middleware('erp.permission:erp.requisitions.create')
+            ->middleware('erp.permission:erp.requisitions.view')
             ->name('requisitions.update');
+        Route::delete('requisitions/{requisition}', [RequisitionController::class, 'destroy'])
+            ->middleware('erp.permission:erp.requisitions.create')
+            ->name('requisitions.destroy');
         Route::post('requisitions/{requisition}/submit', [RequisitionController::class, 'submit'])
             ->middleware('erp.permission:erp.requisitions.create')
             ->name('requisitions.submit');
@@ -243,7 +247,7 @@ Route::middleware(['auth', 'verified'])->prefix('erp')->name('erp.')->group(func
             ->middleware('erp.permission:erp.requisitions.create')
             ->name('requisitions.cancel');
         Route::post('requisitions/{requisition}/attachments', [RequisitionController::class, 'upload'])
-            ->middleware('erp.permission:erp.requisitions.create')
+            ->middleware('erp.permission:erp.requisitions.view')
             ->name('requisitions.attachments.store');
         Route::get('requisitions/{requisition}/attachments/{attachment}', [RequisitionController::class, 'download'])
             ->middleware('erp.permission:erp.requisitions.view')

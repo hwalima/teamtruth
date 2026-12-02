@@ -3,6 +3,8 @@
 namespace App\Modules\Requisitions\Services;
 
 use App\Models\User;
+use App\Modules\Core\Enums\ApprovalStatus;
+use App\Modules\Core\Models\ApprovalRequest;
 use App\Modules\Core\Models\ApprovalWorkflow;
 use App\Modules\Core\Services\ApprovalWorkflowService;
 use App\Modules\Core\Services\AuditLogService;
@@ -11,7 +13,6 @@ use App\Modules\Core\Services\SequenceService;
 use App\Modules\Requisitions\Enums\RequisitionStatus;
 use App\Modules\Requisitions\Models\Requisition;
 use App\Modules\Requisitions\Models\RequisitionAttachment;
-use App\Modules\Requisitions\Services\BudgetService;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -50,13 +51,22 @@ class RequisitionService
 
     public function updateDraft(Requisition $requisition, User $actor, array $attributes, array $lines): Requisition
     {
-        if (! $requisition->isEditableBy($actor)) {
+        if (! $requisition->canBeEditedBy($actor)) {
             throw ValidationException::withMessages([
-                'requisition' => __('Only your draft or returned requisitions can be edited.'),
+                'requisition' => __('Only the requester (while it is a draft or returned) or someone in its approval chain (while it waits for approval) can edit this requisition.'),
             ]);
         }
+        $approval = $requisition->status === RequisitionStatus::InApproval ? $requisition->pendingApproval() : null;
+        if ($approval) {
+            return Requisition::editThroughApproval(fn (): Requisition => $this->saveEdit($requisition, $actor, $attributes, $lines, $approval));
+        }
 
-        return DB::transaction(function () use ($requisition, $actor, $attributes, $lines): Requisition {
+        return $this->saveEdit($requisition, $actor, $attributes, $lines);
+    }
+
+    private function saveEdit(Requisition $requisition, User $actor, array $attributes, array $lines, ?ApprovalRequest $approval = null): Requisition
+    {
+        return DB::transaction(function () use ($requisition, $actor, $attributes, $lines, $approval): Requisition {
             $before = [
                 'requisition_type' => $requisition->requisition_type,
                 'department' => $requisition->department,
@@ -69,6 +79,22 @@ class RequisitionService
                 'estimated_total' => $this->totalFor($lines),
             ])->save();
             $this->replaceLines($requisition, $lines);
+
+            if ($approval) {
+                // Approvers decide on what the request says now: amount, budget hold and a note on the activity.
+                $approval->forceFill(['amount' => $requisition->estimated_total])->save();
+                $requisition->load('lines');
+                $budgets = app(BudgetService::class);
+                $budgets->releaseBudgetReservation($requisition, $actor);
+                $budgets->reserveBudget($requisition, $actor);
+                $change = (string) $before['estimated_total'] === (string) $requisition->estimated_total
+                    ? ''
+                    : ' '.__('Estimated total :old → :new.', [
+                        'old' => number_format((float) $before['estimated_total'], 2),
+                        'new' => number_format((float) $requisition->estimated_total, 2),
+                    ]);
+                app(ApprovalWorkflowService::class)->note($approval, $actor, __('Edited the requisition.').$change);
+            }
 
             app(AuditLogService::class)->record(
                 app(CompanyContext::class)->requireActiveCompany(),
@@ -150,9 +176,9 @@ class RequisitionService
      */
     public function attachFiles(Requisition $requisition, User $actor, array $files): void
     {
-        if (! $requisition->isEditableBy($actor)) {
+        if (! $requisition->canBeEditedBy($actor)) {
             throw ValidationException::withMessages([
-                'attachments' => __('Attachments can only be added to your draft or returned requisitions.'),
+                'attachments' => __('Attachments can only be added by people who may edit this requisition.'),
             ]);
         }
 
@@ -191,6 +217,39 @@ class RequisitionService
             Storage::disk('local')->delete($storedPaths);
             throw $exception;
         }
+    }
+
+    /**
+     * Delete a requisition. Only its requester may, and never once approved.
+     * A pending approval is cancelled and any budget held for it released.
+     */
+    public function delete(Requisition $requisition, User $actor): void
+    {
+        if (! $requisition->canBeDeletedBy($actor)) {
+            throw ValidationException::withMessages([
+                'requisition' => __('Only the requester can delete a requisition, and not once it has been approved.'),
+            ]);
+        }
+
+        $paths = $requisition->attachments()->pluck('path')->all();
+        DB::transaction(function () use ($requisition, $actor): void {
+            $company = app(CompanyContext::class)->requireActiveCompany();
+            $requisition->approvalRequests()
+                ->where('status', ApprovalStatus::Pending->value)
+                ->update(['status' => ApprovalStatus::Cancelled->value, 'completed_at' => now()]);
+            app(BudgetService::class)->releaseBudgetReservation($requisition, $actor);
+            app(AuditLogService::class)->record(
+                $company,
+                'requisition.deleted',
+                $requisition,
+                ['before' => $requisition->only(['document_number', 'estimated_total'])],
+                actor: $actor,
+            );
+            $requisition->attachments()->delete();
+            $requisition->lines()->delete();
+            $requisition->delete();
+        });
+        Storage::disk('local')->delete($paths);
     }
 
     private function replaceLines(Requisition $requisition, array $lines): void

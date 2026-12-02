@@ -71,7 +71,7 @@ class ApprovalController extends Controller
                     ?? $approvable->getAttribute('title')
                     ?? $approvable->getAttribute('name'),
                 // Approvers see exactly what was requested.
-                'details' => $approvable instanceof Requisition ? $this->requisitionDetails($approvable) : null,
+                'details' => $approvable instanceof Requisition ? $this->requisitionDetails($approvable, $actor) : null,
             ];
         }
 
@@ -209,7 +209,7 @@ class ApprovalController extends Controller
     }
 
     /** @return array<string, mixed> */
-    private function requisitionDetails(Requisition $requisition): array
+    private function requisitionDetails(Requisition $requisition, User $viewer): array
     {
         $requisition->loadMissing(['lines', 'project:id,title', 'budget:id,name,code']);
 
@@ -224,6 +224,8 @@ class ApprovalController extends Controller
             'currency_code' => $requisition->currency_code,
             'estimated_total' => $requisition->estimated_total,
             'url' => route('erp.requisitions.show', $requisition),
+            // Anyone in the approval chain may correct the request while it waits.
+            'edit_url' => $requisition->canBeEditedBy($viewer) ? route('erp.requisitions.edit', $requisition) : null,
             'lines' => $requisition->lines->map(fn ($line): array => [
                 'id' => $line->id,
                 'item' => $line->item,

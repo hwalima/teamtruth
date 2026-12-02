@@ -282,7 +282,8 @@ class RequisitionController extends Controller
                     'url' => route('erp.approvals.show', $approval),
                 ] : null,
             ],
-            'canEdit' => $requisition->isEditableBy($request->user()),
+            'canEdit' => $requisition->canBeEditedBy($request->user()),
+            'canDelete' => $requisition->canBeDeletedBy($request->user()),
             'canSubmit' => $requisition->isEditableBy($request->user()),
             'canCancel' => (int) $requisition->requested_by === (int) $request->user()->id
                 && in_array($requisition->status, [RequisitionStatus::Draft, RequisitionStatus::Returned], true),
@@ -291,7 +292,7 @@ class RequisitionController extends Controller
 
     public function edit(Request $request, Requisition $requisition): Response
     {
-        abort_unless($requisition->isEditableBy($request->user()), 403);
+        abort_unless($requisition->canBeEditedBy($request->user()), 403);
         $requisition->load('lines');
 
         return Inertia::render('Erp/Requisitions/Form', [
@@ -345,6 +346,18 @@ class RequisitionController extends Controller
         $service->submit($requisition, $request->user());
 
         return back()->with('success', __('Requisition submitted for approval.'));
+    }
+
+    public function destroy(Request $request, Requisition $requisition, RequisitionService $service): RedirectResponse
+    {
+        $company = app(CompanyContext::class)->requireActiveCompany();
+        abort_unless((int) $requisition->company_id === (int) $company->id, 404);
+        abort_unless($requisition->canBeDeletedBy($request->user()), 403);
+        $number = $requisition->document_number;
+        $service->delete($requisition, $request->user());
+
+        return redirect()->route('erp.requisitions.index')
+            ->with('success', __('Requisition :number deleted.', ['number' => $number]));
     }
 
     public function cancel(Request $request, Requisition $requisition): RedirectResponse

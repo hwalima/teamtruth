@@ -700,3 +700,238 @@
         animation: none;
     }
 }
+
+/* ── Approval journey: one card per office, joined by a flowing line ── */
+.apv-progress {
+    background: linear-gradient(90deg, var(--erp-gold-deep), var(--erp-gold-light), var(--erp-gold-deep));
+    background-size: 200% 100%;
+    animation: apv-flow 2.4s linear infinite;
+    transition: width 800ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+@media (min-width: 1024px) {
+    .apv-steps {
+        grid-template-columns: var(--apv-cols);
+    }
+}
+
+.apv-step {
+    animation: req-pop 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+
+.apv-step-card {
+    position: relative;
+    z-index: 1;
+    border-color: var(--erp-glass-border);
+    background: color-mix(in srgb, var(--card) 88%, transparent);
+    transition:
+        transform 200ms ease,
+        box-shadow 200ms ease,
+        border-color 200ms ease;
+}
+
+.apv-step-card:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--erp-lift-shadow);
+}
+
+.apv-orb {
+    border: 1px dashed color-mix(in srgb, var(--foreground) 25%, transparent);
+    color: var(--muted-foreground);
+}
+
+.apv-state {
+    color: var(--muted-foreground);
+}
+
+.apv-step[data-state='upcoming'] .apv-step-card {
+    opacity: 0.8;
+}
+
+.apv-step[data-state='done'] .apv-step-card {
+    border-color: color-mix(in srgb, var(--erp-gold) 45%, transparent);
+    background-image: linear-gradient(160deg, color-mix(in srgb, var(--erp-gold) 10%, transparent), transparent 60%);
+}
+
+.apv-step[data-state='done'] .apv-orb {
+    border: 0;
+    background: linear-gradient(135deg, var(--erp-gold-light), var(--erp-gold-deep));
+    color: var(--erp-navy);
+    box-shadow: 0 8px 18px -8px rgb(207 156 51 / 0.8);
+}
+
+.apv-step[data-state='done'] .apv-state {
+    color: var(--erp-gold-deep);
+}
+
+.apv-step[data-state='current'] .apv-step-card {
+    border-color: transparent;
+    background:
+        linear-gradient(color-mix(in srgb, var(--card) 96%, transparent), color-mix(in srgb, var(--card) 96%, transparent)) padding-box,
+        conic-gradient(from var(--apv-angle, 0deg), var(--erp-gold-light), #3b82f6, var(--erp-gold-deep), #3b82f6, var(--erp-gold-light)) border-box;
+    border: 2px solid transparent;
+    animation: apv-spin 4s linear infinite;
+    box-shadow: 0 18px 40px -18px rgb(59 130 246 / 0.55);
+}
+
+.apv-step[data-state='current'] .apv-orb {
+    border: 0;
+    background: linear-gradient(135deg, var(--erp-navy), #0b2f6e);
+    color: var(--erp-gold-light);
+    animation: req-ping 1.8s ease-out infinite;
+}
+
+.apv-step[data-state='current'] .apv-orb svg {
+    animation: apv-tilt 2.4s ease-in-out infinite;
+}
+
+.apv-step[data-state='current'] .apv-state {
+    color: #2563eb;
+}
+
+.apv-step[data-state='stopped'] .apv-step-card {
+    border-color: rgb(244 63 94 / 0.45);
+}
+
+.apv-step[data-state='stopped'] .apv-orb {
+    border: 0;
+    background: linear-gradient(135deg, #fb7185, #e11d48);
+    color: #fff;
+}
+
+.apv-step[data-state='stopped'] .apv-state {
+    color: #e11d48;
+}
+
+/* The line between offices: dashed while ahead, flowing gold once passed. */
+.apv-connector {
+    position: absolute;
+    z-index: 2;
+    left: 2.35rem;
+    top: 100%;
+    width: 3px;
+    height: 0.75rem;
+    border-radius: 9999px;
+    background: repeating-linear-gradient(180deg, color-mix(in srgb, var(--foreground) 25%, transparent) 0 4px, transparent 4px 8px);
+}
+
+.apv-connector[data-filled='true'] {
+    background: linear-gradient(180deg, var(--erp-gold-deep), var(--erp-gold-light), var(--erp-gold-deep));
+    background-size: 100% 200%;
+    animation: apv-flow-y 1.6s linear infinite;
+}
+
+@media (min-width: 1024px) {
+    .apv-connector {
+        left: calc(100% - 0.25rem);
+        top: 2.35rem;
+        width: calc(0.75rem + 0.5rem);
+        height: 3px;
+        background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--foreground) 25%, transparent) 0 4px, transparent 4px 8px);
+    }
+
+    .apv-connector[data-filled='true'] {
+        background: linear-gradient(90deg, var(--erp-gold-deep), var(--erp-gold-light), var(--erp-gold-deep));
+        background-size: 200% 100%;
+        animation: apv-flow 1.6s linear infinite;
+    }
+}
+
+/* Activity timeline with a rail behind the icons. */
+.apv-timeline > li:not(:last-child)::before {
+    content: '';
+    position: absolute;
+    left: 1.125rem;
+    top: 2.25rem;
+    bottom: -1.25rem;
+    width: 2px;
+    transform: translateX(-50%);
+    background: linear-gradient(180deg, color-mix(in srgb, var(--foreground) 18%, transparent), color-mix(in srgb, var(--foreground) 6%, transparent));
+}
+
+.apv-event {
+    animation: erp-rise 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.apv-wait svg {
+    animation: apv-tilt 2.4s ease-in-out infinite;
+}
+
+.apv-decision {
+    border-top: 3px solid var(--erp-gold);
+}
+
+.apv-approve {
+    position: relative;
+    overflow: hidden;
+}
+
+.apv-approve::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(110deg, transparent 30%, rgb(255 255 255 / 0.35) 50%, transparent 70%);
+    transform: translateX(-100%);
+    animation: apv-sheen 3.2s ease-in-out infinite;
+}
+
+@property --apv-angle {
+    syntax: '<angle>';
+    initial-value: 0deg;
+    inherits: false;
+}
+
+@keyframes apv-spin {
+    to {
+        --apv-angle: 360deg;
+    }
+}
+
+@keyframes apv-flow {
+    to {
+        background-position: -200% 0;
+    }
+}
+
+@keyframes apv-flow-y {
+    to {
+        background-position: 0 -200%;
+    }
+}
+
+@keyframes apv-tilt {
+    0%,
+    100% {
+        transform: rotate(0deg);
+    }
+    50% {
+        transform: rotate(180deg);
+    }
+}
+
+@keyframes apv-sheen {
+    60%,
+    100% {
+        transform: translateX(100%);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .apv-progress,
+    .apv-step,
+    .apv-step[data-state='current'] .apv-step-card,
+    .apv-step[data-state='current'] .apv-orb,
+    .apv-step[data-state='current'] .apv-orb svg,
+    .apv-connector[data-filled='true'],
+    .apv-event,
+    .apv-wait svg,
+    .apv-approve::after {
+        animation: none;
+    }
+}
+
+@media (min-width: 1024px) {
+    .apv-step:nth-child(5n) .apv-connector {
+        display: none;
+    }
+}

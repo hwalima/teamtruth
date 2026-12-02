@@ -15,6 +15,7 @@ import {
     PencilLine,
     Printer,
     Send,
+    Trash2,
     UploadCloud,
     UserRound,
     Wallet,
@@ -62,6 +63,7 @@ type Props = {
     canEdit: boolean;
     canSubmit: boolean;
     canCancel: boolean;
+    canDelete?: boolean;
 };
 
 /** Where the request is on its way: drafted, in approval, decided, then acted on. */
@@ -98,8 +100,9 @@ function trackFor(status: string): Array<{ label: string; state: 'done' | 'curre
     }));
 }
 
-export default function Show({ requisition, canEdit, canSubmit, canCancel }: Props) {
-    const [dialogAction, setDialogAction] = useState<'submit' | 'cancel' | null>(null);
+export default function Show({ requisition, canEdit, canSubmit, canCancel, canDelete = false }: Props) {
+    const [dialogAction, setDialogAction] = useState<'submit' | 'cancel' | 'delete' | null>(null);
+    const destructive = dialogAction === 'cancel' || dialogAction === 'delete';
     const upload = useForm<{ attachments: File[] }>({ attachments: [] });
     const errors = upload.errors as Record<string, string>;
     const submitFiles = (event: FormEvent<HTMLFormElement>) => {
@@ -173,7 +176,7 @@ export default function Show({ requisition, canEdit, canSubmit, canCancel }: Pro
                     </HeroLink>
                     {canEdit && (
                         <HeroLink href={route('erp.requisitions.edit', requisition.id)} icon={PencilLine}>
-                            Edit draft
+                            {['draft', 'returned'].includes(requisition.status) ? 'Edit draft' : 'Edit requisition'}
                         </HeroLink>
                     )}
                     {requisition.approval && (
@@ -188,6 +191,15 @@ export default function Show({ requisition, canEdit, canSubmit, canCancel }: Pro
                             className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-rose-300/40 bg-rose-500/10 px-4 py-2 text-sm font-medium text-rose-100 transition hover:bg-rose-500/20"
                         >
                             <X className="h-4 w-4" /> Cancel requisition
+                        </button>
+                    )}
+                    {canDelete && (
+                        <button
+                            type="button"
+                            onClick={() => setDialogAction('delete')}
+                            className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-rose-300/40 bg-rose-500/10 px-4 py-2 text-sm font-medium text-rose-100 transition hover:bg-rose-500/20"
+                        >
+                            <Trash2 className="h-4 w-4" /> Delete
                         </button>
                     )}
                     {canSubmit && (
@@ -210,19 +222,31 @@ export default function Show({ requisition, canEdit, canSubmit, canCancel }: Pro
                         router.post(route('erp.requisitions.submit', requisition.id));
                     } else if (dialogAction === 'cancel') {
                         router.post(route('erp.requisitions.cancel', requisition.id));
+                    } else if (dialogAction === 'delete') {
+                        router.delete(route('erp.requisitions.destroy', requisition.id));
                     }
                     setDialogAction(null);
                 }}
-                tone={dialogAction === 'cancel' ? 'rose' : 'emerald'}
-                icon={dialogAction === 'cancel' ? AlertTriangle : FileCheck2}
-                title={dialogAction === 'cancel' ? 'Cancel this requisition?' : 'Submit for approval?'}
-                description={
-                    dialogAction === 'cancel'
-                        ? `Requisition ${requisition.document_number} will be cancelled. You cannot resume this request afterward.`
-                        : `Requisition ${requisition.document_number} will be sent to your company’s active approval workflow. You will no longer be able to edit it while it is under review.`
+                tone={destructive ? 'rose' : 'emerald'}
+                icon={destructive ? AlertTriangle : FileCheck2}
+                title={
+                    dialogAction === 'delete'
+                        ? 'Delete this requisition?'
+                        : dialogAction === 'cancel'
+                          ? 'Cancel this requisition?'
+                          : 'Submit for approval?'
                 }
-                confirmLabel={dialogAction === 'cancel' ? 'Yes, cancel requisition' : 'Submit requisition'}
-                cancelLabel="Keep editing"
+                description={
+                    dialogAction === 'delete'
+                        ? `Requisition ${requisition.document_number}, its items and attached documents will be deleted for good. Any approval still waiting on it is cancelled.`
+                        : dialogAction === 'cancel'
+                          ? `Requisition ${requisition.document_number} will be cancelled. You cannot resume this request afterward.`
+                          : `Requisition ${requisition.document_number} will be sent to your company’s active approval workflow. You will no longer be able to edit it while it is under review.`
+                }
+                confirmLabel={
+                    dialogAction === 'delete' ? 'Yes, delete it' : dialogAction === 'cancel' ? 'Yes, cancel requisition' : 'Submit requisition'
+                }
+                cancelLabel={destructive ? 'Keep it' : 'Keep editing'}
             >
                 <div className="bg-muted/30 rounded-2xl border p-3 text-sm">
                     <p className="font-medium">{requisition.type_label}</p>

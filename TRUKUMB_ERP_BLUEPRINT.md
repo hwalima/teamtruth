@@ -517,7 +517,7 @@ For each subsidiary, collect before go-live:
 
 ## 14. Progress Tracker
 
-_Last reviewed: 2 December 2026. 354 automated tests pass._
+_Last reviewed: 2 December 2026. 358 automated tests pass._
 
 Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not started
 
@@ -562,6 +562,7 @@ Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not 
   - [x] Requisition form without cost center, currency or line description; company currency used (2 Dec 2026)
   - [x] Company currency used across company forms (no pickers); quotation lines pick a product or type freely (2 Dec 2026)
   - [x] Two decimal places across pages; approvers see requisition items; requisition form and page redesigned (2 Dec 2026)
+  - [x] Approval journey page; approvers in the chain edit requisitions, only the requester deletes, never once approved (2 Dec 2026)
   - [x] Sales: leads, opportunities, quotations with approval, sales orders, delivery from stock, invoice from what was delivered
     - [x] Quotations: list with search and status tabs, multi-line quotation form with live totals, quotation page, branded PDF, email to the customer
     - [x] Quotation actions: edit a draft, duplicate, cancel (withdraws a pending approval), delete (only quotations with no approval or order history), with buttons on the list and the quotation page
@@ -660,6 +661,8 @@ Found while reviewing the code on 22 November 2026, most valuable first.
 ---
 
 ## 18. Change log
+
+- **2 Dec 2026 — Approval journey and requisition edit/delete rules.** The approval page is rebuilt: a navy hero with the document, status, requester and amount; an "approval journey" of one card per office (approved in gold, the office deciding now with a moving border and pulse, a stopped office in red, offices ahead dashed) joined by flowing connector lines and an overall progress bar, each card naming its approvers and who decided when; the requested items; an activity timeline; and a sticky decision panel (approve, return, reject, comment, map routes) with delegation folded away. Requisitions now follow these rules: the requester edits while it is a draft or returned; anyone in the approval chain (any step, directly or by delegation) may edit it while it waits for approval — the approval amount and budget hold follow the edit and a note "Edited the requisition" (with the old and new total) appears in the activity; only the requester may delete it, from draft, returned, in approval, rejected or cancelled, never once approved (a pending approval is cancelled, budget released and attachments removed). `HasApprovals::editThroughApproval()` lets that approver edit through while every other save stays blocked during approval. Edit, update and attachment routes now need `erp.requisitions.view`; the requisition decides who may.
 
 - **2 Dec 2026 — Two decimal places, approvers see the items, new requisition design.** Every page now shows amounts, quantities and prices with two decimal places: `TwoDecimalResponseFactory` (bound in `AppServiceProvider`) rounds 3–4 place decimal strings in Inertia props to two, while the database keeps four for calculations; exchange rates keep their longer precision. The printed requisition also uses two places. The approval page for a requisition now shows what was requested — type, department, required-by date, project, budget, justification and the same line-item table the requester sees (shared `RequisitionLines` component) — names the approvers of each step instead of user IDs, and labels the submitted context in plain words. The requisition form and page have a new look: navy hero with a live running total, type chips with icons, priority buttons, numbered step cards, item cards, a sticky summary, a progress track (drafted → in approval → decision → fulfilled), detail tiles and a drop zone for documents. The form now also offers the optional Project and Budget, and required-by dates read as dates (the edit form no longer loses them).
 
