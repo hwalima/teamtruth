@@ -420,6 +420,20 @@ test('an account cannot be overdrawn, nor have lines before it opens', function 
         ->where('statement.lines.0.id', $early->id));
 });
 
+test('an account the company already has at that bank in that currency is not opened twice', function () {
+    $open = fn (array $over = []) => $this->post(route('erp.banking.accounts.store'), [
+        'company_id' => $this->company->id, 'bank_name' => 'Sample Bank', 'account_name' => 'Sample Mining', 'currency' => 'USD', 'opening_date' => '2026-12-01', ...$over,
+    ]);
+
+    $open()->assertSessionHasNoErrors();
+    $open(['account_name' => '  sample   MINING '])->assertSessionHasErrors('account_name');
+    $open(['account_name' => 'Sample Mining Payroll'])->assertSessionHasNoErrors();
+    $open(['currency' => 'ZWG'])->assertSessionHasNoErrors();
+    $open(['bank_name' => 'Other Bank'])->assertSessionHasNoErrors();
+
+    expect(BankAccount::query()->count())->toBe(4);
+});
+
 test('a transfer is edited on both statements and both accounts keep the trail', function () {
     $from = app(BankingService::class)->createAccount($this->user, ['company_id' => $this->company->id, 'bank_name' => 'Sample Bank', 'account_name' => 'Main', 'currency' => 'USD', 'opening_balance' => 1000, 'opening_date' => '2026-12-01']);
     $to = app(BankingService::class)->createAccount($this->user, ['company_id' => $this->company->id, 'bank_name' => 'Sample Bank', 'account_name' => 'Petty cash', 'currency' => 'USD', 'opening_balance' => 0, 'opening_date' => '2026-12-01']);

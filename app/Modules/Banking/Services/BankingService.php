@@ -26,6 +26,7 @@ class BankingService
     {
         $this->assertCompany($user, (int) $data['company_id']);
         $bank = Bank::query()->firstOrCreate(['name' => trim($data['bank_name'])]);
+        $this->assertNotRepeated($bank, (int) $data['company_id'], $data['account_name'], $data['currency'] ?? 'USD');
 
         return BankAccount::query()->create([
             'bank_id' => $bank->id,
@@ -373,6 +374,29 @@ class BankingService
         $max = BankAccount::query()->pluck('account_number')->filter(fn ($n) => ctype_digit((string) $n))->map(fn ($n) => (int) $n)->max();
 
         return (string) (($max ?? 100100) + 1);
+    }
+
+    /**
+     * A second account with the same name, bank and currency for one company is
+     * almost always a slip (the import had already opened it). A real second
+     * account is told apart by its name, for example "Main" and "Payroll".
+     */
+    private function assertNotRepeated(Bank $bank, int $companyId, string $name, string $currency): void
+    {
+        $key = mb_strtolower(preg_replace('/\s+/u', ' ', trim($name)));
+        $existing = BankAccount::query()->withoutGlobalScopes()
+            ->where('company_id', $companyId)->where('bank_id', $bank->id)->where('currency', strtoupper($currency))
+            ->get(['account_number', 'account_name'])
+            ->first(fn (BankAccount $a) => mb_strtolower(preg_replace('/\s+/u', ' ', trim($a->account_name))) === $key);
+        if ($existing) {
+            throw ValidationException::withMessages(['account_name' => sprintf(
+                'This company already has account %s, “%s”, at %s in %s. Use that one, or give the new account a different name.',
+                $existing->account_number,
+                $existing->account_name,
+                $bank->name,
+                strtoupper($currency),
+            )]);
+        }
     }
 
     private function assertCompany(User $user, int $companyId): void
