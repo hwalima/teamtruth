@@ -36,7 +36,7 @@ export default function CustomerEdit(props: Props) {
         tax_no: customer.tax_no ?? '',
         billing_address: customer.billing_address ?? '',
         shipping_address: customer.shipping_address ?? '',
-        currency_code: customer.currency_code,
+        currency_code: props.company.default_currency,
         payment_term_id: customer.payment_term_id?.toString() ?? '',
         credit_limit: customer.credit_limit,
         is_active: customer.is_active,
@@ -53,13 +53,16 @@ export default function CustomerEdit(props: Props) {
                 </p>
             </header>
 
-            <form onSubmit={(event: FormEvent<HTMLFormElement>) => {
-                event.preventDefault();
-                form.put(route('erp.invoicing.customers.update', customer.id), {
-                    onSuccess: () => router.visit(route('erp.invoicing.customers.show', customer.id)),
-                });
-            }} className="space-y-6">
-                <section className="space-y-4 rounded-xl border bg-card/70 p-5 shadow-[0_8px_32px_rgba(0,26,77,0.06)] backdrop-blur-xl">
+            <form
+                onSubmit={(event: FormEvent<HTMLFormElement>) => {
+                    event.preventDefault();
+                    form.put(route('erp.invoicing.customers.update', customer.id), {
+                        onSuccess: () => router.visit(route('erp.invoicing.customers.show', customer.id)),
+                    });
+                }}
+                className="space-y-6"
+            >
+                <section className="bg-card/70 space-y-4 rounded-xl border p-5 shadow-[0_8px_32px_rgba(0,26,77,0.06)] backdrop-blur-xl">
                     <h2 className="text-lg font-medium">Customer Information</h2>
                     <div className="grid gap-4 sm:grid-cols-2">
                         <div>
@@ -125,23 +128,6 @@ export default function CustomerEdit(props: Props) {
                         </div>
                         <div>
                             <label className="grid gap-1.5 text-sm">
-                                <span className="text-foreground/85 font-medium">Currency</span>
-                                <select
-                                    value={form.data.currency_code}
-                                    onChange={(e) => form.setData('currency_code', e.target.value)}
-                                    className="border-input bg-background/70 text-foreground focus:border-primary/60 focus:ring-primary/10 w-full rounded-xl border px-3 py-2.5 shadow-sm transition outline-none focus:ring-4"
-                                >
-                                    {props.currencies.map((currency) => (
-                                        <option key={currency.code} value={currency.code}>
-                                            {currency.code} — {currency.name}
-                                        </option>
-                                    ))}
-                                </select>
-                                {errors.currency_code && <span className="text-destructive text-sm">{errors.currency_code}</span>}
-                            </label>
-                        </div>
-                        <div>
-                            <label className="grid gap-1.5 text-sm">
                                 <span className="text-foreground/85 font-medium">Payment Terms</span>
                                 <select
                                     value={form.data.payment_term_id}
@@ -151,7 +137,10 @@ export default function CustomerEdit(props: Props) {
                                     <option value="">Select payment terms</option>
                                     {props.paymentTerms.map((pt) => (
                                         <option key={pt.id} value={pt.id.toString()}>
-                                            {pt.name} (Net {pt.net_days}){pt.discount_percent && pt.discount_days ? ` — ${pt.discount_percent}% disc if paid in ${pt.discount_days} days` : ''}
+                                            {pt.name} (Net {pt.net_days})
+                                            {pt.discount_percent && pt.discount_days
+                                                ? ` — ${pt.discount_percent}% disc if paid in ${pt.discount_days} days`
+                                                : ''}
                                         </option>
                                     ))}
                                 </select>
@@ -179,7 +168,7 @@ export default function CustomerEdit(props: Props) {
                                     value={form.data.billing_address}
                                     onChange={(e) => form.setData('billing_address', e.target.value)}
                                     rows={3}
-                                    className="border-input bg-background/70 text-foreground focus:border-primary/60 focus:ring-primary/10 w-full rounded-xl border px-3 py-2.5 shadow-sm transition outline-none focus:ring-4 resize-none"
+                                    className="border-input bg-background/70 text-foreground focus:border-primary/60 focus:ring-primary/10 w-full resize-none rounded-xl border px-3 py-2.5 shadow-sm transition outline-none focus:ring-4"
                                 />
                                 {errors.billing_address && <span className="text-destructive text-sm">{errors.billing_address}</span>}
                             </label>
@@ -191,7 +180,7 @@ export default function CustomerEdit(props: Props) {
                                     value={form.data.shipping_address}
                                     onChange={(e) => form.setData('shipping_address', e.target.value)}
                                     rows={3}
-                                    className="border-input bg-background/70 text-foreground focus:border-primary/60 focus:ring-primary/10 w-full rounded-xl border px-3 py-2.5 shadow-sm transition outline-none focus:ring-4 resize-none"
+                                    className="border-input bg-background/70 text-foreground focus:border-primary/60 focus:ring-primary/10 w-full resize-none rounded-xl border px-3 py-2.5 shadow-sm transition outline-none focus:ring-4"
                                 />
                                 {errors.shipping_address && <span className="text-destructive text-sm">{errors.shipping_address}</span>}
                             </label>

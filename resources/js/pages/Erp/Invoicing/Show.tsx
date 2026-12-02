@@ -491,18 +491,6 @@ export default function InvoicingShow(props: Props) {
                                     </div>
                                     <div>
                                         <label className="grid gap-1.5 text-sm">
-                                            <span className="text-foreground/85 font-medium">Currency</span>
-                                            <select
-                                                value={paymentForm.data.currency_code}
-                                                onChange={(e) => paymentForm.setData('currency_code', e.target.value)}
-                                                className="border-input bg-background/70 text-foreground focus:border-primary/60 focus:ring-primary/10 w-full rounded-xl border px-3 py-2.5 shadow-sm transition outline-none focus:ring-4"
-                                            >
-                                                <option value={invoice.currency_code}>{invoice.currency_code}</option>
-                                            </select>
-                                        </label>
-                                    </div>
-                                    <div>
-                                        <label className="grid gap-1.5 text-sm">
                                             <span className="text-foreground/85 font-medium">Method</span>
                                             <select
                                                 value={paymentForm.data.payment_method}

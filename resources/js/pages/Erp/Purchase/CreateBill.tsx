@@ -78,7 +78,8 @@ export default function CreateBill({ company, order, receipt, currencies, journa
                 <p className="text-muted-foreground text-sm">{company.code}</p>
                 <h1 className="text-2xl font-semibold">Create vendor bill</h1>
                 <p className="text-muted-foreground mt-2 text-sm">
-                    Create a bill from PO <strong>{order.document_number}</strong> and receipt <strong>{receipt.document_number}</strong> for {order.vendor.name}.
+                    Create a bill from PO <strong>{order.document_number}</strong> and receipt <strong>{receipt.document_number}</strong> for{' '}
+                    {order.vendor.name}.
                 </p>
             </header>
 
@@ -86,13 +87,6 @@ export default function CreateBill({ company, order, receipt, currencies, journa
                 <section className="space-y-3 rounded-md border p-4">
                     <h2 className="text-lg font-medium">Bill details</h2>
                     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                        <SelectField
-                            label="Currency"
-                            value={form.data.currency_code}
-                            options={currencies.map((c) => ({ value: c.code, label: `${c.code} — ${c.name}` }))}
-                            onChange={(value) => form.setData('currency_code', value)}
-                            error={errors.currency_code}
-                        />
                         <TextField
                             label="Vendor reference"
                             value={form.data.vendor_reference}
@@ -137,9 +131,7 @@ export default function CreateBill({ company, order, receipt, currencies, journa
                 <section className="space-y-3 rounded-md border p-4">
                     <div className="flex items-center justify-between">
                         <h2 className="text-lg font-medium">Bill lines (three-way matched)</h2>
-                        <span className="text-muted-foreground text-sm">
-                            Quantities default to received qty; prices default to PO prices.
-                        </span>
+                        <span className="text-muted-foreground text-sm">Quantities default to received qty; prices default to PO prices.</span>
                     </div>
                     <div className="overflow-x-auto">
                         <table className="w-full text-left text-sm">
@@ -163,12 +155,16 @@ export default function CreateBill({ company, order, receipt, currencies, journa
                                     return (
                                         <tr key={index} className="border-b">
                                             <td className="py-2">
-                                                <input type="hidden" name={`lines.${index}.purchase_order_line_id`} value={line.purchase_order_line_id} />
+                                                <input
+                                                    type="hidden"
+                                                    name={`lines.${index}.purchase_order_line_id`}
+                                                    value={line.purchase_order_line_id}
+                                                />
                                                 <input type="hidden" name={`lines.${index}.product_id`} value={line.product_id} />
                                                 <p className="font-medium">{line.name}</p>
                                             </td>
-                                            <td className="py-2 text-muted-foreground">{poLine?.quantity}</td>
-                                            <td className="py-2 text-muted-foreground">{receiptLine?.quantity}</td>
+                                            <td className="text-muted-foreground py-2">{poLine?.quantity}</td>
+                                            <td className="text-muted-foreground py-2">{receiptLine?.quantity}</td>
                                             <td className="py-2">
                                                 <input
                                                     type="number"
@@ -177,11 +173,11 @@ export default function CreateBill({ company, order, receipt, currencies, journa
                                                     name={`lines.${index}.quantity`}
                                                     value={line.quantity}
                                                     onChange={(e) => updateLine(index, 'quantity', e.target.value)}
-                                                    className="w-24 bg-background rounded-md border px-2 py-1"
+                                                    className="bg-background w-24 rounded-md border px-2 py-1"
                                                 />
                                                 {errors[`lines.${index}.quantity`] && <ErrorText>{errors[`lines.${index}.quantity`]}</ErrorText>}
                                             </td>
-                                            <td className="py-2 text-muted-foreground">{poLine?.unit_price}</td>
+                                            <td className="text-muted-foreground py-2">{poLine?.unit_price}</td>
                                             <td className="py-2">
                                                 <input
                                                     type="number"
@@ -190,7 +186,7 @@ export default function CreateBill({ company, order, receipt, currencies, journa
                                                     name={`lines.${index}.unit_price`}
                                                     value={line.unit_price}
                                                     onChange={(e) => updateLine(index, 'unit_price', e.target.value)}
-                                                    className="w-28 bg-background rounded-md border px-2 py-1"
+                                                    className="bg-background w-28 rounded-md border px-2 py-1"
                                                 />
                                                 {errors[`lines.${index}.unit_price`] && <ErrorText>{errors[`lines.${index}.unit_price`]}</ErrorText>}
                                             </td>
@@ -203,7 +199,7 @@ export default function CreateBill({ company, order, receipt, currencies, journa
                                                     name={`lines.${index}.tax_rate`}
                                                     value={line.tax_rate}
                                                     onChange={(e) => updateLine(index, 'tax_rate', e.target.value)}
-                                                    className="w-20 bg-background rounded-md border px-2 py-1"
+                                                    className="bg-background w-20 rounded-md border px-2 py-1"
                                                 />
                                                 {errors[`lines.${index}.tax_rate`] && <ErrorText>{errors[`lines.${index}.tax_rate`]}</ErrorText>}
                                             </td>
@@ -213,21 +209,23 @@ export default function CreateBill({ company, order, receipt, currencies, journa
                                                     name={`lines.${index}.account_code`}
                                                     value={line.account_code}
                                                     onChange={(e) => updateLine(index, 'account_code', e.target.value)}
-                                                    className="w-32 bg-background rounded-md border px-2 py-1"
+                                                    className="bg-background w-32 rounded-md border px-2 py-1"
                                                     placeholder="Account code"
                                                 />
-                                                {errors[`lines.${index}.account_code`] && <ErrorText>{errors[`lines.${index}.account_code`]}</ErrorText>}
+                                                {errors[`lines.${index}.account_code`] && (
+                                                    <ErrorText>{errors[`lines.${index}.account_code`]}</ErrorText>
+                                                )}
                                             </td>
-                                            <td className="py-2 font-medium">
-                                                {calculateLineTotal(line.quantity, line.unit_price, line.tax_rate)}
-                                            </td>
+                                            <td className="py-2 font-medium">{calculateLineTotal(line.quantity, line.unit_price, line.tax_rate)}</td>
                                         </tr>
                                     );
                                 })}
                             </tbody>
                             <tfoot>
-                                <tr className="font-semibold border-t">
-                                    <td colSpan={8} className="py-2 text-right">Total</td>
+                                <tr className="border-t font-semibold">
+                                    <td colSpan={8} className="py-2 text-right">
+                                        Total
+                                    </td>
                                     <td className="py-2">{calculateGrandTotal()}</td>
                                 </tr>
                             </tfoot>
@@ -240,7 +238,11 @@ export default function CreateBill({ company, order, receipt, currencies, journa
                     <a href={route('erp.purchase.index')} className="text-primary underline">
                         Cancel
                     </a>
-                    <button type="submit" disabled={form.processing} className="bg-primary text-primary-foreground rounded-md px-4 py-2 text-sm font-medium disabled:opacity-50">
+                    <button
+                        type="submit"
+                        disabled={form.processing}
+                        className="bg-primary text-primary-foreground rounded-md px-4 py-2 text-sm font-medium disabled:opacity-50"
+                    >
                         {form.processing ? 'Creating…' : 'Create vendor bill'}
                     </button>
                 </div>
@@ -249,7 +251,10 @@ export default function CreateBill({ company, order, receipt, currencies, journa
     );
 
     function updateLine(index: number, key: string, value: string) {
-        form.setData('lines', form.data.lines.map((l, i) => (i === index ? { ...l, [key]: value } : l)));
+        form.setData(
+            'lines',
+            form.data.lines.map((l, i) => (i === index ? { ...l, [key]: value } : l)),
+        );
     }
 
     function calculateLineTotal(qty: string, price: string, taxRate: string): string {
@@ -262,12 +267,14 @@ export default function CreateBill({ company, order, receipt, currencies, journa
     }
 
     function calculateGrandTotal(): string {
-        return form.data.lines.reduce((sum, line) => {
-            const q = parseFloat(line.quantity) || 0;
-            const p = parseFloat(line.unit_price) || 0;
-            const t = parseFloat(line.tax_rate) || 0;
-            return sum + q * p * (1 + t / 100);
-        }, 0).toFixed(4);
+        return form.data.lines
+            .reduce((sum, line) => {
+                const q = parseFloat(line.quantity) || 0;
+                const p = parseFloat(line.unit_price) || 0;
+                const t = parseFloat(line.tax_rate) || 0;
+                return sum + q * p * (1 + t / 100);
+            }, 0)
+            .toFixed(4);
     }
 }
 

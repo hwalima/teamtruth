@@ -78,7 +78,12 @@ export default function ContractForm(props: Props) {
                 <Select value={form.data.contract_type} onChange={changeType} options={props.typeOptions} />
             </Field>
             <Field label="Template" error={errors.template_id}>
-                <Select value={form.data.template_id} onChange={(v) => form.setData('template_id', v)} options={idOptions(templates, (t) => t.name)} placeholder="— None —" />
+                <Select
+                    value={form.data.template_id}
+                    onChange={(v) => form.setData('template_id', v)}
+                    options={idOptions(templates, (t) => t.name)}
+                    placeholder="— None —"
+                />
             </Field>
             <Field label="Start date *" error={errors.start_date}>
                 <TextInput type="date" value={form.data.start_date} onChange={(v) => form.setData('start_date', v)} />
@@ -92,14 +97,16 @@ export default function ContractForm(props: Props) {
             <Field label="Basic salary" error={errors.basic_salary}>
                 <TextInput type="number" step="0.01" min={0} value={form.data.basic_salary} onChange={(v) => form.setData('basic_salary', v)} />
             </Field>
-            <Field label="Currency *" error={errors.currency_code}>
-                <TextInput value={form.data.currency_code} onChange={(v) => form.setData('currency_code', v.toUpperCase())} />
-            </Field>
             <Field label="Pay frequency *" error={errors.pay_frequency}>
                 <Select value={form.data.pay_frequency} onChange={(v) => form.setData('pay_frequency', v)} options={props.payFrequencyOptions} />
             </Field>
             <Field label="Hours per week" error={errors.working_hours_per_week}>
-                <TextInput type="number" step="0.5" value={form.data.working_hours_per_week} onChange={(v) => form.setData('working_hours_per_week', v)} />
+                <TextInput
+                    type="number"
+                    step="0.5"
+                    value={form.data.working_hours_per_week}
+                    onChange={(v) => form.setData('working_hours_per_week', v)}
+                />
             </Field>
             <div className="flex flex-wrap gap-2 sm:col-span-3">
                 <button type="submit" disabled={form.processing} className={primaryButton}>

@@ -1,4 +1,5 @@
 import { CustomerPicker, type CustomerValue } from '@/components/erp/customer-picker';
+import { ItemPicker, type PickerProduct } from '@/components/erp/item-picker';
 import { money } from '@/components/erp/sales';
 import { Card, Field, inputClass, primaryButton, secondaryButton } from '@/components/hrm/ui';
 import { Link, useForm } from '@inertiajs/react';
@@ -74,7 +75,7 @@ function LineField({ label, error, className = '', children }: { label: string; 
     );
 }
 
-export default function QuotationCreate({ company, customers, opportunities, products, currencies, defaults, quotation }: Props) {
+export default function QuotationCreate({ company, customers, opportunities, products, defaults, quotation }: Props) {
     const preset = opportunities.find((opportunity) => opportunity.id === defaults.opportunity_id);
     const presetCustomer = customers.find((customer) => customer.id === preset?.customer_id);
     const form = useForm(
@@ -85,7 +86,7 @@ export default function QuotationCreate({ company, customers, opportunities, pro
                   customer_email: '',
                   customer_phone: '',
                   opportunity_id: quotation.opportunity_id ? String(quotation.opportunity_id) : '',
-                  currency_code: quotation.currency_code,
+                  currency_code: company.default_currency,
                   valid_until: quotation.valid_until ?? '',
                   notes: quotation.notes ?? '',
                   terms: quotation.terms ?? '',
@@ -103,7 +104,7 @@ export default function QuotationCreate({ company, customers, opportunities, pro
                   customer_email: '',
                   customer_phone: '',
                   opportunity_id: preset ? String(preset.id) : '',
-                  currency_code: presetCustomer?.currency_code || company.default_currency,
+                  currency_code: company.default_currency,
                   valid_until: defaults.valid_until,
                   notes: '',
                   terms: '',
@@ -119,7 +120,6 @@ export default function QuotationCreate({ company, customers, opportunities, pro
 
     const chooseCustomer = (value: CustomerValue) => {
         const id = value.customer_id;
-        const customer = customers.find((candidate) => String(candidate.id) === id);
         const keepOpportunity = opportunities.some(
             (opportunity) =>
                 String(opportunity.id) === form.data.opportunity_id && (opportunity.customer_id === null || String(opportunity.customer_id) === id),
@@ -127,7 +127,6 @@ export default function QuotationCreate({ company, customers, opportunities, pro
         form.setData((data) => ({
             ...data,
             ...value,
-            currency_code: customer?.currency_code || data.currency_code,
             opportunity_id: keepOpportunity ? data.opportunity_id : '',
         }));
     };
@@ -138,17 +137,20 @@ export default function QuotationCreate({ company, customers, opportunities, pro
             form.data.lines.map((line, i) => (i === index ? { ...line, ...patch } : line)),
         );
 
-    const chooseProduct = (index: number, id: string) => {
-        const product = products.find((candidate) => String(candidate.id) === id);
+    // One box per line: pick one of the company's products (its price fills in) or type the item freely.
+    const chooseItem = (index: number, text: string, product: PickerProduct | null) => {
         const current = form.data.lines[index];
+        if (!product) {
+            setLine(index, { description: text, product_id: '' });
+            return;
+        }
         const previous = products.find((candidate) => String(candidate.id) === current.product_id);
-        // Fill the description and price from the product, unless the user has already typed their own.
-        const ownDescription = current.description !== '' && current.description !== previous?.name;
+        // Keep a price the user typed themselves.
         const ownPrice = num(current.unit_price) !== 0 && num(current.unit_price) !== num(previous?.sale_price ?? '0');
         setLine(index, {
-            product_id: id,
-            description: product && !ownDescription ? product.name : current.description,
-            unit_price: product && !ownPrice ? String(num(product.sale_price ?? '0')) : current.unit_price,
+            product_id: String(product.id),
+            description: product.name,
+            unit_price: ownPrice ? current.unit_price : String(num(product.sale_price ?? '0')),
         });
     };
 
@@ -191,8 +193,7 @@ export default function QuotationCreate({ company, customers, opportunities, pro
         }
     };
 
-    const lineGrid =
-        'grid grid-cols-2 gap-2 sm:grid-cols-4 md:grid-cols-[minmax(0,1.7fr)_minmax(0,1.7fr)_5.5rem_7rem_5rem_5rem_7.5rem_2.5rem] md:items-start';
+    const lineGrid = 'grid grid-cols-2 gap-2 sm:grid-cols-4 md:grid-cols-[minmax(0,3.4fr)_5.5rem_7rem_5rem_5rem_7.5rem_2.5rem] md:items-start';
 
     return (
         <main className="mx-auto max-w-7xl space-y-6 p-4 sm:p-6">
@@ -241,20 +242,6 @@ export default function QuotationCreate({ company, customers, opportunities, pro
                                 documentName="quotation"
                             />
                         </div>
-                        <Field label="Currency" error={errors.currency_code}>
-                            <select
-                                value={form.data.currency_code}
-                                onChange={(e) => form.setData('currency_code', e.target.value)}
-                                className={inputClass}
-                                required
-                            >
-                                {currencies.map((currency) => (
-                                    <option key={currency.code} value={currency.code}>
-                                        {currency.code} · {currency.name}
-                                    </option>
-                                ))}
-                            </select>
-                        </Field>
                         <Field label="Valid until" error={errors.valid_until}>
                             <input
                                 type="date"
@@ -294,8 +281,7 @@ export default function QuotationCreate({ company, customers, opportunities, pro
                 >
                     {errors.lines && <p className="text-destructive text-sm">{errors.lines}</p>}
                     <div className={`${lineGrid} text-muted-foreground hidden text-xs font-medium tracking-wide uppercase md:grid`} aria-hidden>
-                        <span>Product</span>
-                        <span>Description</span>
+                        <span>Item</span>
                         <span className="text-right">Qty</span>
                         <span className="text-right">Unit price</span>
                         <span className="text-right">Disc. %</span>
@@ -311,33 +297,17 @@ export default function QuotationCreate({ company, customers, opportunities, pro
                             return (
                                 <li key={index} className="border-border/60 rounded-xl border p-3 md:border-0 md:p-0">
                                     <div className={lineGrid}>
-                                        <LineField label="Product" error={error('product_id')} className="col-span-2 sm:col-span-2 md:col-span-1">
-                                            <select
-                                                value={line.product_id}
-                                                onChange={(e) => chooseProduct(index, e.target.value)}
-                                                className={inputClass}
-                                            >
-                                                <option value="">No product (service or other)</option>
-                                                {products.map((product) => (
-                                                    <option key={product.id} value={product.id}>
-                                                        {product.name} · {product.sku}
-                                                    </option>
-                                                ))}
-                                            </select>
-                                        </LineField>
                                         <LineField
-                                            label="Description"
-                                            error={error('description')}
-                                            className="col-span-2 sm:col-span-2 md:col-span-1"
+                                            label="Item"
+                                            error={error('description') || error('product_id')}
+                                            className="col-span-2 sm:col-span-4 md:col-span-1"
                                         >
-                                            <input
-                                                value={line.description}
-                                                onChange={(e) => setLine(index, { description: e.target.value })}
-                                                className={inputClass}
-                                                placeholder="What you are quoting for"
-                                                maxLength={255}
-                                                required
+                                            <ItemPicker
+                                                products={products}
+                                                text={line.description}
+                                                onChange={(text, product) => chooseItem(index, text, product)}
                                             />
+                                            {line.product_id && <span className="text-muted-foreground text-xs">From your products</span>}
                                         </LineField>
                                         <LineField label={unit ? `Qty (${unit})` : 'Qty'} error={error('quantity')}>
                                             <input

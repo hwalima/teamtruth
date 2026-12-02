@@ -517,7 +517,7 @@ For each subsidiary, collect before go-live:
 
 ## 14. Progress Tracker
 
-_Last reviewed: 2 December 2026. 352 automated tests pass._
+_Last reviewed: 2 December 2026. 354 automated tests pass._
 
 Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not started
 
@@ -560,6 +560,7 @@ Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not 
   - [x] Quotes / invoices / receipts overview, numbered branded receipts, receipts list, quotation date filter (2 Dec 2026)
   - [x] Type a new customer on an invoice or quotation (saved for next time); invoice lines from products or typed freely (2 Dec 2026)
   - [x] Requisition form without cost center, currency or line description; company currency used (2 Dec 2026)
+  - [x] Company currency used across company forms (no pickers); quotation lines pick a product or type freely (2 Dec 2026)
   - [x] Sales: leads, opportunities, quotations with approval, sales orders, delivery from stock, invoice from what was delivered
     - [x] Quotations: list with search and status tabs, multi-line quotation form with live totals, quotation page, branded PDF, email to the customer
     - [x] Quotation actions: edit a draft, duplicate, cancel (withdraws a pending approval), delete (only quotations with no approval or order history), with buttons on the list and the quotation page
@@ -658,6 +659,8 @@ Found while reviewing the code on 22 November 2026, most valuable first.
 ---
 
 ## 18. Change log
+
+- **2 Dec 2026 — One currency per company.** Company forms no longer offer a currency picker: invoices, quotations, customers, recurring invoices, vendors, RFQs, blanket orders, landed costs, vendor price lists, manual journal entries, HR contracts and requisitions are saved in the currency set in company settings. `CompanyCurrency` (called from `ResolveActiveCompany`) fills it in on those saves whatever the browser sends. Documents that follow another keep that document's currency: a vendor bill its purchase order's, a credit note its invoice's, an invoice payment its invoice's. Bank accounts and fund requests keep their own currency. Quotation lines now use the same single item box as invoices: pick a product or type the item.
 
 - **2 Dec 2026 — Simpler requisition form.** The Cost center, Currency and line Description fields are gone from the requisition form. A requisition is always raised in the company's default currency (set on the server, whatever the form sends); an edited draft keeps its currency. The printed requisition shows the currency in place of the cost center.
 

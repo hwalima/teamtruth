@@ -31,18 +31,19 @@ export default function CustomerCreate(props: Props) {
             <header>
                 <p className="text-muted-foreground text-sm">{props.company.code}</p>
                 <h1 className="text-2xl font-semibold">Add Customer</h1>
-                <p className="text-muted-foreground mt-2 text-sm">
-                    Create a new customer for invoicing.
-                </p>
+                <p className="text-muted-foreground mt-2 text-sm">Create a new customer for invoicing.</p>
             </header>
 
-            <form onSubmit={(event: FormEvent<HTMLFormElement>) => {
-                event.preventDefault();
-                form.post(route('erp.invoicing.customers.store'), {
-                    onSuccess: () => router.visit(route('erp.invoicing.customers.index')),
-                });
-            }} className="space-y-6">
-                <section className="space-y-4 rounded-xl border bg-card/70 p-5 shadow-[0_8px_32px_rgba(0,26,77,0.06)] backdrop-blur-xl">
+            <form
+                onSubmit={(event: FormEvent<HTMLFormElement>) => {
+                    event.preventDefault();
+                    form.post(route('erp.invoicing.customers.store'), {
+                        onSuccess: () => router.visit(route('erp.invoicing.customers.index')),
+                    });
+                }}
+                className="space-y-6"
+            >
+                <section className="bg-card/70 space-y-4 rounded-xl border p-5 shadow-[0_8px_32px_rgba(0,26,77,0.06)] backdrop-blur-xl">
                     <h2 className="text-lg font-medium">Customer Information</h2>
                     <div className="grid gap-4 sm:grid-cols-2">
                         <div>
@@ -109,23 +110,6 @@ export default function CustomerCreate(props: Props) {
                         </div>
                         <div>
                             <label className="grid gap-1.5 text-sm">
-                                <span className="text-foreground/85 font-medium">Currency</span>
-                                <select
-                                    value={form.data.currency_code}
-                                    onChange={(e) => form.setData('currency_code', e.target.value)}
-                                    className="border-input bg-background/70 text-foreground focus:border-primary/60 focus:ring-primary/10 w-full rounded-xl border px-3 py-2.5 shadow-sm transition outline-none focus:ring-4"
-                                >
-                                    {props.currencies.map((currency) => (
-                                        <option key={currency.code} value={currency.code}>
-                                            {currency.code} — {currency.name}
-                                        </option>
-                                    ))}
-                                </select>
-                                {errors.currency_code && <span className="text-destructive text-sm">{errors.currency_code}</span>}
-                            </label>
-                        </div>
-                        <div>
-                            <label className="grid gap-1.5 text-sm">
                                 <span className="text-foreground/85 font-medium">Payment Terms</span>
                                 <select
                                     value={form.data.payment_term_id}
@@ -135,7 +119,10 @@ export default function CustomerCreate(props: Props) {
                                     <option value="">Select payment terms</option>
                                     {props.paymentTerms.map((pt) => (
                                         <option key={pt.id} value={pt.id.toString()}>
-                                            {pt.name} (Net {pt.net_days}){pt.discount_percent && pt.discount_days ? ` — ${pt.discount_percent}% disc if paid in ${pt.discount_days} days` : ''}
+                                            {pt.name} (Net {pt.net_days})
+                                            {pt.discount_percent && pt.discount_days
+                                                ? ` — ${pt.discount_percent}% disc if paid in ${pt.discount_days} days`
+                                                : ''}
                                         </option>
                                     ))}
                                 </select>
@@ -163,7 +150,7 @@ export default function CustomerCreate(props: Props) {
                                     value={form.data.billing_address}
                                     onChange={(e) => form.setData('billing_address', e.target.value)}
                                     rows={3}
-                                    className="border-input bg-background/70 text-foreground focus:border-primary/60 focus:ring-primary/10 w-full rounded-xl border px-3 py-2.5 shadow-sm transition outline-none focus:ring-4 resize-none"
+                                    className="border-input bg-background/70 text-foreground focus:border-primary/60 focus:ring-primary/10 w-full resize-none rounded-xl border px-3 py-2.5 shadow-sm transition outline-none focus:ring-4"
                                 />
                                 {errors.billing_address && <span className="text-destructive text-sm">{errors.billing_address}</span>}
                             </label>
@@ -175,7 +162,7 @@ export default function CustomerCreate(props: Props) {
                                     value={form.data.shipping_address}
                                     onChange={(e) => form.setData('shipping_address', e.target.value)}
                                     rows={3}
-                                    className="border-input bg-background/70 text-foreground focus:border-primary/60 focus:ring-primary/10 w-full rounded-xl border px-3 py-2.5 shadow-sm transition outline-none focus:ring-4 resize-none"
+                                    className="border-input bg-background/70 text-foreground focus:border-primary/60 focus:ring-primary/10 w-full resize-none rounded-xl border px-3 py-2.5 shadow-sm transition outline-none focus:ring-4"
                                 />
                                 {errors.shipping_address && <span className="text-destructive text-sm">{errors.shipping_address}</span>}
                             </label>

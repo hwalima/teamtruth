@@ -3,10 +3,16 @@
 namespace App\Modules\Invoicing\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Models\Currency;
+use App\Modules\Accounting\Models\AccountingAccount;
+use App\Modules\Accounting\Models\AccountingJournal;
 use App\Modules\Core\Services\CompanyContext;
+use App\Modules\Core\Services\DocumentRenderer;
+use App\Modules\Inventory\Models\InventoryProduct;
 use App\Modules\Invoicing\Http\Requests\StoreCreditNoteRequest;
 use App\Modules\Invoicing\Models\CreditNote;
-use App\Modules\Invoicing\Models\CreditNoteLine;
+use App\Modules\Invoicing\Models\Customer;
+use App\Modules\Invoicing\Models\Invoice;
 use App\Modules\Invoicing\Services\InvoicingService;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -40,7 +46,7 @@ class CreditNoteController extends Controller
 
         $creditNotes = $query->orderBy('credit_note_date', 'desc')->paginate(20)->withQueryString();
 
-        $customers = \App\Modules\Invoicing\Models\Customer::query()
+        $customers = Customer::query()
             ->where('company_id', $company->id)
             ->where('is_active', true)
             ->orderBy('name')
@@ -64,27 +70,27 @@ class CreditNoteController extends Controller
     {
         $company = app(CompanyContext::class)->requireActiveCompany();
 
-        $customers = \App\Modules\Invoicing\Models\Customer::query()
+        $customers = Customer::query()
             ->where('company_id', $company->id)
             ->where('is_active', true)
             ->orderBy('name')
             ->get(['id', 'name', 'code']);
 
-        $invoices = \App\Modules\Invoicing\Models\Invoice::query()
+        $invoices = Invoice::query()
             ->where('company_id', $company->id)
             ->whereIn('status', ['sent', 'paid', 'partial_paid', 'overdue'])
             ->with('customer')
             ->orderBy('invoice_date', 'desc')
-            ->get(['id', 'document_number', 'customer_id', 'total_amount', 'balance_due']);
+            ->get(['id', 'document_number', 'customer_id', 'currency_code', 'total_amount', 'balance_due']);
 
-        $products = \App\Modules\Inventory\Models\InventoryProduct::query()
+        $products = InventoryProduct::query()
             ->where('company_id', $company->id)
             ->where('is_active', true)
             ->with('unit')
             ->orderBy('name')
             ->get(['id', 'sku', 'name', 'unit_id', 'type']);
 
-        $accounts = \App\Modules\Accounting\Models\AccountingAccount::query()
+        $accounts = AccountingAccount::query()
             ->where('company_id', $company->id)
             ->where('is_active', true)
             ->where('is_group', false)
@@ -92,13 +98,13 @@ class CreditNoteController extends Controller
             ->orderBy('code')
             ->get(['id', 'code', 'name']);
 
-        $journals = \App\Modules\Accounting\Models\AccountingJournal::query()
+        $journals = AccountingJournal::query()
             ->where('company_id', $company->id)
             ->where('is_active', true)
             ->where('journal_type', 'sales')
             ->get(['id', 'code', 'name']);
 
-        $currencies = \App\Models\Currency::query()->orderBy('code')->get(['code', 'name']);
+        $currencies = Currency::query()->orderBy('code')->get(['code', 'name']);
 
         return Inertia::render('Erp/Invoicing/CreditNotes/Create', [
             'company' => $company,
@@ -182,7 +188,7 @@ class CreditNoteController extends Controller
             'amount' => 'required|numeric|min:0.0001',
         ]);
 
-        $invoice = \App\Modules\Invoicing\Models\Invoice::query()
+        $invoice = Invoice::query()
             ->where('company_id', $creditNote->company_id)
             ->where('id', $validated['invoice_id'])
             ->whereIn('status', ['sent', 'partial_paid', 'overdue'])
@@ -202,13 +208,13 @@ class CreditNoteController extends Controller
     {
         $this->authorizeErpPermission('erp.invoicing.view');
 
-        $renderer = app(\App\Modules\Core\Services\DocumentRenderer::class);
+        $renderer = app(DocumentRenderer::class);
         $pdf = $renderer->render($creditNote, 'pdf.documents.credit_note', [
             'company' => $creditNote->company->load('branding', 'signatories'),
         ]);
 
         return response($pdf)
             ->header('Content-Type', 'application/pdf')
-            ->header('Content-Disposition', 'inline; filename="credit-note-' . $creditNote->document_number . '.pdf"');
+            ->header('Content-Disposition', 'inline; filename="credit-note-'.$creditNote->document_number.'.pdf"');
     }
 }

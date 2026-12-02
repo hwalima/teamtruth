@@ -435,7 +435,7 @@ test('profit and loss reports posted income and expenses for the selected date r
             ->where('profitAndLoss.netProfit', '70.0000'));
 });
 
-test('foreign-currency journal entries use the recorded rate for company-currency totals', function () {
+test('manual journal entries are posted in the company currency, whatever the form sends', function () {
     [$user, $company, $cash, $equity, $journal] = accountingLedgerFixture('ACF');
     app(CompanyContext::class)->setActiveCompany($company);
     app(ExchangeRateService::class)->record(
@@ -466,10 +466,8 @@ test('foreign-currency journal entries use the recorded rate for company-currenc
     ])->assertRedirect()->assertSessionHas('success');
 
     $entry = JournalEntry::query()->with('lines')->firstOrFail();
-    expect($entry->currency_code)->toBe('ZWG')
-        ->and($entry->exchange_rate)->toBe('0.0000500000')
-        ->and($entry->debit_total)->toBe('1.0000')
-        ->and($entry->credit_total)->toBe('1.0000')
-        ->and($entry->lines[0]->currency_debit)->toBe('20000.0000')
-        ->and($entry->lines[0]->debit)->toBe('1.0000');
+    expect($entry->currency_code)->toBe('USD')
+        ->and($entry->debit_total)->toBe('20000.0000')
+        ->and($entry->credit_total)->toBe('20000.0000')
+        ->and($entry->lines[0]->debit)->toBe('20000.0000');
 });

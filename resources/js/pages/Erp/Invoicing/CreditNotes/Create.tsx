@@ -3,7 +3,16 @@ import type { FormEvent } from 'react';
 import { route } from 'ziggy-js';
 
 type Customer = { id: number; code: string; name: string; currency_code: string };
-type Invoice = { id: number; document_number: string; customer_id: number; total_amount: string; balance_due: string; status: string; customer: { code: string; name: string } };
+type Invoice = {
+    id: number;
+    document_number: string;
+    customer_id: number;
+    currency_code: string;
+    total_amount: string;
+    balance_due: string;
+    status: string;
+    customer: { code: string; name: string };
+};
 type Product = { id: number; sku: string; name: string; unit_id: number | null; unit: { abbreviation: string } | null; type: string };
 type Account = { id: number; code: string; name: string };
 type Journal = { id: number; code: string; name: string };
@@ -65,7 +74,7 @@ export default function CreditNoteCreate(props: Props) {
         const invoice = props.invoices.find((i) => i.id.toString() === invoiceId);
         if (invoice) {
             form.setData('customer_id', invoice.customer_id.toString());
-            form.setData('currency_code', invoice.customer.currency_code ?? props.company.default_currency);
+            form.setData('currency_code', invoice.currency_code);
         }
     };
 
@@ -73,11 +82,12 @@ export default function CreditNoteCreate(props: Props) {
     const updateLineFromProduct = (index: number, productId: string) => {
         const product = props.products.find((p) => p.id.toString() === productId);
         if (product) {
-            form.setData('lines', form.data.lines.map((line, i) =>
-                i === index
-                    ? { ...line, name: product.name, unit: product.unit?.abbreviation ?? '', unit_price: '0' }
-                    : line
-            ));
+            form.setData(
+                'lines',
+                form.data.lines.map((line, i) =>
+                    i === index ? { ...line, name: product.name, unit: product.unit?.abbreviation ?? '', unit_price: '0' } : line,
+                ),
+            );
         }
     };
 
@@ -91,14 +101,17 @@ export default function CreditNoteCreate(props: Props) {
                 </p>
             </header>
 
-            <form onSubmit={(event: FormEvent<HTMLFormElement>) => {
-                event.preventDefault();
-                form.post(route('erp.invoicing.credit-notes.store'), {
-                    onSuccess: () => router.visit(route('erp.invoicing.credit-notes.index')),
-                });
-            }} className="space-y-6">
+            <form
+                onSubmit={(event: FormEvent<HTMLFormElement>) => {
+                    event.preventDefault();
+                    form.post(route('erp.invoicing.credit-notes.store'), {
+                        onSuccess: () => router.visit(route('erp.invoicing.credit-notes.index')),
+                    });
+                }}
+                className="space-y-6"
+            >
                 {/* Header Section */}
-                <section className="space-y-4 rounded-xl border bg-card/70 p-5 shadow-[0_8px_32px_rgba(0,26,77,0.06)] backdrop-blur-xl">
+                <section className="bg-card/70 space-y-4 rounded-xl border p-5 shadow-[0_8px_32px_rgba(0,26,77,0.06)] backdrop-blur-xl">
                     <h2 className="text-lg font-medium">Credit Note Details</h2>
                     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                         <div>
@@ -133,7 +146,8 @@ export default function CreditNoteCreate(props: Props) {
                                     <option value="">Select invoice to reference</option>
                                     {props.invoices.map((invoice) => (
                                         <option key={invoice.id} value={invoice.id.toString()}>
-                                            {invoice.document_number} — {invoice.customer.name} ({formatCurrency(invoice.currency_code, invoice.balance_due)} balance)
+                                            {invoice.document_number} — {invoice.customer.name} (
+                                            {formatCurrency(invoice.currency_code, invoice.balance_due)} balance)
                                         </option>
                                     ))}
                                 </select>
@@ -151,23 +165,6 @@ export default function CreditNoteCreate(props: Props) {
                                     required
                                 />
                                 {errors.credit_note_date && <span className="text-destructive text-sm">{errors.credit_note_date}</span>}
-                            </label>
-                        </div>
-                        <div>
-                            <label className="grid gap-1.5 text-sm">
-                                <span className="text-foreground/85 font-medium">Currency</span>
-                                <select
-                                    value={form.data.currency_code}
-                                    onChange={(e) => form.setData('currency_code', e.target.value)}
-                                    className="border-input bg-background/70 text-foreground focus:border-primary/60 focus:ring-primary/10 w-full rounded-xl border px-3 py-2.5 shadow-sm transition outline-none focus:ring-4"
-                                >
-                                    {props.currencies.map((currency) => (
-                                        <option key={currency.code} value={currency.code}>
-                                            {currency.code} — {currency.name}
-                                        </option>
-                                    ))}
-                                </select>
-                                {errors.currency_code && <span className="text-destructive text-sm">{errors.currency_code}</span>}
                             </label>
                         </div>
                         <div>
@@ -195,7 +192,7 @@ export default function CreditNoteCreate(props: Props) {
                                     value={form.data.reason}
                                     onChange={(e) => form.setData('reason', e.target.value)}
                                     rows={3}
-                                    className="border-input bg-background/70 text-foreground focus:border-primary/60 focus:ring-primary/10 w-full rounded-xl border px-3 py-2.5 shadow-sm transition outline-none focus:ring-4 resize-none"
+                                    className="border-input bg-background/70 text-foreground focus:border-primary/60 focus:ring-primary/10 w-full resize-none rounded-xl border px-3 py-2.5 shadow-sm transition outline-none focus:ring-4"
                                     placeholder="Reason for issuing this credit note (shown on PDF)"
                                     required
                                 />
@@ -209,7 +206,7 @@ export default function CreditNoteCreate(props: Props) {
                                     value={form.data.notes}
                                     onChange={(e) => form.setData('notes', e.target.value)}
                                     rows={2}
-                                    className="border-input bg-background/70 text-foreground focus:border-primary/60 focus:ring-primary/10 w-full rounded-xl border px-3 py-2.5 shadow-sm transition outline-none focus:ring-4 resize-none"
+                                    className="border-input bg-background/70 text-foreground focus:border-primary/60 focus:ring-primary/10 w-full resize-none rounded-xl border px-3 py-2.5 shadow-sm transition outline-none focus:ring-4"
                                     placeholder="Internal notes not shown on PDF"
                                 />
                                 {errors.notes && <span className="text-destructive text-sm">{errors.notes}</span>}
@@ -219,8 +216,8 @@ export default function CreditNoteCreate(props: Props) {
                 </section>
 
                 {/* Lines Section */}
-                <section className="space-y-4 rounded-xl border bg-card/70 p-5 shadow-[0_8px_32px_rgba(0,26,77,0.06)] backdrop-blur-xl">
-                    <div className="flex flex-wrap justify-between gap-3 items-center">
+                <section className="bg-card/70 space-y-4 rounded-xl border p-5 shadow-[0_8px_32px_rgba(0,26,77,0.06)] backdrop-blur-xl">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
                         <h2 className="text-lg font-medium">Credit Note Lines</h2>
                         <button
                             type="button"
@@ -239,19 +236,25 @@ export default function CreditNoteCreate(props: Props) {
                                 className="border-border/70 bg-background/35 grid gap-3 rounded-xl border p-3 sm:grid-cols-[1fr_1fr_1fr_1fr_1fr_auto]"
                             >
                                 <div className="space-y-1">
-                                    <label className="text-xs font-medium text-foreground/85">Product / Description</label>
+                                    <label className="text-foreground/85 text-xs font-medium">Product / Description</label>
                                     <select
                                         value={line.product_id ?? (line.account_id ? `account_${line.account_id}` : '')}
                                         onChange={(e) => {
                                             const value = e.target.value;
                                             if (value.startsWith('account_')) {
-                                                form.setData('lines', form.data.lines.map((l, i) =>
-                                                    i === index ? { ...l, product_id: null, account_id: value.replace('account_', '') } : l
-                                                ));
+                                                form.setData(
+                                                    'lines',
+                                                    form.data.lines.map((l, i) =>
+                                                        i === index ? { ...l, product_id: null, account_id: value.replace('account_', '') } : l,
+                                                    ),
+                                                );
                                             } else {
-                                                form.setData('lines', form.data.lines.map((l, i) =>
-                                                    i === index ? { ...l, product_id: value || null, account_id: null } : l
-                                                ));
+                                                form.setData(
+                                                    'lines',
+                                                    form.data.lines.map((l, i) =>
+                                                        i === index ? { ...l, product_id: value || null, account_id: null } : l,
+                                                    ),
+                                                );
                                                 if (value) updateLineFromProduct(index, value);
                                             }
                                         }}
@@ -273,56 +276,82 @@ export default function CreditNoteCreate(props: Props) {
                                             ))}
                                         </optgroup>
                                     </select>
-                                    {errors[`lines.${index}.product_id`] && <span className="text-destructive text-xs">{errors[`lines.${index}.product_id`]}</span>}
+                                    {errors[`lines.${index}.product_id`] && (
+                                        <span className="text-destructive text-xs">{errors[`lines.${index}.product_id`]}</span>
+                                    )}
                                 </div>
 
                                 <div className="space-y-1">
-                                    <label className="text-xs font-medium text-foreground/85">Qty</label>
+                                    <label className="text-foreground/85 text-xs font-medium">Qty</label>
                                     <input
                                         type="number"
                                         min="0.0001"
                                         step="0.0001"
                                         value={line.quantity}
-                                        onChange={(e) => form.setData('lines', form.data.lines.map((l, i) => i === index ? { ...l, quantity: e.target.value } : l))}
+                                        onChange={(e) =>
+                                            form.setData(
+                                                'lines',
+                                                form.data.lines.map((l, i) => (i === index ? { ...l, quantity: e.target.value } : l)),
+                                            )
+                                        }
                                         className="border-input bg-background/70 text-foreground focus:border-primary/60 focus:ring-primary/10 w-full rounded-xl border px-3 py-2 shadow-sm transition outline-none focus:ring-4"
                                         required
                                     />
-                                    {errors[`lines.${index}.quantity`] && <span className="text-destructive text-xs">{errors[`lines.${index}.quantity`]}</span>}
+                                    {errors[`lines.${index}.quantity`] && (
+                                        <span className="text-destructive text-xs">{errors[`lines.${index}.quantity`]}</span>
+                                    )}
                                 </div>
 
                                 <div className="space-y-1">
-                                    <label className="text-xs font-medium text-foreground/85">Unit</label>
+                                    <label className="text-foreground/85 text-xs font-medium">Unit</label>
                                     <input
                                         type="text"
                                         value={line.unit}
-                                        onChange={(e) => form.setData('lines', form.data.lines.map((l, i) => i === index ? { ...l, unit: e.target.value } : l))}
+                                        onChange={(e) =>
+                                            form.setData(
+                                                'lines',
+                                                form.data.lines.map((l, i) => (i === index ? { ...l, unit: e.target.value } : l)),
+                                            )
+                                        }
                                         className="border-input bg-background/70 text-foreground focus:border-primary/60 focus:ring-primary/10 w-full rounded-xl border px-3 py-2 shadow-sm transition outline-none focus:ring-4"
                                     />
                                 </div>
 
                                 <div className="space-y-1">
-                                    <label className="text-xs font-medium text-foreground/85">Unit Price</label>
+                                    <label className="text-foreground/85 text-xs font-medium">Unit Price</label>
                                     <input
                                         type="number"
                                         min="0"
                                         step="0.0001"
                                         value={line.unit_price}
-                                        onChange={(e) => form.setData('lines', form.data.lines.map((l, i) => i === index ? { ...l, unit_price: e.target.value } : l))}
+                                        onChange={(e) =>
+                                            form.setData(
+                                                'lines',
+                                                form.data.lines.map((l, i) => (i === index ? { ...l, unit_price: e.target.value } : l)),
+                                            )
+                                        }
                                         className="border-input bg-background/70 text-foreground focus:border-primary/60 focus:ring-primary/10 w-full rounded-xl border px-3 py-2 shadow-sm transition outline-none focus:ring-4"
                                         required
                                     />
-                                    {errors[`lines.${index}.unit_price`] && <span className="text-destructive text-xs">{errors[`lines.${index}.unit_price`]}</span>}
+                                    {errors[`lines.${index}.unit_price`] && (
+                                        <span className="text-destructive text-xs">{errors[`lines.${index}.unit_price`]}</span>
+                                    )}
                                 </div>
 
                                 <div className="space-y-1">
-                                    <label className="text-xs font-medium text-foreground/85">Discount %</label>
+                                    <label className="text-foreground/85 text-xs font-medium">Discount %</label>
                                     <input
                                         type="number"
                                         min="0"
                                         max="100"
                                         step="0.01"
                                         value={line.discount_percent}
-                                        onChange={(e) => form.setData('lines', form.data.lines.map((l, i) => i === index ? { ...l, discount_percent: e.target.value } : l))}
+                                        onChange={(e) =>
+                                            form.setData(
+                                                'lines',
+                                                form.data.lines.map((l, i) => (i === index ? { ...l, discount_percent: e.target.value } : l)),
+                                            )
+                                        }
                                         className="border-input bg-background/70 text-foreground focus:border-primary/60 focus:ring-primary/10 w-full rounded-xl border px-3 py-2 shadow-sm transition outline-none focus:ring-4"
                                     />
                                 </div>
@@ -330,7 +359,12 @@ export default function CreditNoteCreate(props: Props) {
                                 <button
                                     type="button"
                                     disabled={form.data.lines.length <= 1}
-                                    onClick={() => form.setData('lines', form.data.lines.filter((_, i) => i !== index))}
+                                    onClick={() =>
+                                        form.setData(
+                                            'lines',
+                                            form.data.lines.filter((_, i) => i !== index),
+                                        )
+                                    }
                                     className="text-destructive self-end pb-2 text-sm underline disabled:opacity-40"
                                 >
                                     Remove
@@ -342,46 +376,55 @@ export default function CreditNoteCreate(props: Props) {
                 </section>
 
                 {/* Totals Preview */}
-                <section className="rounded-xl border bg-card/70 p-5 shadow-[0_8px_32px_rgba(0,26,77,0.06)] backdrop-blur-xl">
-                    <h2 className="text-lg font-medium mb-4">Totals Preview</h2>
+                <section className="bg-card/70 rounded-xl border p-5 shadow-[0_8px_32px_rgba(0,26,77,0.06)] backdrop-blur-xl">
+                    <h2 className="mb-4 text-lg font-medium">Totals Preview</h2>
                     <div className="grid gap-4 sm:grid-cols-3">
                         <div className="sm:col-span-2" />
                         <div className="space-y-2 text-right">
                             <div className="flex justify-between text-sm">
                                 <span className="text-muted-foreground">Subtotal</span>
                                 <span className="font-medium">
-                                    {form.data.currency_code} {Number(form.data.lines.reduce((sum, line) => {
-                                        const qty = Number(line.quantity) || 0;
-                                        const price = Number(line.unit_price) || 0;
-                                        const discount = Number(line.discount_percent) || 0;
-                                        return sum + (qty * price * (1 - discount / 100));
-                                    }, 0)).toFixed(2)}
+                                    {form.data.currency_code}{' '}
+                                    {Number(
+                                        form.data.lines.reduce((sum, line) => {
+                                            const qty = Number(line.quantity) || 0;
+                                            const price = Number(line.unit_price) || 0;
+                                            const discount = Number(line.discount_percent) || 0;
+                                            return sum + qty * price * (1 - discount / 100);
+                                        }, 0),
+                                    ).toFixed(2)}
                                 </span>
                             </div>
                             <div className="flex justify-between text-sm">
                                 <span className="text-muted-foreground">Tax (estimated)</span>
                                 <span className="font-medium">
-                                    {form.data.currency_code} {Number(form.data.lines.reduce((sum, line) => {
-                                        const qty = Number(line.quantity) || 0;
-                                        const price = Number(line.unit_price) || 0;
-                                        const discount = Number(line.discount_percent) || 0;
-                                        const tax = Number(line.tax_rate) || 0;
-                                        const lineNet = qty * price * (1 - discount / 100);
-                                        return sum + (lineNet * tax / 100);
-                                    }, 0)).toFixed(2)}
+                                    {form.data.currency_code}{' '}
+                                    {Number(
+                                        form.data.lines.reduce((sum, line) => {
+                                            const qty = Number(line.quantity) || 0;
+                                            const price = Number(line.unit_price) || 0;
+                                            const discount = Number(line.discount_percent) || 0;
+                                            const tax = Number(line.tax_rate) || 0;
+                                            const lineNet = qty * price * (1 - discount / 100);
+                                            return sum + (lineNet * tax) / 100;
+                                        }, 0),
+                                    ).toFixed(2)}
                                 </span>
                             </div>
-                            <div className="flex justify-between text-lg font-semibold border-t pt-2">
+                            <div className="flex justify-between border-t pt-2 text-lg font-semibold">
                                 <span>Total</span>
                                 <span>
-                                    {form.data.currency_code} {Number(form.data.lines.reduce((sum, line) => {
-                                        const qty = Number(line.quantity) || 0;
-                                        const price = Number(line.unit_price) || 0;
-                                        const discount = Number(line.discount_percent) || 0;
-                                        const tax = Number(line.tax_rate) || 0;
-                                        const lineNet = qty * price * (1 - discount / 100);
-                                        return sum + lineNet + (lineNet * tax / 100);
-                                    }, 0)).toFixed(2)}
+                                    {form.data.currency_code}{' '}
+                                    {Number(
+                                        form.data.lines.reduce((sum, line) => {
+                                            const qty = Number(line.quantity) || 0;
+                                            const price = Number(line.unit_price) || 0;
+                                            const discount = Number(line.discount_percent) || 0;
+                                            const tax = Number(line.tax_rate) || 0;
+                                            const lineNet = qty * price * (1 - discount / 100);
+                                            return sum + lineNet + (lineNet * tax) / 100;
+                                        }, 0),
+                                    ).toFixed(2)}
                                 </span>
                             </div>
                         </div>

@@ -45,11 +45,14 @@ export default function CreatePayment({ company, vendors, bills, currencies, jou
     const handleVendorChange = (value: string) => {
         form.setData('vendor_id', value);
         // Reset allocations when vendor changes
-        form.setData('allocations', selectedVendorBills.slice(0, 1).map((bill) => ({
-            purchase_bill_id: bill.id.toString(),
-            amount: bill.amount_residual,
-            exchange_rate_gain_loss: '0.0000',
-        })));
+        form.setData(
+            'allocations',
+            selectedVendorBills.slice(0, 1).map((bill) => ({
+                purchase_bill_id: bill.id.toString(),
+                amount: bill.amount_residual,
+                exchange_rate_gain_loss: '0.0000',
+            })),
+        );
     };
 
     const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -58,23 +61,31 @@ export default function CreatePayment({ company, vendors, bills, currencies, jou
     };
 
     const addAllocation = () => {
-        const unallocatedBills = selectedVendorBills.filter(
-            (bill) => !form.data.allocations.some((a) => a.purchase_bill_id === bill.id.toString())
-        );
+        const unallocatedBills = selectedVendorBills.filter((bill) => !form.data.allocations.some((a) => a.purchase_bill_id === bill.id.toString()));
         if (unallocatedBills.length > 0) {
             form.setData('allocations', [
                 ...form.data.allocations,
-                { purchase_bill_id: unallocatedBills[0].id.toString(), amount: unallocatedBills[0].amount_residual, exchange_rate_gain_loss: '0.0000' },
+                {
+                    purchase_bill_id: unallocatedBills[0].id.toString(),
+                    amount: unallocatedBills[0].amount_residual,
+                    exchange_rate_gain_loss: '0.0000',
+                },
             ]);
         }
     };
 
     const removeAllocation = (index: number) => {
-        form.setData('allocations', form.data.allocations.filter((_, i) => i !== index));
+        form.setData(
+            'allocations',
+            form.data.allocations.filter((_, i) => i !== index),
+        );
     };
 
     const updateAllocation = (index: number, key: string, value: string) => {
-        form.setData('allocations', form.data.allocations.map((a, i) => (i === index ? { ...a, [key]: value } : a)));
+        form.setData(
+            'allocations',
+            form.data.allocations.map((a, i) => (i === index ? { ...a, [key]: value } : a)),
+        );
     };
 
     const totalAllocated = form.data.allocations.reduce((sum, a) => sum + (parseFloat(a.amount) || 0), 0);
@@ -86,9 +97,7 @@ export default function CreatePayment({ company, vendors, bills, currencies, jou
             <header>
                 <p className="text-muted-foreground text-sm">{company.code}</p>
                 <h1 className="text-2xl font-semibold">Create vendor payment</h1>
-                <p className="text-muted-foreground mt-2 text-sm">
-                    Record a payment to a vendor and allocate it to outstanding bills.
-                </p>
+                <p className="text-muted-foreground mt-2 text-sm">Record a payment to a vendor and allocate it to outstanding bills.</p>
             </header>
 
             <form onSubmit={handleSubmit} className="space-y-6">
@@ -116,14 +125,6 @@ export default function CreatePayment({ company, vendors, bills, currencies, jou
                             value={form.data.payment_method}
                             onChange={(value) => form.setData('payment_method', value)}
                             error={errors.payment_method}
-                            required
-                        />
-                        <SelectField
-                            label="Currency"
-                            value={form.data.currency_code}
-                            options={currencies.map((c) => ({ value: c.code, label: `${c.code} — ${c.name}` }))}
-                            onChange={(value) => form.setData('currency_code', value)}
-                            error={errors.currency_code}
                             required
                         />
                         <TextField
@@ -189,12 +190,16 @@ export default function CreatePayment({ company, vendors, bills, currencies, jou
                                     return (
                                         <tr key={index} className="border-b">
                                             <td className="py-2">
-                                                <input type="hidden" name={`allocations.${index}.purchase_bill_id`} value={allocation.purchase_bill_id} />
+                                                <input
+                                                    type="hidden"
+                                                    name={`allocations.${index}.purchase_bill_id`}
+                                                    value={allocation.purchase_bill_id}
+                                                />
                                                 {bill?.document_number}
                                             </td>
-                                            <td className="py-2 text-muted-foreground">{bill?.currency_code}</td>
-                                            <td className="py-2 text-muted-foreground">{bill?.total_amount}</td>
-                                            <td className="py-2 text-muted-foreground">{bill?.amount_residual}</td>
+                                            <td className="text-muted-foreground py-2">{bill?.currency_code}</td>
+                                            <td className="text-muted-foreground py-2">{bill?.total_amount}</td>
+                                            <td className="text-muted-foreground py-2">{bill?.amount_residual}</td>
                                             <td className="py-2">
                                                 <input
                                                     type="number"
@@ -204,9 +209,11 @@ export default function CreatePayment({ company, vendors, bills, currencies, jou
                                                     name={`allocations.${index}.amount`}
                                                     value={allocation.amount}
                                                     onChange={(e) => updateAllocation(index, 'amount', e.target.value)}
-                                                    className="w-28 bg-background rounded-md border px-2 py-1"
+                                                    className="bg-background w-28 rounded-md border px-2 py-1"
                                                 />
-                                                {errors[`allocations.${index}.amount`] && <ErrorText>{errors[`allocations.${index}.amount`]}</ErrorText>}
+                                                {errors[`allocations.${index}.amount`] && (
+                                                    <ErrorText>{errors[`allocations.${index}.amount`]}</ErrorText>
+                                                )}
                                             </td>
                                             <td className="py-2">
                                                 <input
@@ -215,7 +222,7 @@ export default function CreatePayment({ company, vendors, bills, currencies, jou
                                                     name={`allocations.${index}.exchange_rate_gain_loss`}
                                                     value={allocation.exchange_rate_gain_loss}
                                                     onChange={(e) => updateAllocation(index, 'exchange_rate_gain_loss', e.target.value)}
-                                                    className="w-28 bg-background rounded-md border px-2 py-1"
+                                                    className="bg-background w-28 rounded-md border px-2 py-1"
                                                     placeholder="0.0000"
                                                 />
                                             </td>
@@ -237,7 +244,8 @@ export default function CreatePayment({ company, vendors, bills, currencies, jou
                     </div>
 
                     <div className={`mt-3 text-sm ${allocationMatch ? 'text-muted-foreground' : 'text-destructive'}`}>
-                        Total allocated: <strong>{totalAllocated.toFixed(4)}</strong> {form.data.currency_code} · Payment amount: <strong>{paymentAmount.toFixed(4)}</strong> {form.data.currency_code}
+                        Total allocated: <strong>{totalAllocated.toFixed(4)}</strong> {form.data.currency_code} · Payment amount:{' '}
+                        <strong>{paymentAmount.toFixed(4)}</strong> {form.data.currency_code}
                         {!allocationMatch && ' — Amounts must match!'}
                     </div>
                     {errors.allocations && <ErrorText>{errors.allocations}</ErrorText>}

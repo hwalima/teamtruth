@@ -157,14 +157,7 @@ export default function InvoicingCreate(props: Props) {
                                         customer_email: form.data.customer_email,
                                         customer_phone: form.data.customer_phone,
                                     }}
-                                    onChange={(customer) => {
-                                        const chosen = props.customers.find((c) => c.id.toString() === customer.customer_id);
-                                        form.setData((data) => ({
-                                            ...data,
-                                            ...customer,
-                                            currency_code: chosen?.currency_code || data.currency_code,
-                                        }));
-                                    }}
+                                    onChange={(customer) => form.setData((data) => ({ ...data, ...customer }))}
                                     error={errors.customer_id || errors.customer_name || errors.customer_email}
                                 />
                             </div>
@@ -193,23 +186,6 @@ export default function InvoicingCreate(props: Props) {
                                     required
                                 />
                                 {errors.due_date && <span className="text-destructive text-sm">{errors.due_date}</span>}
-                            </label>
-                        </div>
-                        <div>
-                            <label className="grid gap-1.5 text-sm">
-                                <span className="text-foreground/85 font-medium">Currency</span>
-                                <select
-                                    value={form.data.currency_code}
-                                    onChange={(e) => form.setData('currency_code', e.target.value)}
-                                    className="border-input bg-background/70 text-foreground focus:border-primary/60 focus:ring-primary/10 w-full rounded-xl border px-3 py-2.5 shadow-sm transition outline-none focus:ring-4"
-                                >
-                                    {props.currencies.map((currency) => (
-                                        <option key={currency.code} value={currency.code}>
-                                            {currency.code} — {currency.name}
-                                        </option>
-                                    ))}
-                                </select>
-                                {errors.currency_code && <span className="text-destructive text-sm">{errors.currency_code}</span>}
                             </label>
                         </div>
                         <div>

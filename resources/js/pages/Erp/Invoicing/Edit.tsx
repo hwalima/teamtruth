@@ -97,7 +97,7 @@ export default function InvoicingEdit(props: Props) {
         type: invoice.type,
         invoice_date: invoice.invoice_date,
         due_date: invoice.due_date,
-        currency_code: invoice.currency_code,
+        currency_code: props.company.default_currency,
         journal_id: invoice.journal_id?.toString() ?? '',
         notes: invoice.notes ?? '',
         terms: invoice.terms ?? '',
@@ -251,24 +251,6 @@ export default function InvoicingEdit(props: Props) {
                                     required
                                 />
                                 {errors.due_date && <span className="text-destructive text-sm">{errors.due_date}</span>}
-                            </label>
-                        </div>
-                        <div>
-                            <label className="grid gap-1.5 text-sm">
-                                <span className="text-foreground/85 font-medium">Currency</span>
-                                <select
-                                    value={form.data.currency_code}
-                                    onChange={(e) => form.setData('currency_code', e.target.value)}
-                                    disabled={!isEditable}
-                                    className="border-input bg-background/70 text-foreground focus:border-primary/60 focus:ring-primary/10 w-full rounded-xl border px-3 py-2.5 shadow-sm transition outline-none focus:ring-4 disabled:pointer-events-none disabled:opacity-50"
-                                >
-                                    {props.currencies.map((currency) => (
-                                        <option key={currency.code} value={currency.code}>
-                                            {currency.code} — {currency.name}
-                                        </option>
-                                    ))}
-                                </select>
-                                {errors.currency_code && <span className="text-destructive text-sm">{errors.currency_code}</span>}
                             </label>
                         </div>
                         <div>

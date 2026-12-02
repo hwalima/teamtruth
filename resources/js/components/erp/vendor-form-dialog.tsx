@@ -140,16 +140,6 @@ export function VendorFormDialog({
                         required
                     />
                 </Field>
-                <Field label="Currency" error={form.errors.currency_code}>
-                    <select value={form.data.currency_code} onChange={(e) => form.setData('currency_code', e.target.value)} className={inputClass}>
-                        <option value="">Any currency</option>
-                        {currencies.map((currency) => (
-                            <option key={currency.code} value={currency.code}>
-                                {currency.code} · {currency.name}
-                            </option>
-                        ))}
-                    </select>
-                </Field>
             </div>
         </FormDialog>
     );

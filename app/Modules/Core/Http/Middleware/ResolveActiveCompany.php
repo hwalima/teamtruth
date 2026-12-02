@@ -4,6 +4,7 @@ namespace App\Modules\Core\Http\Middleware;
 
 use App\Modules\Core\Models\Company;
 use App\Modules\Core\Services\CompanyContext;
+use App\Modules\Core\Support\CompanyCurrency;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -50,6 +51,7 @@ class ResolveActiveCompany
         }
 
         $this->companyContext->setActiveCompany($company);
+        CompanyCurrency::apply($request, $company);
         if ((int) $user->last_erp_company_id !== (int) $company->id) {
             $user->forceFill(['last_erp_company_id' => $company->id])->saveQuietly();
         }

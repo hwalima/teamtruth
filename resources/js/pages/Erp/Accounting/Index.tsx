@@ -219,18 +219,18 @@ export default function AccountingIndex({
                             </p>
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
-                        <a
-                            href={route('erp.accounting.financial-reports.index')}
-                            className="inline-flex items-center gap-2 rounded-2xl border border-white/15 bg-white/10 px-4 py-3 text-sm font-medium shadow-inner shadow-white/5 backdrop-blur-xl transition hover:bg-white/20"
-                        >
-                            <FileText className="text-primary h-5 w-5" />
-                            Balance sheet & aged balances
-                        </a>
-                        <div className="inline-flex items-center gap-2 rounded-2xl border border-white/15 bg-white/10 px-4 py-3 text-sm shadow-inner shadow-white/5 backdrop-blur-xl">
-                            <CircleDollarSign className="text-primary h-5 w-5" />
-                            <span className="text-white/65">Base currency</span>
-                            <strong className="font-semibold">{company.default_currency}</strong>
-                        </div>
+                            <a
+                                href={route('erp.accounting.financial-reports.index')}
+                                className="inline-flex items-center gap-2 rounded-2xl border border-white/15 bg-white/10 px-4 py-3 text-sm font-medium shadow-inner shadow-white/5 backdrop-blur-xl transition hover:bg-white/20"
+                            >
+                                <FileText className="text-primary h-5 w-5" />
+                                Balance sheet & aged balances
+                            </a>
+                            <div className="inline-flex items-center gap-2 rounded-2xl border border-white/15 bg-white/10 px-4 py-3 text-sm shadow-inner shadow-white/5 backdrop-blur-xl">
+                                <CircleDollarSign className="text-primary h-5 w-5" />
+                                <span className="text-white/65">Base currency</span>
+                                <strong className="font-semibold">{company.default_currency}</strong>
+                            </div>
                         </div>
                     </div>
                     <div className="mt-7 grid gap-3 sm:grid-cols-3">
@@ -410,13 +410,6 @@ export default function AccountingIndex({
                                     onChange={(value) => entryForm.setData('entry_date', value)}
                                     error={entryErrors.entry_date}
                                     required
-                                />
-                                <SelectField
-                                    label="Transaction currency"
-                                    value={entryForm.data.currency_code}
-                                    options={currencies.map((currency) => ({ value: currency.code, label: `${currency.code} — ${currency.name}` }))}
-                                    onChange={(value) => entryForm.setData('currency_code', value)}
-                                    error={entryErrors.currency_code}
                                 />
                                 <TextField
                                     label="Reference (optional)"
@@ -911,7 +904,10 @@ function localDate(date: Date) {
 
 function Panel({ id, title, icon, children }: { id?: string; title: string; icon: ReactNode; children: ReactNode }) {
     return (
-        <section id={id} className="scroll-mt-20 bg-card/70 space-y-4 rounded-2xl border border-white/60 p-5 shadow-[0_8px_32px_rgba(0,26,77,0.06)] backdrop-blur-xl transition-shadow hover:shadow-[0_12px_40px_rgba(0,26,77,0.09)] sm:p-6 dark:border-white/10">
+        <section
+            id={id}
+            className="bg-card/70 scroll-mt-20 space-y-4 rounded-2xl border border-white/60 p-5 shadow-[0_8px_32px_rgba(0,26,77,0.06)] backdrop-blur-xl transition-shadow hover:shadow-[0_12px_40px_rgba(0,26,77,0.09)] sm:p-6 dark:border-white/10"
+        >
             <div className="flex items-center gap-3">
                 <span className="bg-primary/15 text-primary flex h-9 w-9 shrink-0 items-center justify-center rounded-xl">{icon}</span>
                 <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
