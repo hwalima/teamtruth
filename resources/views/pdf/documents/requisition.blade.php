@@ -2,7 +2,7 @@
     :company="$company"
     document-title="Requisition"
     :document-type="$documentType ?? null"
-    :approval-signatories="$approvalSignatories ?? []"
+    :approval-signatories="isset($approvalTrail) ? [] : ($approvalSignatories ?? [])"
 >
     @php
         $primaryColor = $company->branding?->primary_color ?: '#1e293b';
@@ -33,6 +33,14 @@
         .requisition-total { border-collapse: collapse; margin-top: 10px; width: 100%; }
         .requisition-total td { border-top: 2px solid {{ $accentColor }}; color: {{ $primaryColor }}; font-size: 12px; font-weight: bold; padding: 10px 7px; }
         .requisition-total .amount { font-size: 15px; text-align: right; }
+        .approval-record { border-collapse: collapse; margin-top: 6px; width: 100%; page-break-inside: avoid; }
+        .approval-record th { background: #f1f5f9; color: #475569; font-size: 8px; padding: 6px; text-align: left; text-transform: uppercase; }
+        .approval-record td { border-bottom: 1px solid #e2e8f0; font-size: 9px; padding: 6px; vertical-align: middle; }
+        .approval-record .sign { height: 40px; width: 140px; }
+        .approval-record .sign img { max-height: 36px; max-width: 130px; }
+        .approval-ok { color: #15803d; font-weight: bold; }
+        .approval-stop { color: #b91c1c; font-weight: bold; }
+        .approval-waiting { background: #fffbeb; border-left: 3px solid #d97706; color: #92400e; font-size: 9px; margin-top: 8px; padding: 6px 8px; }
     </style>
 
     <table class="requisition-heading">
@@ -106,4 +114,44 @@
             <td class="amount" style="width: 35%;">{{ $document->currency_code }} {{ $document->estimated_total }}</td>
         </tr>
     </table>
+    @isset($approvalTrail)
+        <h2 class="requisition-section-title">Approval record</h2>
+        <table class="approval-record">
+            <thead>
+                <tr>
+                    <th>Office</th>
+                    <th>Decision</th>
+                    <th>By</th>
+                    <th>Date</th>
+                    <th>Signature</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td>Requester</td>
+                    <td>Raised</td>
+                    <td>{{ $approvalTrail['raised']['name'] }}</td>
+                    <td>{{ $approvalTrail['raised']['date']?->format('d M Y H:i') }}</td>
+                    <td class="sign">@if ($approvalTrail['raised']['signature'])<img src="{{ $approvalTrail['raised']['signature'] }}" alt="">@endif</td>
+                </tr>
+                @foreach ($approvalTrail['decisions'] as $decision)
+                    <tr>
+                        <td>{{ $decision['office'] }}</td>
+                        <td>
+                            <span class="{{ $decision['approved'] ? 'approval-ok' : 'approval-stop' }}">{{ $decision['decision'] }}</span>
+                            @if ($decision['comment'])<br><small style="color: #64748b;">“{{ $decision['comment'] }}”</small>@endif
+                        </td>
+                        <td>{{ $decision['name'] }}@if ($decision['title'])<br><small style="color: #64748b;">{{ $decision['title'] }}</small>@endif</td>
+                        <td>{{ $decision['date']?->format('d M Y H:i') }}</td>
+                        <td class="sign">@if ($decision['signature'])<img src="{{ $decision['signature'] }}" alt="">@endif</td>
+                    </tr>
+                @endforeach
+            </tbody>
+        </table>
+        @if ($approvalTrail['waiting'])
+            <div class="approval-waiting">Waiting for a decision from {{ $approvalTrail['waiting'] }}. Printed {{ now()->format('d M Y H:i') }}; this copy is not final.</div>
+        @elseif (empty($approvalTrail['decisions']))
+            <div class="approval-waiting">{{ $approvalTrail['status'] }}. Printed {{ now()->format('d M Y H:i') }}.</div>
+        @endif
+    @endisset
 </x-document-layout>

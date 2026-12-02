@@ -517,7 +517,7 @@ For each subsidiary, collect before go-live:
 
 ## 14. Progress Tracker
 
-_Last reviewed: 2 December 2026. 339 automated tests pass._
+_Last reviewed: 2 December 2026. 342 automated tests pass._
 
 Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not started
 
@@ -556,6 +556,7 @@ Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not 
   - [x] Banking permissions split: opening accounts and correcting the record need their own permissions; imports cannot create companies without company-create rights (2 Dec 2026)
   - [x] Group approval maps: draw a map once, use it in other companies as linked copies and send later changes to them (2 Dec 2026)
   - [x] Requisition form: GL account and budget line removed from each line (2 Dec 2026)
+  - [x] Requisition register filters, PDF/CSV export with totals, print at any stage, personal signatures (2 Dec 2026)
   - [x] Sales: leads, opportunities, quotations with approval, sales orders, delivery from stock, invoice from what was delivered
     - [x] Quotations: list with search and status tabs, multi-line quotation form with live totals, quotation page, branded PDF, email to the customer
     - [x] Quotation actions: edit a draft, duplicate, cancel (withdraws a pending approval), delete (only quotations with no approval or order history), with buttons on the list and the quotation page
@@ -654,6 +655,12 @@ Found while reviewing the code on 22 November 2026, most valuable first.
 ---
 
 ## 18. Change log
+
+### 2 December 2026 — Requisition register, printing and personal signatures
+
+- **Requisition list filters and export.** The list filters by search (reference, requester name, department, justification or line item), date range, type and status, and shows totals per currency for everything filtered (cancelled and rejected excluded). Export the same view as a branded PDF register (rows and totals) or CSV. Role based: people with `erp.requisitions.manage` see and export every requisition; everyone else only their own and those they acted on.
+- **Print any requisition at any stage.** A Print button opens the branded PDF in the browser (`?print=1`, inline). The PDF carries an approval record: who raised it, each office's decision with name, date, comment and signature, and, while pending, which office it waits on (marked "this copy is not final").
+- **Personal signatures.** Profile settings → Signature: upload a PNG/JPG once (private `local` disk, `users.signature_path`). When someone approves, their signature is snapshotted into the approval action (`signature_disk`), so replaced signatures never change signed documents. A company signatory image, where set, still takes priority.
 
 - **2 Dec 2026:** The requisition form no longer asks for a GL account or budget line on each line; requesters give the item, quantity, unit, estimated price and description. The fields stay in the database and are still accepted (blank), and a requisition that already has them shows the GL / budget column; others hide it.
 - **2 Dec 2026:** Group approval maps. A map drawn in one company can be used in the others from the builder ("Use in other companies"): each chosen company gets its own linked copy (shared `approval_workflows.group_key`, migration `2026_12_02_000002`), which replaces the map that company used for the same documents, and keeps its own versions, history and documents in progress. After a change, "Update linked companies" sends the saved map to the copies (updated in place, or as a new version where documents already use it; a new version stays linked). Offices set to a role or a head of department resolve the right people in each company; an office naming people works only where they are members, and a company that cannot take the map (people not there, missing role or requisition type, or no `erp.approvals.manage` for the user there) is skipped with the reason. Cards show "Group map · also in N other companies". Audited as `approval.workflow.shared` on the source and `approval.workflow.map_saved` in each company.

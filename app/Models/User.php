@@ -2,30 +2,20 @@
 
 namespace App\Models;
 
-use Illuminate\Contracts\Auth\MustVerifyEmail;
-use Spatie\Permission\Traits\HasRoles;
-use Illuminate\Notifications\Notifiable;
-use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Lab404\Impersonate\Models\Impersonate;
-use App\Models\Plan;
-use App\Models\PlanOrder;
-use App\Models\Referral;
-use App\Models\PayoutRequest;
+use App\Modules\Core\Models\Company;
 use App\Services\MailConfigService;
-use App\Models\ProjectActivity;
-use App\Models\TimesheetEntry;
-use App\Models\Timesheet;
-use App\Models\TaskComment;
-use App\Models\BugComment;
-use App\Models\ProjectNote;
-use App\Models\WorkspaceMember;
-use App\Models\ProjectMember;
+use Database\Factories\UserFactory;
+use Illuminate\Contracts\Auth\MustVerifyEmail;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\Log;
+use Lab404\Impersonate\Models\Impersonate;
+use Spatie\Permission\Traits\HasRoles;
 
 class User extends BaseAuthenticatable implements MustVerifyEmail
 {
-    /** @use HasFactory<\Database\Factories\UserFactory> */
-    use HasRoles, HasFactory, Notifiable, Impersonate;
+    /** @use HasFactory<UserFactory> */
+    use HasFactory, HasRoles, Impersonate, Notifiable;
 
     /**
      * The attributes that are mass assignable.
@@ -56,13 +46,13 @@ class User extends BaseAuthenticatable implements MustVerifyEmail
         'timer_entry_id',
         'timer_started_at',
         'timer_description',
-        'timer_elapsed_seconds'
+        'timer_elapsed_seconds',
     ];
-    
+
     public function __construct(array $attributes = [])
     {
         parent::__construct($attributes);
-        
+
         // Add SaaS-specific fillable fields if in SaaS mode
         if (isSaasMode()) {
             $this->fillable = array_merge($this->fillable, [
@@ -76,7 +66,7 @@ class User extends BaseAuthenticatable implements MustVerifyEmail
                 'trial_expire_date',
                 'referral_code',
                 'used_referral_code',
-                'commission_amount'
+                'commission_amount',
             ]);
         }
     }
@@ -101,6 +91,7 @@ class User extends BaseAuthenticatable implements MustVerifyEmail
     {
         return [
             'email_verified_at' => 'datetime',
+            'signature_updated_at' => 'datetime',
             'password' => 'hashed',
             'plan_expire_date' => 'date',
             'trial_expire_date' => 'date',
@@ -143,9 +134,7 @@ class User extends BaseAuthenticatable implements MustVerifyEmail
     {
         return $this->type === 'admin';
     }
-        
 
-    
     /**
      * Get the plan associated with the user.
      */
@@ -153,7 +142,7 @@ class User extends BaseAuthenticatable implements MustVerifyEmail
     {
         return $this->belongsTo(Plan::class);
     }
-    
+
     /**
      * Get plan orders for the user.
      */
@@ -161,7 +150,7 @@ class User extends BaseAuthenticatable implements MustVerifyEmail
     {
         return $this->hasMany(PlanOrder::class);
     }
-    
+
     /**
      * Check if user is on free plan
      */
@@ -169,7 +158,7 @@ class User extends BaseAuthenticatable implements MustVerifyEmail
     {
         return $this->plan && $this->plan->is_default;
     }
-    
+
     /**
      * Get current plan or default plan
      */
@@ -178,10 +167,10 @@ class User extends BaseAuthenticatable implements MustVerifyEmail
         if ($this->plan) {
             return $this->plan;
         }
-        
+
         return Plan::getDefaultPlan();
     }
-    
+
     /**
      * Check if user has an active plan subscription
      */
@@ -190,10 +179,10 @@ class User extends BaseAuthenticatable implements MustVerifyEmail
         if (! isSaasMode()) {
             return true; // Always active in non-SaaS
         }
-        if(!$this->isTrialExpired())
-        {
+        if (! $this->isTrialExpired()) {
             return true;
         }
+
         return $this->plan_id &&
             $this->plan_is_active &&
             ($this->plan_expire_date !== null && $this->plan_expire_date > now());
@@ -206,7 +195,7 @@ class User extends BaseAuthenticatable implements MustVerifyEmail
     {
         return $this->plan_expire_date && $this->plan_expire_date < now();
     }
-    
+
     /**
      * Check if user's trial has expired
      */
@@ -214,7 +203,7 @@ class User extends BaseAuthenticatable implements MustVerifyEmail
     {
         return $this->is_trial && $this->trial_expire_date && $this->trial_expire_date < now();
     }
-    
+
     /**
      * Check if user needs to subscribe to a plan
      */
@@ -223,46 +212,47 @@ class User extends BaseAuthenticatable implements MustVerifyEmail
         if ($this->isSuperAdmin()) {
             return false;
         }
-        
+
         if ($this->type !== 'company') {
             return false;
         }
         // Check if plan is active
-        if (!$this->hasActivePlan()) {
-                    return true;
-                }
+        if (! $this->hasActivePlan()) {
+            return true;
+        }
         // Check if user has no plan and no default plan exists
-        if (!$this->plan_id) {
+        if (! $this->plan_id) {
             // return !Plan::getDefaultPlan();
             return true;
         }
-        
+
         // Check if trial is expired
         if ($this->isTrialExpired()) {
             return true;
         }
-        
+
         // Check if plan is expired (but not on trial)
-        if (!$this->is_trial && $this->isPlanExpired()) {
+        if (! $this->is_trial && $this->isPlanExpired()) {
             return true;
         }
-        
+
         return false;
     }
-    //Get the user's role in their currently selected workspace.
+
+    // Get the user's role in their currently selected workspace.
     public function getCurrentWorkspaceRole(): ?string
     {
         // 1. Check if the user has a current workspace selected
-        if (!$this->current_workspace_id) {
+        if (! $this->current_workspace_id) {
             return null;
         }
 
-        //Check if the user owns the workspace
+        // Check if the user owns the workspace
         $isOwner = Workspace::where('id', $this->current_workspace_id)
             ->where('owner_id', $this->id)
             ->exists();
 
-        //Return "owner" if they own it
+        // Return "owner" if they own it
         if ($isOwner) {
             return 'owner';
         }
@@ -271,6 +261,7 @@ class User extends BaseAuthenticatable implements MustVerifyEmail
             ->where('user_id', $this->id)
             ->where('status', 'active')
             ->first();
+
         // Return the role if found(owner,member,manager,client), otherwise null
         return $member?->role;
     }
@@ -285,15 +276,15 @@ class User extends BaseAuthenticatable implements MustVerifyEmail
             ->with('owner')
             ->get();
 
-        //Loop through workspaces and check if the owner has an active plan
+        // Loop through workspaces and check if the owner has an active plan
         foreach ($workspaces as $workspace) {
             $owner = $workspace->owner;
-            if ($owner && !$owner->needsPlanSubscription()) {
-                return $workspace; //Return first matching workspace
+            if ($owner && ! $owner->needsPlanSubscription()) {
+                return $workspace; // Return first matching workspace
             }
         }
 
-        return null; //NO Matching workspace found
+        return null; // NO Matching workspace found
     }
 
     /**
@@ -343,9 +334,10 @@ class User extends BaseAuthenticatable implements MustVerifyEmail
     {
         $totalEarned = $this->referrals()->sum('amount');
         $totalRequested = $this->payoutRequests()->whereIn('status', ['pending', 'approved'])->sum('amount');
+
         return $totalEarned - $totalRequested;
     }
-    
+
     /**
      * Send the email verification notification with dynamic config.
      */
@@ -379,8 +371,8 @@ class User extends BaseAuthenticatable implements MustVerifyEmail
     public function workspaces()
     {
         return $this->belongsToMany(Workspace::class, 'workspace_members')
-                    ->withPivot('role', 'status', 'joined_at')
-                    ->withTimestamps();
+            ->withPivot('role', 'status', 'joined_at')
+            ->withTimestamps();
     }
 
     /**
@@ -388,7 +380,7 @@ class User extends BaseAuthenticatable implements MustVerifyEmail
      */
     public function companies()
     {
-        return $this->belongsToMany(\App\Modules\Core\Models\Company::class)
+        return $this->belongsToMany(Company::class)
             ->withPivot(['role', 'erp_role_id', 'is_active'])
             ->withTimestamps();
     }
@@ -410,47 +402,48 @@ class User extends BaseAuthenticatable implements MustVerifyEmail
 
     public function switchWorkspace(Workspace $workspace): bool
     {
-        if (!$this->canAccessWorkspace($workspace)) {
+        if (! $this->canAccessWorkspace($workspace)) {
             return false;
         }
-        
+
         $this->current_workspace_id = $workspace->id;
         $saved = $this->save();
-        
+
         if ($saved) {
             // Sync role from workspace_members to model_has_roles
             $workspaceRole = $workspace->getMemberRole($this);
-            if ($workspaceRole && !$this->isSuperAdmin()) {
+            if ($workspaceRole && ! $this->isSuperAdmin()) {
                 $this->syncRoles([$workspaceRole]);
             }
-            
+
             $this->loadWorkspaceSettings($workspace);
         }
-        
+
         return $saved;
     }
-    
+
     /**
      * Load workspace settings into session
      */
     public function loadWorkspaceSettings(?Workspace $workspace = null): void
     {
         $workspace = $workspace ?? $this->currentWorkspace;
-        
-        if (!$workspace) {
+
+        if (! $workspace) {
             session()->forget('workspace_settings');
             session()->forget('workspace_payment_settings');
+
             return;
         }
-        
+
         // Clear any cached workspace data
         $this->load('currentWorkspace');
-        
+
         // Get workspace-specific settings including logo settings
-        $workspaceSettings = \App\Models\Setting::where('user_id', $this->id)
+        $workspaceSettings = Setting::where('user_id', $this->id)
             ->where('workspace_id', $workspace->id)
             ->pluck('value', 'key')->toArray();
-        
+
         // Store workspace settings in session for immediate access
         session(['workspace_settings' => [
             'timesheet_enabled' => $workspace->timesheet_enabled,
@@ -460,13 +453,13 @@ class User extends BaseAuthenticatable implements MustVerifyEmail
             'default_work_start' => $workspace->default_work_start?->format('H:i'),
             'default_work_end' => $workspace->default_work_end?->format('H:i'),
             'settings' => $workspace->settings ?? [],
-            'workspace_settings' => $workspaceSettings
+            'workspace_settings' => $workspaceSettings,
         ]]);
-        
+
         // Store workspace-specific payment settings in session
-        $paymentSettings = \App\Models\PaymentSetting::getUserSettings($this->id, $workspace->id);
+        $paymentSettings = PaymentSetting::getUserSettings($this->id, $workspace->id);
         session(['workspace_payment_settings' => $paymentSettings]);
-        
+
         // Clear any cached settings to force reload
         session()->forget('cached_settings');
     }
@@ -476,9 +469,9 @@ class User extends BaseAuthenticatable implements MustVerifyEmail
      */
     public function scopeForWorkspace($query, $workspaceId)
     {
-        return $query->whereHas('workspaces', function($q) use ($workspaceId) {
+        return $query->whereHas('workspaces', function ($q) use ($workspaceId) {
             $q->where('workspace_id', $workspaceId)
-              ->where('status', 'active');
+                ->where('status', 'active');
         });
     }
 
@@ -488,19 +481,19 @@ class User extends BaseAuthenticatable implements MustVerifyEmail
     public function scopeWorkspaceScoped($query)
     {
         $user = auth()->user();
-        
-        if (!$user || $user->type === 'superadmin') {
+
+        if (! $user || $user->type === 'superadmin') {
             return $query; // No scoping for superadmin
         }
-        
+
         if ($user->type === 'client') {
             return $query->where('id', $user->id); // Clients only see themselves
         }
-        
+
         if ($user->current_workspace_id) {
             return $query->forWorkspace($user->current_workspace_id);
         }
-        
+
         return $query->whereRaw('1 = 0'); // No results if no workspace
     }
 
@@ -516,7 +509,7 @@ class User extends BaseAuthenticatable implements MustVerifyEmail
     {
         return $this->hasMany(TimesheetEntry::class);
     }
-    
+
     /**
      * Project activity relationship
      */
@@ -546,24 +539,24 @@ class User extends BaseAuthenticatable implements MustVerifyEmail
     protected static function boot()
     {
         parent::boot();
-        
+
         static::creating(function ($user) {
-            if (isSaasMode() && $user->type === 'company' && !$user->referral_code) {
+            if (isSaasMode() && $user->type === 'company' && ! $user->referral_code) {
                 // Generate referral code after the user is saved to get the ID
                 static::created(function ($createdUser) {
-                    if (isSaasMode() && !$createdUser->referral_code) {
-                        $createdUser->referral_code = 'REF' . str_pad($createdUser->id, 6, '0', STR_PAD_LEFT);
+                    if (isSaasMode() && ! $createdUser->referral_code) {
+                        $createdUser->referral_code = 'REF'.str_pad($createdUser->id, 6, '0', STR_PAD_LEFT);
                         $createdUser->save();
                     }
                 });
             }
         });
-        
+
         static::created(function ($user) {
             // Assign default plan to company users if no default plan exists (SaaS mode only)
-            if (isSaasMode() && $user->type === 'company' && !$user->plan_id) {
+            if (isSaasMode() && $user->type === 'company' && ! $user->plan_id) {
                 $creator = User::find($user->created_by);
-                if($creator && $creator->type === 'superadmin'){
+                if ($creator && $creator->type === 'superadmin') {
                     $defaultPlan = Plan::getDefaultPlan();
                     if ($defaultPlan) {
                         $user->plan_id = $defaultPlan->id;
@@ -573,10 +566,10 @@ class User extends BaseAuthenticatable implements MustVerifyEmail
                 }
             }
         });
-        
+
         static::deleting(function ($user) {
             Project::where('created_by', $user->id)->delete();
-                        
+
             // Handle cascading deletes for related records
             ProjectActivity::where('user_id', $user->id)->delete();
             TimesheetEntry::where('user_id', $user->id)->delete();
@@ -584,15 +577,15 @@ class User extends BaseAuthenticatable implements MustVerifyEmail
             TaskComment::where('user_id', $user->id)->delete();
             BugComment::where('user_id', $user->id)->delete();
             ProjectNote::where('created_by', $user->id)->delete();
-            
+
             // Remove user from workspace memberships
             $workspaceMember = WorkspaceMember::where('user_id', $user->id)->first();
-            if($workspaceMember && $workspaceMember->role === 'owner') {
+            if ($workspaceMember && $workspaceMember->role === 'owner') {
                 WorkspaceMember::where('invited_by', $user->id)->delete();
             } else {
                 WorkspaceMember::where('user_id', $user->id)->delete();
             }
-            
+
             // Remove user from project memberships
             ProjectMember::where('user_id', $user->id)->delete();
             foreach ($user->ownedWorkspaces as $workspace) {

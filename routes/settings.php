@@ -1,20 +1,22 @@
 <?php
 
-use App\Http\Controllers\Settings\GoogleMeetSettingsController;
-use App\Http\Controllers\Settings\ZoomSettingsController;
-use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\Settings\PasswordController;
-use App\Http\Controllers\Settings\ProfileController;
-use App\Http\Controllers\Settings\EmailSettingController;
-use App\Http\Controllers\Settings\SettingsController;
-use App\Http\Controllers\Settings\SystemSettingsController;
-use App\Http\Controllers\Settings\CurrencySettingController;
-use App\Http\Controllers\PlanOrderController;
-use App\Http\Controllers\Settings\PaymentSettingController;
-use App\Http\Controllers\Settings\WebhookController;
-use App\Http\Controllers\StripePaymentController;
-use App\Http\Controllers\PayPalPaymentController;
 use App\Http\Controllers\BankPaymentController;
+use App\Http\Controllers\PayPalPaymentController;
+use App\Http\Controllers\PlanOrderController;
+use App\Http\Controllers\Settings\CurrencySettingController;
+use App\Http\Controllers\Settings\EmailSettingController;
+use App\Http\Controllers\Settings\GoogleMeetSettingsController;
+use App\Http\Controllers\Settings\PasswordController;
+use App\Http\Controllers\Settings\PaymentSettingController;
+use App\Http\Controllers\Settings\ProfileController;
+use App\Http\Controllers\Settings\SettingsController;
+use App\Http\Controllers\Settings\SignatureController;
+use App\Http\Controllers\Settings\SystemSettingsController;
+use App\Http\Controllers\Settings\WebhookController;
+use App\Http\Controllers\Settings\ZoomSettingsController;
+use App\Http\Controllers\StripePaymentController;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
 /*
@@ -36,7 +38,6 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('/bank-payment', [BankPaymentController::class, 'processPayment'])->name('settings.bank.payment');
     Route::post('settings/invoice', [SettingsController::class, 'storeInvoiceSettings'])->middleware('permission:settings_invoice')->name('settings.invoice.store');
 
-
 });
 
 Route::middleware(['auth', 'verified', 'plan.access'])->group(function () {
@@ -45,8 +46,17 @@ Route::middleware(['auth', 'verified', 'plan.access'])->group(function () {
 
     // Profile settings page with profile and password sections
     Route::get('profile', function () {
-        return Inertia::render('settings/profile-settings');
+        $user = auth()->user();
+
+        return Inertia::render('settings/profile-settings', [
+            'signature' => $user->signature_path
+                ? ['url' => route('profile.signature.show', ['v' => $user->signature_updated_at?->timestamp])]
+                : null,
+        ]);
     })->name('profile');
+    Route::get('profile/signature', [SignatureController::class, 'show'])->name('profile.signature.show');
+    Route::post('profile/signature', [SignatureController::class, 'store'])->name('profile.signature.store');
+    Route::delete('profile/signature', [SignatureController::class, 'destroy'])->name('profile.signature.destroy');
 
     // Routes for form submissions
     Route::patch('profile', [ProfileController::class, 'update'])->name('profile.update');
@@ -55,13 +65,14 @@ Route::middleware(['auth', 'verified', 'plan.access'])->group(function () {
     Route::put('profile/password', [PasswordController::class, 'update'])->name('password.update');
 
     // Language update route
-    Route::post('user/language', function (\Illuminate\Http\Request $request) {
+    Route::post('user/language', function (Request $request) {
         $request->validate(['lang' => 'required|string|max:10']);
         auth()->user()->update(['lang' => $request->lang]);
 
         if ($request->expectsJson()) {
             return response()->json(['success' => true]);
         }
+
         return back();
     })->name('user.update-language.settings');
 
@@ -145,4 +156,3 @@ Route::middleware(['auth', 'verified', 'plan.access'])->group(function () {
     Route::post('settings/telegram', [SettingsController::class, 'updateTelegramSettings'])->name('settings.telegram.update');
 
 });
-

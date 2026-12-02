@@ -62,6 +62,14 @@ export default function Show({ requisition, canEdit, canSubmit, canCancel }: Pro
                     <p className="text-muted-foreground mt-2 text-sm capitalize">{requisition.status.replaceAll('_', ' ')}</p>
                 </div>
                 <div className="flex flex-wrap gap-3">
+                    <a
+                        className="rounded-md border px-4 py-2 text-sm"
+                        href={route('erp.requisitions.pdf', { requisition: requisition.id, print: 1 })}
+                        target="_blank"
+                        rel="noopener"
+                    >
+                        Print
+                    </a>
                     <a className="rounded-md border px-4 py-2 text-sm" href={route('erp.requisitions.pdf', requisition.id)}>
                         Download PDF
                     </a>

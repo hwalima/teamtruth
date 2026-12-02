@@ -62,6 +62,7 @@ class DocumentRenderer
                             'name' => $snapshot['name'] ?? '',
                             'title' => $snapshot['title'] ?? '',
                             'signature_image_path' => $snapshot['signature_image_path'] ?? null,
+                            'signature_disk' => $snapshot['signature_disk'] ?? 'public',
                             'signed_at' => $action->acted_at,
                         ];
                     }

@@ -16,8 +16,10 @@ use App\Modules\Requisitions\Enums\RequisitionStatus;
 use App\Modules\Requisitions\Models\ErpBudget\ErpBudget;
 use App\Modules\Requisitions\Models\Requisition;
 use App\Modules\Requisitions\Models\RequisitionAttachment;
+use App\Modules\Requisitions\Services\RequisitionPrintService;
 use App\Modules\Requisitions\Services\RequisitionService;
 use App\Modules\Requisitions\Services\RequisitionTypeService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -35,11 +37,19 @@ class RequisitionController extends Controller
         $company = app(CompanyContext::class)->requireActiveCompany();
         $this->assertActiveMember($request->user(), $company);
         $canViewAll = $this->canManage($request->user(), $company);
-        $requisitions = Requisition::query()
+        $filters = $this->listFilters($request);
+        $query = $this->listQuery($request->user(), $canViewAll, $filters);
+        $totals = (clone $query)->reorder()
+            ->whereNotIn('status', [RequisitionStatus::Cancelled->value, RequisitionStatus::Rejected->value])
+            ->selectRaw('currency_code, COUNT(*) as count, SUM(estimated_total) as total')
+            ->groupBy('currency_code')
+            ->orderBy('currency_code')
+            ->get()
+            ->map(fn ($row): array => ['currency_code' => $row->currency_code, 'count' => (int) $row->count, 'total' => number_format((float) $row->total, 2, '.', '')]);
+        $requisitions = $query
             ->with(['requester:id,name', 'project:id,title', 'budget:id,name,code'])
-            ->when(! $canViewAll, fn ($query) => $query->where('requested_by', $request->user()->id))
-            ->latest()
             ->paginate(15)
+            ->withQueryString()
             ->through(fn (Requisition $requisition): array => [
                 'id' => $requisition->id,
                 'document_number' => $requisition->document_number,
@@ -60,7 +70,138 @@ class RequisitionController extends Controller
             'canCreate' => true,
             'canViewAll' => $canViewAll,
             'types' => app(RequisitionTypeService::class)->labels($company),
+            'filters' => $filters,
+            'totals' => $totals,
+            'statuses' => collect(RequisitionStatus::cases())->mapWithKeys(fn (RequisitionStatus $s): array => [$s->value => ucwords(str_replace('_', ' ', $s->value))]),
         ]);
+    }
+
+    /** The list as filtered on screen, as a PDF or CSV with totals per currency. */
+    public function export(Request $request, string $format, DocumentRenderer $renderer): SymfonyResponse
+    {
+        abort_unless(in_array($format, ['pdf', 'csv'], true), 404);
+        $company = app(CompanyContext::class)->requireActiveCompany();
+        $this->assertActiveMember($request->user(), $company);
+        $canViewAll = $this->canManage($request->user(), $company);
+        $filters = $this->listFilters($request);
+        $rows = $this->listQuery($request->user(), $canViewAll, $filters)
+            ->with('requester:id,name')
+            ->limit(5000)
+            ->get();
+        $types = app(RequisitionTypeService::class)->labels($company);
+        $columns = ['Reference', 'Date', 'Type', 'Requester', 'Department', 'Status', 'Currency', 'Estimate'];
+        $lines = $rows->map(fn (Requisition $r): array => [
+            $r->document_number,
+            $r->created_at?->format('Y-m-d'),
+            $types[$r->requisition_type] ?? $r->typeLabel(),
+            $r->requester?->name,
+            $r->department ?: '—',
+            ucwords(str_replace('_', ' ', $r->status->value)),
+            $r->currency_code,
+            number_format((float) $r->estimated_total, 2, '.', ''),
+        ])->all();
+        // Totals leave out cancelled and rejected requests: they will not be spent.
+        $totals = $rows->reject(fn (Requisition $r): bool => in_array($r->status, [RequisitionStatus::Cancelled, RequisitionStatus::Rejected], true))
+            ->groupBy('currency_code')
+            ->map(fn ($group, $currency): array => ['currency_code' => $currency, 'count' => $group->count(), 'total' => number_format((float) $group->sum('estimated_total'), 2, '.', '')])
+            ->sortKeys()->values()->all();
+        $describe = $this->describeFilters($filters, $types, $canViewAll);
+        $filename = Str::slug('requisitions-'.$company->code.'-'.now()->format('Y-m-d')).'.'.$format;
+
+        if ($format === 'csv') {
+            return response()->streamDownload(function () use ($columns, $lines, $totals): void {
+                $out = fopen('php://output', 'w');
+                fwrite($out, "\xEF\xBB\xBF");
+                fputcsv($out, $columns, ',', '"', '');
+                foreach ($lines as $line) {
+                    fputcsv($out, $line, ',', '"', '');
+                }
+                foreach ($totals as $total) {
+                    fputcsv($out, ['Total ('.$total['count'].' requests)', '', '', '', '', '', $total['currency_code'], $total['total']], ',', '"', '');
+                }
+                fclose($out);
+            }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
+        }
+
+        $pdf = $renderer->renderForCompany($company, 'pdf.documents.requisition-register', [
+            'documentTitle' => 'Requisitions',
+            'filtersText' => $describe,
+            'columns' => $columns,
+            'rows' => $lines,
+            'totals' => $totals,
+            'printedBy' => $request->user()->name,
+        ]);
+
+        return response($pdf, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="'.$filename.'"',
+        ]);
+    }
+
+    /** @return array{q: string, from: string, to: string, status: string, type: string} */
+    private function listFilters(Request $request): array
+    {
+        $data = $request->validate([
+            'q' => ['nullable', 'string', 'max:100'],
+            'from' => ['nullable', 'date_format:Y-m-d'],
+            'to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:from'],
+            'status' => ['nullable', Rule::in(array_map(fn (RequisitionStatus $s) => $s->value, RequisitionStatus::cases()))],
+            'type' => ['nullable', 'string', 'max:40'],
+        ]);
+
+        return [
+            'q' => trim((string) ($data['q'] ?? '')),
+            'from' => (string) ($data['from'] ?? ''),
+            'to' => (string) ($data['to'] ?? ''),
+            'status' => (string) ($data['status'] ?? ''),
+            'type' => (string) ($data['type'] ?? ''),
+        ];
+    }
+
+    /**
+     * Who sees what: people who manage requisitions see the whole company;
+     * everyone else sees what they raised and what they have acted on as an approver.
+     */
+    private function listQuery(User $user, bool $canViewAll, array $filters): Builder
+    {
+        return Requisition::query()
+            ->when(! $canViewAll, fn ($query) => $query->where(fn ($q) => $q
+                ->where('requested_by', $user->id)
+                ->orWhereHas('approvalRequests.actions', fn ($a) => $a->where('actor_id', $user->id))))
+            ->when($filters['from'] !== '', fn ($query) => $query->where('created_at', '>=', $filters['from'].' 00:00:00'))
+            ->when($filters['to'] !== '', fn ($query) => $query->where('created_at', '<=', $filters['to'].' 23:59:59'))
+            ->when($filters['status'] !== '', fn ($query) => $query->where('status', $filters['status']))
+            ->when($filters['type'] !== '', fn ($query) => $query->where('requisition_type', $filters['type']))
+            ->when($filters['q'] !== '', function ($query) use ($filters) {
+                $term = '%'.addcslashes($filters['q'], '\\%_').'%';
+                $query->where(fn ($q) => $q
+                    ->where('document_number', 'like', $term)
+                    ->orWhere('department', 'like', $term)
+                    ->orWhere('justification', 'like', $term)
+                    ->orWhereHas('requester', fn ($r) => $r->where('name', 'like', $term))
+                    ->orWhereHas('lines', fn ($l) => $l->where('item', 'like', $term)));
+            })
+            ->latest()
+            ->orderByDesc('id');
+    }
+
+    private function describeFilters(array $filters, array $types, bool $canViewAll): string
+    {
+        $parts = [$canViewAll ? 'All requisitions' : 'Requisitions you raised or acted on'];
+        if ($filters['from'] !== '' || $filters['to'] !== '') {
+            $parts[] = 'dated '.($filters['from'] ?: 'start').' to '.($filters['to'] ?: 'today');
+        }
+        if ($filters['type'] !== '') {
+            $parts[] = 'type: '.($types[$filters['type']] ?? $filters['type']);
+        }
+        if ($filters['status'] !== '') {
+            $parts[] = 'status: '.str_replace('_', ' ', $filters['status']);
+        }
+        if ($filters['q'] !== '') {
+            $parts[] = 'matching "'.$filters['q'].'"';
+        }
+
+        return implode(' · ', $parts);
     }
 
     public function create(Request $request): Response
@@ -253,22 +394,24 @@ class RequisitionController extends Controller
     {
         $company = app(CompanyContext::class)->requireActiveCompany();
         $this->authorizeView($request->user(), $company, $requisition);
-        $requisition->load(['requester:id,name,email', 'lines']);
+        $requisition->load(['requester:id,name,email,signature_path', 'lines', 'project:id,title', 'budget:id,name,code']);
+        // Printable at any stage: the approval record shows what has been decided so far.
         $pdf = $renderer->render(
             $requisition,
             'pdf.documents.requisition',
-            ['documentType' => $requisition->typeLabel()],
+            [
+                'documentType' => $requisition->typeLabel(),
+                'approvalTrail' => app(RequisitionPrintService::class)->trail($requisition),
+            ],
         );
 
         $filename = Str::slug(str_replace(['/', '\\'], '-', $requisition->document_number)).'.pdf';
 
-        return response()->streamDownload(
-            static function () use ($pdf): void {
-                echo $pdf;
-            },
-            $filename,
-            ['Content-Type' => 'application/pdf'],
-        );
+        // ?print=1 opens it in the browser to print; otherwise it downloads.
+        return response($pdf, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => ($request->boolean('print') ? 'inline' : 'attachment').'; filename="'.$filename.'"',
+        ]);
     }
 
     private function validateRequisition(Request $request, Company $company, ?string $keepType = null): array

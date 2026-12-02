@@ -46,7 +46,7 @@ class DocumentLayout extends Component
                 return (object) [
                     'name' => $signatory['name'] ?? '',
                     'title' => $signatory['title'] ?? '',
-                    'signature_data_uri' => $this->imageDataUri($signatory['signature_image_path'] ?? null),
+                    'signature_data_uri' => $this->imageDataUri($signatory['signature_image_path'] ?? null, $signatory['signature_disk'] ?? 'public'),
                     'signed_at' => $signatory['signed_at'] ?? null,
                 ];
             }));
@@ -62,17 +62,18 @@ class DocumentLayout extends Component
         return $color && preg_match('/^#[0-9a-fA-F]{6}$/', $color) ? $color : $fallback;
     }
 
-    protected function imageDataUri(?string $path): ?string
+    /** Personal signatures live on private storage ("local"); company images on "public". */
+    public static function imageDataUri(?string $path, string $disk = 'public'): ?string
     {
-        if (! $path || ! Storage::disk('public')->exists($path)) {
+        if (! $path || ! in_array($disk, ['public', 'local'], true) || ! Storage::disk($disk)->exists($path)) {
             return null;
         }
 
-        $mimeType = Storage::disk('public')->mimeType($path);
+        $mimeType = Storage::disk($disk)->mimeType($path);
         if (! in_array($mimeType, ['image/png', 'image/jpeg', 'image/gif'], true)) {
             return null;
         }
 
-        return 'data:'.$mimeType.';base64,'.base64_encode(Storage::disk('public')->get($path));
+        return 'data:'.$mimeType.';base64,'.base64_encode(Storage::disk($disk)->get($path));
     }
 }

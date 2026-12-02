@@ -2,6 +2,7 @@
 
 namespace App\Modules\Core\Services;
 
+use App\Http\Controllers\Settings\SignatureController;
 use App\Models\User;
 use App\Modules\Core\Enums\ApprovalActionType;
 use App\Modules\Core\Enums\ApprovalStatus;
@@ -785,11 +786,15 @@ class ApprovalWorkflowService
             ->where('is_active', true)
             ->first();
 
+        // A signature set up for the company wins; otherwise the person's own.
+        $ownSignature = ! $signatory?->signature_image_path && $actor->signature_path;
+
         return [
             'user_id' => $actor->id,
             'name' => $signatory?->name ?? $actor->name,
             'title' => $signatory?->title,
-            'signature_image_path' => $signatory?->signature_image_path,
+            'signature_image_path' => $ownSignature ? $actor->signature_path : $signatory?->signature_image_path,
+            'signature_disk' => $ownSignature ? SignatureController::DISK : 'public',
         ];
     }
 

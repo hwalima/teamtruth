@@ -220,6 +220,9 @@ Route::middleware(['auth', 'verified'])->prefix('erp')->name('erp.')->group(func
         Route::get('requisitions', [RequisitionController::class, 'index'])
             ->middleware('erp.permission:erp.requisitions.view')
             ->name('requisitions.index');
+        Route::get('requisitions/export/{format}', [RequisitionController::class, 'export'])
+            ->middleware('erp.permission:erp.requisitions.view')
+            ->name('requisitions.export');
         Route::get('requisitions/create', [RequisitionController::class, 'create'])
             ->middleware('erp.permission:erp.requisitions.create')
             ->name('requisitions.create');
