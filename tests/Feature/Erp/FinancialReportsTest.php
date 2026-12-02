@@ -65,14 +65,14 @@ test('the balance sheet balances, with earlier and this year profit under equity
             ->where('report', 'balance-sheet')
             ->where('data.yearStart', '2026-01-01')
             ->where('data.assets.0.name', 'Cash')
-            ->where('data.totalAssets', '1450.0000')
-            ->where('data.totalLiabilities', '200.0000')
+            ->where('data.totalAssets', '1450.00')
+            ->where('data.totalLiabilities', '200.00')
             ->where('data.equity.1.name', 'Retained earnings (earlier years)')
-            ->where('data.equity.1.amount', '300.0000')
+            ->where('data.equity.1.amount', '300.00')
             ->where('data.equity.2.name', 'Loss for the year to date')
-            ->where('data.equity.2.amount', '-50.0000')
-            ->where('data.totalEquity', '1250.0000')
-            ->where('data.difference', '0.0000'));
+            ->where('data.equity.2.amount', '-50.00')
+            ->where('data.totalEquity', '1250.00')
+            ->where('data.difference', '0.00'));
 
     $pdf = $this->get(route('erp.accounting.financial-reports.export', ['report' => 'balance-sheet', 'format' => 'pdf', 'as_of' => '2026-06-30']))->assertOk();
     expect($pdf->headers->get('Content-Type'))->toBe('application/pdf')
@@ -109,18 +109,18 @@ test('aged receivables age open invoices by due date, net of payments and credit
             ->where('report', 'aged-receivables')
             ->has('data.partners', 2)
             ->where('data.partners.0.partner', 'Acme Stores')
-            ->where('data.partners.0.current', '100.0000')
-            ->where('data.partners.0.days_31_60', '250.0000')
-            ->where('data.partners.0.over_90', '250.0000')
-            ->where('data.partners.0.credits', '-30.0000')
-            ->where('data.partners.0.total', '570.0000')
+            ->where('data.partners.0.current', '100.00')
+            ->where('data.partners.0.days_31_60', '250.00')
+            ->where('data.partners.0.over_90', '250.00')
+            ->where('data.partners.0.credits', '-30.00')
+            ->where('data.partners.0.total', '570.00')
             ->has('data.partners.0.documents', 3)
             ->where('data.partners.0.documents.0.number', 'INV-3')
             ->where('data.partners.0.documents.0.daysOverdue', 150)
             ->where('data.partners.1.currency', 'ZWG')
-            ->where('data.partners.1.days_1_30', '1000.0000')
+            ->where('data.partners.1.days_1_30', '1000.00')
             ->where('data.totals.0.currency', 'USD')
-            ->where('data.totals.0.total', '570.0000'));
+            ->where('data.totals.0.total', '570.00'));
 
     $csv = $this->get(route('erp.accounting.financial-reports.export', ['report' => 'aged-receivables', 'format' => 'csv', 'as_of' => '2026-06-30']))->assertOk()->streamedContent();
     expect($csv)->toContain('"Acme Stores",USD,100.0000,0.0000,250.0000,0.0000,250.0000,-30.0000,570.0000');
@@ -149,8 +149,8 @@ test('aged payables count approved bills less posted payments, and stay within t
         ->assertInertia(fn (Assert $page) => $page
             ->has('data.partners', 1)
             ->where('data.partners.0.partner', 'Acme Drilling')
-            ->where('data.partners.0.days_1_30', '400.0000')
-            ->where('data.partners.0.total', '400.0000'));
+            ->where('data.partners.0.days_1_30', '400.00')
+            ->where('data.partners.0.total', '400.00'));
 
     $this->actingAs($otherUser)->withSession(['active_erp_company_id' => $otherCompany->id])
         ->get(route('erp.accounting.financial-reports.index', ['report' => 'aged-payables', 'as_of' => '2026-06-30']))

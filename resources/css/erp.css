@@ -545,3 +545,158 @@
         animation: none;
     }
 }
+
+/* ── Requisitions: line cards, totals and the progress track ── */
+.req-lines {
+    border-color: var(--erp-glass-border);
+    background: color-mix(in srgb, var(--card) 85%, transparent);
+}
+
+.req-lines thead {
+    background: linear-gradient(90deg, color-mix(in srgb, var(--primary) 7%, transparent), transparent);
+}
+
+.req-line-row {
+    animation: erp-rise 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+    transition: background-color 160ms ease;
+}
+
+.req-line-row:hover {
+    background: color-mix(in srgb, var(--erp-gold) 7%, transparent);
+}
+
+.req-share {
+    background: linear-gradient(90deg, var(--erp-gold-deep), var(--erp-gold-light));
+    transition: width 600ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.req-total-bar {
+    border-top: 1px solid var(--erp-glass-border);
+    background:
+        linear-gradient(90deg, transparent, color-mix(in srgb, var(--erp-gold) 12%, transparent)),
+        color-mix(in srgb, var(--muted) 40%, transparent);
+}
+
+/* A form card whose border lights up in gold while you type in it. */
+.req-card {
+    position: relative;
+    border: 1px solid var(--erp-glass-border);
+    border-radius: 1.25rem;
+    background-color: color-mix(in srgb, var(--card) 82%, transparent);
+    background-image: var(--erp-highlight);
+    box-shadow: var(--erp-glass-shadow);
+    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(20px);
+    transition:
+        box-shadow 220ms ease,
+        border-color 220ms ease,
+        transform 220ms ease;
+}
+
+.req-card:focus-within {
+    border-color: color-mix(in srgb, var(--erp-gold) 55%, transparent);
+    box-shadow:
+        0 0 0 4px color-mix(in srgb, var(--erp-gold) 12%, transparent),
+        var(--erp-lift-shadow);
+}
+
+.req-line-card {
+    animation: req-pop 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+
+.req-line-card:hover {
+    transform: translateY(-1px);
+}
+
+@keyframes req-pop {
+    from {
+        opacity: 0;
+        transform: translateY(10px) scale(0.98);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+.req-step-badge {
+    background: linear-gradient(135deg, var(--erp-navy), #0b2f6e);
+    color: var(--erp-gold-light);
+    box-shadow: 0 6px 16px -6px rgb(0 26 77 / 0.6);
+}
+
+/* Type choices shown as chips. */
+.req-chip {
+    border: 1px solid var(--erp-glass-border);
+    background: color-mix(in srgb, var(--card) 70%, transparent);
+    transition:
+        transform 160ms ease,
+        border-color 160ms ease,
+        background-color 160ms ease,
+        box-shadow 160ms ease;
+}
+
+.req-chip:hover {
+    transform: translateY(-1px);
+    border-color: color-mix(in srgb, var(--erp-gold) 45%, transparent);
+}
+
+.req-chip[data-active='true'] {
+    border-color: transparent;
+    background: linear-gradient(135deg, var(--erp-navy), #0b2f6e);
+    color: #fff;
+    box-shadow: 0 10px 24px -12px rgb(0 26 77 / 0.7);
+}
+
+.req-chip[data-active='true'] svg {
+    color: var(--erp-gold-light);
+}
+
+/* Status track on the requisition page. */
+.req-track-step[data-state='done'] .req-track-dot {
+    background: linear-gradient(135deg, var(--erp-gold-light), var(--erp-gold-deep));
+    color: var(--erp-navy);
+}
+
+.req-track-step[data-state='current'] .req-track-dot {
+    background: #fff;
+    color: var(--erp-navy);
+    box-shadow: 0 0 0 0 rgb(227 180 72 / 0.7);
+    animation: req-ping 1.8s ease-out infinite;
+}
+
+.req-track-step[data-state='todo'] .req-track-dot {
+    background: rgb(255 255 255 / 0.08);
+    color: rgb(255 255 255 / 0.5);
+    border: 1px dashed rgb(255 255 255 / 0.3);
+}
+
+.req-track-step[data-state='stopped'] .req-track-dot {
+    background: #f43f5e;
+    color: #fff;
+}
+
+.req-track-line {
+    background: rgb(255 255 255 / 0.12);
+}
+
+.req-track-line[data-filled='true'] {
+    background: linear-gradient(90deg, var(--erp-gold-deep), var(--erp-gold-light));
+}
+
+@keyframes req-ping {
+    70% {
+        box-shadow: 0 0 0 10px rgb(227 180 72 / 0);
+    }
+    100% {
+        box-shadow: 0 0 0 0 rgb(227 180 72 / 0);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .req-line-row,
+    .req-line-card,
+    .req-track-step[data-state='current'] .req-track-dot {
+        animation: none;
+    }
+}

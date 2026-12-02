@@ -90,8 +90,8 @@ test('stock receipts, issues and transfers keep on-hand derived from posted move
     $this->get(route('erp.inventory.stock.index'))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
-            ->where('balances.0.quantity', '7.2500')
-            ->where('balances.1.quantity', '3.0000'));
+            ->where('balances.0.quantity', '7.25')
+            ->where('balances.1.quantity', '3.00'));
 
     $onHandCsv = $this->get(route('erp.inventory.stock.reports.export', [
         'report' => 'on-hand',

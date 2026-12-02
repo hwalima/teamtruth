@@ -10,11 +10,13 @@ use App\Modules\Core\Models\ApprovalRequest;
 use App\Modules\Core\Models\ApprovalWorkflowLink;
 use App\Modules\Core\Services\ApprovalWorkflowService;
 use App\Modules\Core\Services\CompanyContext;
+use App\Modules\Requisitions\Models\Requisition;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -68,8 +70,24 @@ class ApprovalController extends Controller
                     ?? $approvable->getAttribute('number')
                     ?? $approvable->getAttribute('title')
                     ?? $approvable->getAttribute('name'),
+                // Approvers see exactly what was requested.
+                'details' => $approvable instanceof Requisition ? $this->requisitionDetails($approvable) : null,
             ];
         }
+
+        $stepUserIds = $approvalRequest->workflow->steps
+            ->filter(fn ($step): bool => in_array($step->approver_type, ['user', 'users'], true))
+            ->flatMap(fn ($step): array => ApprovalWorkflowService::idList((string) $step->approver_id))
+            ->unique();
+        $stepUserNames = User::query()->whereIn('id', $stepUserIds)->pluck('name', 'id');
+        $approversFor = fn ($step): string => match ($step->approver_type) {
+            'user', 'users' => collect(ApprovalWorkflowService::idList((string) $step->approver_id))
+                ->map(fn (int $id): string => $stepUserNames[$id] ?? __('Former member'))
+                ->join(', '),
+            'role' => Str::headline((string) $step->approver_id),
+            'department_head' => __('Department head'),
+            default => (string) $step->approver_id,
+        };
 
         return Inertia::render('Erp/Approvals/Show', [
             'approval' => [
@@ -89,6 +107,7 @@ class ApprovalController extends Controller
                         'name' => $step->name,
                         'approver_type' => $step->approver_type,
                         'approver_id' => $step->approver_id,
+                        'approvers' => $approversFor($step),
                         'min_amount' => $step->min_amount,
                         'max_amount' => $step->max_amount,
                         'condition_json' => $step->condition_json ?? [],
@@ -187,6 +206,34 @@ class ApprovalController extends Controller
         );
 
         return back()->with('success', __('Approval delegated.'));
+    }
+
+    /** @return array<string, mixed> */
+    private function requisitionDetails(Requisition $requisition): array
+    {
+        $requisition->loadMissing(['lines', 'project:id,title', 'budget:id,name,code']);
+
+        return [
+            'type_label' => $requisition->typeLabel(),
+            'department' => $requisition->department,
+            'priority' => $requisition->priority,
+            'required_by' => $requisition->required_by?->format('Y-m-d'),
+            'justification' => $requisition->justification,
+            'project' => $requisition->project?->title,
+            'budget' => $requisition->budget?->name ?? $requisition->budget?->code,
+            'currency_code' => $requisition->currency_code,
+            'estimated_total' => $requisition->estimated_total,
+            'url' => route('erp.requisitions.show', $requisition),
+            'lines' => $requisition->lines->map(fn ($line): array => [
+                'id' => $line->id,
+                'item' => $line->item,
+                'description' => $line->description,
+                'quantity' => $line->quantity,
+                'unit' => $line->unit,
+                'estimated_unit_price' => $line->estimated_unit_price,
+                'estimated_total' => $line->estimated_total,
+            ])->values(),
+        ];
     }
 
     private function paginate(Collection $items, Request $request): LengthAwarePaginator

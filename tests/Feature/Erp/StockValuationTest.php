@@ -143,7 +143,7 @@ test('stock moves wait for the books and post later from the valuation page', fu
     $this->actingAs($f->user)->withSession(['active_erp_company_id' => $f->company->id])
         ->get(route('erp.inventory.valuation'))
         ->assertInertia(fn (Assert $page) => $page->component('Erp/Inventory/Valuation')
-            ->where('total', '7.5000')
+            ->where('total', '7.50')
             ->where('counts.pending', 2)
             ->where('ledger.balance', null));
 
@@ -157,7 +157,7 @@ test('stock moves wait for the books and post later from the valuation page', fu
         ->and(accountBalance('5000'))->toBe('-7.5000');
 
     $this->get(route('erp.inventory.valuation'))
-        ->assertInertia(fn (Assert $page) => $page->where('ledger.balance', '7.5000')->where('ledger.difference', '0.0000')->where('counts.pending', 0));
+        ->assertInertia(fn (Assert $page) => $page->where('ledger.balance', '7.50')->where('ledger.difference', '0.00')->where('counts.pending', 0));
 });
 
 test('the cost of a product cannot be typed over while stock is on hand', function () {

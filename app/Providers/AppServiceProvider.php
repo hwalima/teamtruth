@@ -2,16 +2,28 @@
 
 namespace App\Providers;
 
-use App\Models\User;
 use App\Models\Plan;
+use App\Models\User;
 use App\Models\Workspace;
-use App\Observers\UserObserver;
+use App\Modules\Core\Services\CompanyContext;
+use App\Modules\DataImport\Console\OdooImportCommand;
+use App\Modules\Invoicing\Services\FiscalDeviceInterface;
+use App\Modules\Invoicing\Services\NullFiscalDevice;
+use App\Modules\Requisitions\Services\RequisitionTypeService;
 use App\Observers\PlanObserver;
+use App\Observers\UserObserver;
 use App\Observers\WorkspaceObserver;
+use App\Services\DynamicStorageService;
+use App\Services\StorageConfigService;
+use App\Services\WebhookService;
+use App\Support\GlobalPermissions;
+use App\Support\Inertia\TwoDecimalResponseFactory;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
+use Inertia\ResponseFactory;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -20,10 +32,12 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        $this->app->singleton(\App\Services\WebhookService::class);
-        $this->app->scoped(\App\Modules\Core\Services\CompanyContext::class);
-        $this->app->scoped(\App\Modules\Requisitions\Services\RequisitionTypeService::class);
-        $this->app->bind(\App\Modules\Invoicing\Services\FiscalDeviceInterface::class, \App\Modules\Invoicing\Services\NullFiscalDevice::class);
+        $this->app->singleton(WebhookService::class);
+        // Pages show amounts with two decimal places (see TwoDecimalResponse).
+        $this->app->singleton(ResponseFactory::class, TwoDecimalResponseFactory::class);
+        $this->app->scoped(CompanyContext::class);
+        $this->app->scoped(RequisitionTypeService::class);
+        $this->app->bind(FiscalDeviceInterface::class, NullFiscalDevice::class);
     }
 
     /**
@@ -32,8 +46,8 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         // Notes, Google Meetings and the Media Library are open to every signed-in user.
-        \Illuminate\Support\Facades\Gate::before(
-            fn ($user, string $ability) => \App\Support\GlobalPermissions::grants($ability) ? true : null
+        Gate::before(
+            fn ($user, string $ability) => GlobalPermissions::grants($ability) ? true : null
         );
 
         $this->loadMigrationsFrom(app_path('Modules/Core/Database/Migrations'));
@@ -47,7 +61,7 @@ class AppServiceProvider extends ServiceProvider
         $this->loadMigrationsFrom(app_path('Modules/DataImport/Database/Migrations'));
         $this->loadMigrationsFrom(app_path('Modules/Banking/Database/Migrations'));
         if ($this->app->runningInConsole()) {
-            $this->commands([\App\Modules\DataImport\Console\OdooImportCommand::class]);
+            $this->commands([OdooImportCommand::class]);
         }
 
         // Register the UserObserver
@@ -59,10 +73,9 @@ class AppServiceProvider extends ServiceProvider
         // Register the WorkspaceObserver
         Workspace::observe(WorkspaceObserver::class);
 
-
         // Configure dynamic storage disks
         try {
-            \App\Services\DynamicStorageService::configureDynamicDisks();
+            DynamicStorageService::configureDynamicDisks();
         } catch (\Exception $e) {
             // Silently fail during migrations or when database is not ready
         }
@@ -71,7 +84,7 @@ class AppServiceProvider extends ServiceProvider
         // This runs after auth is resolved (on actual HTTP requests)
         $this->app['events']->listen('Illuminate\Auth\Events\Authenticated', function () {
             try {
-                $config = \App\Services\StorageConfigService::getStorageConfig();
+                $config = StorageConfigService::getStorageConfig();
                 $maxBytes = ($config['max_file_size_mb'] ?? 2) * 1024 * 1024;
                 config(['media-library.max_file_size' => $maxBytes]);
             } catch (\Exception $e) {
@@ -83,7 +96,7 @@ class AppServiceProvider extends ServiceProvider
         // Uses email+IP for login, IP for password reset - works correctly behind proxies
         RateLimiter::for('login', function (Request $request) {
             return Limit::perMinute(5)
-                ->by($request->input('email') . '|' . $request->ip());
+                ->by($request->input('email').'|'.$request->ip());
         });
 
         RateLimiter::for('password-reset', function (Request $request) {

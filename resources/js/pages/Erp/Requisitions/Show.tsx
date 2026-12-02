@@ -1,7 +1,27 @@
 import { ConfirmDialog } from '@/components/erp/form-dialog';
+import { PriorityPill, readableDate, RequisitionLines } from '@/components/erp/requisition-lines';
+import { money } from '@/components/erp/sales';
 import { router, useForm } from '@inertiajs/react';
-import { AlertTriangle, FileCheck2 } from 'lucide-react';
-import type { FormEvent } from 'react';
+import {
+    AlertTriangle,
+    Building2,
+    CalendarDays,
+    Check,
+    Download,
+    FileCheck2,
+    FileText,
+    FolderKanban,
+    Paperclip,
+    PencilLine,
+    Printer,
+    Send,
+    UploadCloud,
+    UserRound,
+    Wallet,
+    X,
+    type LucideIcon,
+} from 'lucide-react';
+import type { FormEvent, ReactNode } from 'react';
 import { useState } from 'react';
 import { route } from 'ziggy-js';
 
@@ -12,14 +32,16 @@ type Requisition = {
     type_label: string;
     status: string;
     department: string | null;
-    cost_center: string | null;
     required_by: string | null;
     priority: string;
     justification: string;
     currency_code: string;
     estimated_total: string;
     submitted_at: string | null;
+    created_at?: string | null;
     requester: { id: number; name: string; email: string };
+    project: { id: number; title: string } | null;
+    budget: { id: number; name: string; code: string | null } | null;
     lines: Array<{
         id: number;
         item: string;
@@ -42,62 +64,143 @@ type Props = {
     canCancel: boolean;
 };
 
+/** Where the request is on its way: drafted, in approval, decided, then acted on. */
+function trackFor(status: string): Array<{ label: string; state: 'done' | 'current' | 'todo' | 'stopped' }> {
+    const stopped = ['rejected', 'cancelled'].includes(status);
+    const position: Record<string, number> = {
+        draft: 0,
+        returned: 0,
+        in_approval: 1,
+        approved: 2,
+        rejected: 2,
+        cancelled: 1,
+        converted: 3,
+        issued: 3,
+        paid: 3,
+        closed: 3,
+    };
+    const at = position[status] ?? 0;
+    const finished = ['converted', 'issued', 'paid', 'closed'].includes(status);
+    const labels = ['Drafted', status === 'cancelled' ? 'Cancelled' : 'In approval', status === 'rejected' ? 'Rejected' : 'Approved', 'Fulfilled'];
+
+    return labels.map((label, index) => ({
+        label,
+        state:
+            index < at || (finished && index === at)
+                ? 'done'
+                : index === at
+                  ? stopped
+                      ? 'stopped'
+                      : status === 'approved'
+                        ? 'done'
+                        : 'current'
+                  : 'todo',
+    }));
+}
+
 export default function Show({ requisition, canEdit, canSubmit, canCancel }: Props) {
     const [dialogAction, setDialogAction] = useState<'submit' | 'cancel' | null>(null);
-    // GL account and budget line are no longer asked for; show them only on older requisitions that have them.
-    const showGl = requisition.lines.some((line) => line.gl_account || line.budget_line);
     const upload = useForm<{ attachments: File[] }>({ attachments: [] });
     const errors = upload.errors as Record<string, string>;
     const submitFiles = (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         upload.post(route('erp.requisitions.attachments.store', requisition.id), { forceFormData: true });
     };
+    const track = trackFor(requisition.status);
+    const statusLabel = requisition.status.replaceAll('_', ' ');
 
     return (
-        <main className="mx-auto max-w-5xl space-y-6 p-6">
-            <header className="flex flex-wrap items-start justify-between gap-4">
-                <div>
-                    <p className="text-muted-foreground text-sm">{requisition.type_label}</p>
-                    <h1 className="mt-1 text-2xl font-semibold">{requisition.document_number}</h1>
-                    <p className="text-muted-foreground mt-2 text-sm capitalize">{requisition.status.replaceAll('_', ' ')}</p>
+        <main className="mx-auto max-w-6xl space-y-6 p-6">
+            <section className="erp-hero p-6 sm:p-8">
+                <a href={route('erp.requisitions.index')} className="text-sm text-white/70 transition hover:text-white">
+                    ← Requisitions
+                </a>
+                <div className="mt-4 flex flex-wrap items-start justify-between gap-6">
+                    <div className="min-w-0">
+                        <div className="erp-hero-chip mb-4 inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs text-white/85">
+                            <FileText className="h-3.5 w-3.5 text-[#E3B448]" />
+                            {requisition.type_label}
+                        </div>
+                        <h1 className="text-3xl font-bold tracking-tight text-white sm:text-4xl">
+                            <span className="erp-hero-shimmer">{requisition.document_number}</span>
+                        </h1>
+                        <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-white/75">
+                            <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-xs font-semibold text-white capitalize">{statusLabel}</span>
+                            <PriorityPill priority={requisition.priority} />
+                            <span>by {requisition.requester.name}</span>
+                        </div>
+                    </div>
+                    <div className="erp-hero-stat rounded-2xl px-5 py-4 text-right">
+                        <p className="text-xs text-white/60">Estimated total</p>
+                        <p className="text-3xl font-bold text-white tabular-nums">{money(requisition.currency_code, requisition.estimated_total)}</p>
+                        <p className="mt-1 text-xs text-white/60">
+                            {requisition.lines.length} {requisition.lines.length === 1 ? 'item' : 'items'}
+                        </p>
+                    </div>
                 </div>
-                <div className="flex flex-wrap gap-3">
-                    <a
-                        className="rounded-md border px-4 py-2 text-sm"
-                        href={route('erp.requisitions.pdf', { requisition: requisition.id, print: 1 })}
-                        target="_blank"
-                        rel="noopener"
-                    >
+
+                <ol className="mt-8 flex items-center" aria-label="Progress">
+                    {track.map((step, index) => (
+                        <li key={step.label} className="req-track-step flex flex-1 items-center last:flex-none" data-state={step.state}>
+                            <div className="flex flex-col items-center gap-1.5">
+                                <span className="req-track-dot flex h-8 w-8 items-center justify-center rounded-full text-xs font-bold">
+                                    {step.state === 'done' ? (
+                                        <Check className="h-4 w-4" />
+                                    ) : step.state === 'stopped' ? (
+                                        <X className="h-4 w-4" />
+                                    ) : (
+                                        index + 1
+                                    )}
+                                </span>
+                                <span className="text-[11px] whitespace-nowrap text-white/75 sm:text-xs">{step.label}</span>
+                            </div>
+                            {index < track.length - 1 && (
+                                <span
+                                    className="req-track-line mx-2 mb-5 h-0.5 flex-1 rounded-full"
+                                    data-filled={track[index + 1].state !== 'todo'}
+                                />
+                            )}
+                        </li>
+                    ))}
+                </ol>
+
+                <div className="mt-7 flex flex-wrap gap-2">
+                    <HeroLink href={route('erp.requisitions.pdf', { requisition: requisition.id, print: 1 })} icon={Printer} newTab>
                         Print
-                    </a>
-                    <a className="rounded-md border px-4 py-2 text-sm" href={route('erp.requisitions.pdf', requisition.id)}>
+                    </HeroLink>
+                    <HeroLink href={route('erp.requisitions.pdf', requisition.id)} icon={Download}>
                         Download PDF
-                    </a>
+                    </HeroLink>
                     {canEdit && (
-                        <a className="rounded-md border px-4 py-2 text-sm" href={route('erp.requisitions.edit', requisition.id)}>
+                        <HeroLink href={route('erp.requisitions.edit', requisition.id)} icon={PencilLine}>
                             Edit draft
-                        </a>
+                        </HeroLink>
                     )}
-                    {canSubmit && (
-                        <button
-                            type="button"
-                            onClick={() => setDialogAction('submit')}
-                            className="bg-primary text-primary-foreground rounded-md px-4 py-2 text-sm font-medium"
-                        >
-                            Submit for approval
-                        </button>
+                    {requisition.approval && (
+                        <HeroLink href={requisition.approval.url} icon={FileCheck2}>
+                            Approval record · <span className="capitalize">{requisition.approval.status}</span>
+                        </HeroLink>
                     )}
                     {canCancel && (
                         <button
                             type="button"
                             onClick={() => setDialogAction('cancel')}
-                            className="border-destructive text-destructive rounded-md border px-4 py-2 text-sm"
+                            className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-rose-300/40 bg-rose-500/10 px-4 py-2 text-sm font-medium text-rose-100 transition hover:bg-rose-500/20"
                         >
-                            Cancel requisition
+                            <X className="h-4 w-4" /> Cancel requisition
+                        </button>
+                    )}
+                    {canSubmit && (
+                        <button
+                            type="button"
+                            onClick={() => setDialogAction('submit')}
+                            className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-gradient-to-br from-[#f0c766] to-[#cf9c33] px-4 py-2 text-sm font-semibold text-[#001a4d] shadow-lg shadow-amber-500/25 transition hover:-translate-y-0.5"
+                        >
+                            <Send className="h-4 w-4" /> Submit for approval
                         </button>
                     )}
                 </div>
-            </header>
+            </section>
 
             <ConfirmDialog
                 open={dialogAction !== null}
@@ -124,86 +227,52 @@ export default function Show({ requisition, canEdit, canSubmit, canCancel }: Pro
                 <div className="bg-muted/30 rounded-2xl border p-3 text-sm">
                     <p className="font-medium">{requisition.type_label}</p>
                     <p className="text-muted-foreground mt-1">
-                        {requisition.currency_code} {requisition.estimated_total} · {requisition.lines.length}{' '}
+                        {money(requisition.currency_code, requisition.estimated_total)} · {requisition.lines.length}{' '}
                         {requisition.lines.length === 1 ? 'line' : 'lines'}
                     </p>
                 </div>
             </ConfirmDialog>
 
-            {requisition.approval && (
-                <p className="rounded-md border p-3 text-sm">
-                    Approval status: <strong className="capitalize">{requisition.approval.status}</strong>
-                    {' · '}
-                    <a className="text-primary underline" href={requisition.approval.url}>
-                        View approval record
-                    </a>
-                </p>
-            )}
-
-            <section className="grid gap-4 rounded-md border p-4 sm:grid-cols-2 lg:grid-cols-3">
-                <Info label="Requester" value={requisition.requester.name} />
-                <Info label="Department" value={requisition.department} />
-                <Info label="Priority" value={requisition.priority} />
-                <Info label="Required by" value={requisition.required_by} />
-                <Info label="Estimated total" value={`${requisition.currency_code} ${requisition.estimated_total}`} />
-                <div className="sm:col-span-2 lg:col-span-3">
-                    <Info label="Justification" value={requisition.justification} />
-                </div>
+            <section aria-label="Details" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                <InfoTile icon={UserRound} label="Requester" value={requisition.requester.name} />
+                <InfoTile icon={Building2} label="Department" value={requisition.department} />
+                <InfoTile icon={CalendarDays} label="Required by" value={readableDate(requisition.required_by)} />
+                <InfoTile icon={FolderKanban} label="Project" value={requisition.project?.title ?? null} />
+                <InfoTile icon={Wallet} label="Budget" value={requisition.budget?.name ?? null} />
             </section>
 
-            <section className="space-y-3">
-                <h2 className="text-lg font-medium">Lines</h2>
-                <div className="overflow-x-auto rounded-md border">
-                    <table className="w-full min-w-[640px] text-left text-sm">
-                        <thead className="bg-muted/50">
-                            <tr>
-                                <th className="p-3">Item</th>
-                                <th className="p-3">Qty</th>
-                                <th className="p-3">Unit price</th>
-                                {showGl && <th className="p-3">GL / budget</th>}
-                                <th className="p-3 text-right">Total</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {requisition.lines.map((line) => (
-                                <tr key={line.id} className="border-t">
-                                    <td className="p-3">
-                                        <strong>{line.item}</strong>
-                                        {line.description && <p className="text-muted-foreground">{line.description}</p>}
-                                    </td>
-                                    <td className="p-3">
-                                        {line.quantity} {line.unit}
-                                    </td>
-                                    <td className="p-3">
-                                        {requisition.currency_code} {line.estimated_unit_price}
-                                    </td>
-                                    {showGl && (
-                                        <td className="p-3">
-                                            {line.gl_account || '—'} / {line.budget_line || '—'}
-                                        </td>
-                                    )}
-                                    <td className="p-3 text-right">
-                                        {requisition.currency_code} {line.estimated_total}
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
+            <section aria-label="Justification" className="req-card p-5 sm:p-6">
+                <p className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">Why it is needed</p>
+                <p className="mt-2 border-l-4 border-[#E3B448] pl-4 leading-relaxed whitespace-pre-wrap">{requisition.justification}</p>
             </section>
 
-            <section className="space-y-3 rounded-md border p-4">
-                <h2 className="text-lg font-medium">Supporting documents</h2>
+            <section aria-label="Items" className="space-y-3">
+                <h2 className="text-lg font-semibold">Requested items</h2>
+                <RequisitionLines lines={requisition.lines} currency={requisition.currency_code} total={requisition.estimated_total} />
+            </section>
+
+            <section aria-label="Supporting documents" className="req-card space-y-4 p-5 sm:p-6">
+                <h2 className="flex items-center gap-2 text-lg font-semibold">
+                    <Paperclip className="text-primary h-5 w-5" /> Supporting documents
+                </h2>
                 {requisition.attachments.length > 0 ? (
-                    <ul className="space-y-2">
+                    <ul className="grid gap-2 sm:grid-cols-2">
                         {requisition.attachments.map((attachment) => (
-                            <li key={attachment.id} className="text-sm">
-                                <a className="text-primary underline" href={attachment.download_url}>
-                                    {attachment.original_name}
+                            <li key={attachment.id}>
+                                <a
+                                    className="bg-background/60 hover:border-primary/30 flex items-center gap-3 rounded-xl border p-3 text-sm transition hover:-translate-y-0.5"
+                                    href={attachment.download_url}
+                                >
+                                    <span className="bg-primary/10 text-primary flex h-9 w-9 shrink-0 items-center justify-center rounded-lg">
+                                        <FileText className="h-4 w-4" />
+                                    </span>
+                                    <span className="min-w-0">
+                                        <span className="block truncate font-medium">{attachment.original_name}</span>
+                                        <span className="text-muted-foreground text-xs">
+                                            {attachment.uploader} · {Math.ceil(attachment.size / 1024)} KB
+                                        </span>
+                                    </span>
                                 </a>
-                                <span className="text-muted-foreground ml-2">
-                                    uploaded by {attachment.uploader} · {Math.ceil(attachment.size / 1024)} KB
-                                </span>
                             </li>
                         ))}
                     </ul>
@@ -211,42 +280,65 @@ export default function Show({ requisition, canEdit, canSubmit, canCancel }: Pro
                     <p className="text-muted-foreground text-sm">No supporting documents attached.</p>
                 )}
                 {canEdit && (
-                    <form onSubmit={submitFiles} className="grid gap-3 sm:grid-cols-[1fr_auto]">
-                        <div>
+                    <form onSubmit={submitFiles} className="space-y-3">
+                        <label className="hover:border-primary/50 hover:bg-primary/5 flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed p-6 text-center transition">
+                            <UploadCloud className="text-primary h-7 w-7" />
+                            <span className="text-sm font-medium">
+                                {upload.data.attachments.length > 0
+                                    ? `${upload.data.attachments.length} ${upload.data.attachments.length === 1 ? 'file' : 'files'} chosen`
+                                    : 'Choose quotes, invoices or other documents'}
+                            </span>
+                            <span className="text-muted-foreground text-xs">
+                                PDF, images, Word or Excel. Up to 10 files, 10 MB each. Only authorised company users can open them.
+                            </span>
                             <input
                                 type="file"
                                 multiple
                                 accept=".pdf,.png,.jpg,.jpeg,.doc,.docx,.xls,.xlsx"
                                 onChange={(event) => upload.setData('attachments', Array.from(event.target.files ?? []))}
-                                className="block w-full text-sm"
+                                className="sr-only"
                             />
-                            <p className="text-muted-foreground mt-1 text-xs">
-                                Up to 10 files, 10 MB each. Attachments are available only to authorised company users.
-                            </p>
-                            {errors.attachments && <p className="text-destructive text-sm">{errors.attachments}</p>}
-                        </div>
+                        </label>
+                        {errors.attachments && <p className="text-destructive text-sm">{errors.attachments}</p>}
                         <button
                             disabled={upload.processing || upload.data.attachments.length === 0}
-                            className="rounded-md border px-4 py-2 text-sm disabled:opacity-50"
+                            className="bg-primary text-primary-foreground inline-flex min-h-10 items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition hover:-translate-y-0.5 disabled:opacity-50"
                         >
-                            Upload files
+                            <UploadCloud className="h-4 w-4" /> {upload.processing ? 'Uploading…' : 'Upload files'}
                         </button>
                     </form>
                 )}
             </section>
-
-            <a href={route('erp.requisitions.index')} className="text-primary inline-block text-sm underline">
-                Back to requisitions
-            </a>
         </main>
     );
 }
 
-function Info({ label, value }: { label: string; value: string | null }) {
+function HeroLink({ href, icon: Icon, newTab = false, children }: { href: string; icon: LucideIcon; newTab?: boolean; children: ReactNode }) {
     return (
-        <div>
-            <p className="text-muted-foreground text-xs tracking-wide uppercase">{label}</p>
-            <p className="mt-1 text-sm whitespace-pre-wrap">{value || '—'}</p>
+        <a
+            href={href}
+            target={newTab ? '_blank' : undefined}
+            rel={newTab ? 'noopener' : undefined}
+            className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 py-2 text-sm font-medium text-white backdrop-blur transition hover:-translate-y-0.5 hover:border-[#E3B448]/60 hover:bg-white/15"
+        >
+            <Icon className="h-4 w-4" />
+            {children}
+        </a>
+    );
+}
+
+function InfoTile({ icon: Icon, label, value }: { icon: LucideIcon; label: string; value: string | null }) {
+    return (
+        <div className="req-card flex items-center gap-3 p-4">
+            <span className="req-step-badge flex h-10 w-10 shrink-0 items-center justify-center rounded-xl">
+                <Icon className="h-4 w-4" />
+            </span>
+            <div className="min-w-0">
+                <p className="text-muted-foreground text-xs tracking-wide uppercase">{label}</p>
+                <p className="truncate text-sm font-semibold" title={value ?? undefined}>
+                    {value || '—'}
+                </p>
+            </div>
         </div>
     );
 }

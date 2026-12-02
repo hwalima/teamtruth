@@ -1,1 +1,0 @@
-import{j as o}from"./ui-KsqjVDMd.js";import m from"./form-DZMS1HRJ.js";import"./vendor-B1hewrmX.js";import"./page-template-CD0zvazc.js";import"./app-B_4IlomT.js";import"./utils-DBYZG17H.js";import"./textarea-Cohyertl.js";import"./arrow-left-DYxyaYOC.js";function x({plan:r,otherDefaultPlanExists:t}){return o.jsx(m,{plan:r,otherDefaultPlanExists:t})}export{x as default};

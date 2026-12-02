@@ -1,8 +1,27 @@
+import { PriorityPill, readableDate, RequisitionLines, type RequisitionLineView } from '@/components/erp/requisition-lines';
+import { money } from '@/components/erp/sales';
 import { router, useForm } from '@inertiajs/react';
 import type { FormEvent } from 'react';
 import { route } from 'ziggy-js';
 
 type Member = { id: number; name: string; email: string };
+type RequisitionDetails = {
+    type_label: string;
+    department: string | null;
+    priority: string;
+    required_by: string | null;
+    justification: string;
+    project: string | null;
+    budget: string | null;
+    currency_code: string;
+    estimated_total: string;
+    url: string;
+    lines: RequisitionLineView[];
+};
+
+// Keys the workflow uses internally; the requester never typed them.
+const HIDDEN_CONTEXT = ['document_type'];
+const contextLabel = (key: string) => key.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
 type Props = {
     approval: {
         id: number;
@@ -21,6 +40,7 @@ type Props = {
                 name?: string | null;
                 approver_type: string;
                 approver_id: string;
+                approvers?: string;
                 min_amount: string | null;
                 max_amount: string | null;
                 condition_json: Record<string, string>;
@@ -29,7 +49,12 @@ type Props = {
             }>;
         };
         requester: Member;
-        document: { type: string; id: number; reference: string | null } | null;
+        document: {
+            type: string;
+            id: number;
+            reference: string | null;
+            details?: RequisitionDetails | null;
+        } | null;
         actions: Array<{
             id: number;
             action: string;
@@ -57,6 +82,11 @@ export default function Show({ approval, canAct, routes = [], members }: Props) 
         ends_at: '',
     });
     const actionErrors = actionForm.errors as Record<string, string>;
+    const details = approval.document?.details ?? null;
+    const contextEntries = Object.entries(approval.context)
+        .filter(([key]) => !HIDDEN_CONTEXT.includes(key))
+        // The request type reads as its name, as on the requisition itself.
+        .map(([key, value]): [string, unknown] => (key === 'requisition_type' && details ? [key, details.type_label] : [key, value]));
     const delegationErrors = delegationForm.errors as Record<string, string>;
 
     const act = (event: FormEvent<HTMLFormElement>) => {
@@ -85,9 +115,7 @@ export default function Show({ approval, canAct, routes = [], members }: Props) 
                             {approval.workflow.name} · {approval.status}
                         </p>
                     </div>
-                    <p className="text-lg font-medium">
-                        {approval.amount} {approval.currency_code ?? ''}
-                    </p>
+                    <p className="text-lg font-medium">{approval.currency_code ? money(approval.currency_code, approval.amount) : approval.amount}</p>
                 </div>
             </section>
 
@@ -109,17 +137,45 @@ export default function Show({ approval, canAct, routes = [], members }: Props) 
                     }
                 />
                 {approval.completed_at && <Detail label="Completed" value={new Date(approval.completed_at).toLocaleString()} />}
-                {Object.keys(approval.context).length > 0 && (
+                {contextEntries.length > 0 && (
                     <div className="sm:col-span-2">
                         <h2 className="text-sm font-medium">Submitted context</h2>
                         <dl className="mt-2 grid gap-2 sm:grid-cols-2">
-                            {Object.entries(approval.context).map(([key, value]) => (
-                                <Detail key={key} label={key} value={String(value)} />
+                            {contextEntries.map(([key, value]) => (
+                                <Detail key={key} label={contextLabel(key)} value={String(value)} />
                             ))}
                         </dl>
                     </div>
                 )}
             </section>
+
+            {details && (
+                <section className="space-y-4">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                            <p className="text-muted-foreground text-xs tracking-wide uppercase">What is being requested</p>
+                            <h2 className="mt-1 text-lg font-semibold">{details.type_label}</h2>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <PriorityPill priority={details.priority} />
+                            <a href={details.url} className="text-primary text-sm underline">
+                                Open requisition
+                            </a>
+                        </div>
+                    </div>
+                    <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                        <Detail label="Department" value={details.department || '—'} />
+                        <Detail label="Required by" value={readableDate(details.required_by)} />
+                        <Detail label="Project" value={details.project || '—'} />
+                        <Detail label="Budget" value={details.budget || '—'} />
+                    </dl>
+                    <div className="border-primary/40 bg-muted/30 rounded-xl border-l-4 px-4 py-3">
+                        <p className="text-muted-foreground text-xs tracking-wide uppercase">Justification</p>
+                        <p className="mt-1 text-sm whitespace-pre-wrap">{details.justification}</p>
+                    </div>
+                    <RequisitionLines lines={details.lines} currency={details.currency_code} total={details.estimated_total} />
+                </section>
+            )}
 
             <section className="space-y-3">
                 <h2 className="text-lg font-medium">Workflow progress</h2>
@@ -134,7 +190,7 @@ export default function Show({ approval, canAct, routes = [], members }: Props) 
                                 {step.step_order === approval.current_step && approval.status === 'pending' ? ' · Current' : ''}
                             </h3>
                             <p className="text-muted-foreground mt-1 text-sm">
-                                {step.approver_type === 'role' ? `Role: ${step.approver_id}` : `User ID: ${step.approver_id}`}
+                                {step.approvers || step.approver_id}
                                 {step.require_all ? ' · All must approve' : ' · Any may approve'}
                             </p>
                             {(step.min_amount || step.max_amount) && (

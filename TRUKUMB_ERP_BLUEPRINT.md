@@ -561,6 +561,7 @@ Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not 
   - [x] Type a new customer on an invoice or quotation (saved for next time); invoice lines from products or typed freely (2 Dec 2026)
   - [x] Requisition form without cost center, currency or line description; company currency used (2 Dec 2026)
   - [x] Company currency used across company forms (no pickers); quotation lines pick a product or type freely (2 Dec 2026)
+  - [x] Two decimal places across pages; approvers see requisition items; requisition form and page redesigned (2 Dec 2026)
   - [x] Sales: leads, opportunities, quotations with approval, sales orders, delivery from stock, invoice from what was delivered
     - [x] Quotations: list with search and status tabs, multi-line quotation form with live totals, quotation page, branded PDF, email to the customer
     - [x] Quotation actions: edit a draft, duplicate, cancel (withdraws a pending approval), delete (only quotations with no approval or order history), with buttons on the list and the quotation page
@@ -659,6 +660,8 @@ Found while reviewing the code on 22 November 2026, most valuable first.
 ---
 
 ## 18. Change log
+
+- **2 Dec 2026 — Two decimal places, approvers see the items, new requisition design.** Every page now shows amounts, quantities and prices with two decimal places: `TwoDecimalResponseFactory` (bound in `AppServiceProvider`) rounds 3–4 place decimal strings in Inertia props to two, while the database keeps four for calculations; exchange rates keep their longer precision. The printed requisition also uses two places. The approval page for a requisition now shows what was requested — type, department, required-by date, project, budget, justification and the same line-item table the requester sees (shared `RequisitionLines` component) — names the approvers of each step instead of user IDs, and labels the submitted context in plain words. The requisition form and page have a new look: navy hero with a live running total, type chips with icons, priority buttons, numbered step cards, item cards, a sticky summary, a progress track (drafted → in approval → decision → fulfilled), detail tiles and a drop zone for documents. The form now also offers the optional Project and Budget, and required-by dates read as dates (the edit form no longer loses them).
 
 - **2 Dec 2026 — One currency per company.** Company forms no longer offer a currency picker: invoices, quotations, customers, recurring invoices, vendors, RFQs, blanket orders, landed costs, vendor price lists, manual journal entries, HR contracts and requisitions are saved in the currency set in company settings. `CompanyCurrency` (called from `ResolveActiveCompany`) fills it in on those saves whatever the browser sends. Documents that follow another keep that document's currency: a vendor bill its purchase order's, a credit note its invoice's, an invoice payment its invoice's. Bank accounts and fund requests keep their own currency. Quotation lines now use the same single item box as invoices: pick a product or type the item.
 

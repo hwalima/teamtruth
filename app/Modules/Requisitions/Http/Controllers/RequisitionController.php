@@ -210,6 +210,7 @@ class RequisitionController extends Controller
 
         return Inertia::render('Erp/Requisitions/Form', [
             'requisition' => null,
+            'currency' => $company->default_currency ?: 'USD',
             'types' => app(RequisitionTypeService::class)->options($company),
             'projects' => Project::query()
                 ->where('workspace_id', $company->workspace_id ?? 0)
@@ -260,6 +261,7 @@ class RequisitionController extends Controller
                     'required_by', 'priority', 'justification', 'currency_code', 'estimated_total',
                     'submitted_at', 'created_at', 'project_id', 'budget_id',
                 ]),
+                'required_by' => $requisition->required_by?->format('Y-m-d'),
                 'type_label' => $requisition->typeLabel(),
                 'requester' => $requisition->requester->only(['id', 'name', 'email']),
                 'project' => $requisition->project ? ['id' => $requisition->project->id, 'title' => $requisition->project->title] : null,
@@ -299,10 +301,12 @@ class RequisitionController extends Controller
                     'required_by', 'priority', 'justification', 'currency_code',
                     'project_id', 'budget_id',
                 ]),
+                'required_by' => $requisition->required_by?->format('Y-m-d'),
                 'lines' => $requisition->lines->map(fn ($line): array => $line->only([
                     'item', 'description', 'quantity', 'unit', 'estimated_unit_price', 'gl_account', 'budget_line',
                 ])),
             ],
+            'currency' => $requisition->currency_code,
             'types' => app(RequisitionTypeService::class)->options($requisition->company, $requisition->requisition_type),
             'projects' => Project::query()
                 ->where('workspace_id', $requisition->company->workspace_id ?? 0)

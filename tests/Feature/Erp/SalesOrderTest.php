@@ -81,11 +81,11 @@ test('the order page lists lines with stock on hand to deliver from', function (
     $this->get(route('erp.sales.orders.show', $order))->assertOk()
         ->assertInertia(fn ($page) => $page->component('Erp/Sales/Orders/Show')
             ->where('order.lines.0.needs_delivery', true)
-            ->where('order.lines.0.to_deliver', '10.0000')
+            ->where('order.lines.0.to_deliver', '10.00')
             ->where('order.lines.0.stock.0.location_id', $this->store->id)
-            ->where('order.lines.0.stock.0.quantity', '20.0000')
+            ->where('order.lines.0.stock.0.quantity', '20.00')
             ->where('order.lines.1.needs_delivery', false)
-            ->where('order.lines.1.to_invoice', '1.0000'));
+            ->where('order.lines.1.to_invoice', '1.00'));
 });
 
 test('goods are delivered in parts, taking stock out, and the order follows', function () {

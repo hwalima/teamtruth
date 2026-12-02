@@ -193,6 +193,20 @@ test('submitted requisitions progress through approval and adopt the decision st
     $approval = $requisition->approvalRequests()->firstOrFail();
     expect($approval->status)->toBe(ApprovalStatus::Pending);
 
+    // The approver sees the same items the requester entered, at two decimal places.
+    $this->actingAs($approver)->withSession(['active_erp_company_id' => $company->id])
+        ->get(route('erp.approvals.show', $approval))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('Erp/Approvals/Show')
+            ->where('approval.document.details.type_label', 'Purchase')
+            ->where('approval.document.details.justification', 'Office supplies.')
+            ->where('approval.document.details.estimated_total', '10.00')
+            ->where('approval.document.details.lines.0.item', 'Paper')
+            ->where('approval.document.details.lines.0.quantity', '1.00')
+            ->where('approval.document.details.lines.0.estimated_unit_price', '10.00')
+            ->where('approval.workflow.steps.0.approvers', 'Finance'));
+
     $this->actingAs($approver)->withSession(['active_erp_company_id' => $company->id])
         ->post(route('erp.approvals.act', $approval), [
             'action' => ApprovalActionType::Approve->value,

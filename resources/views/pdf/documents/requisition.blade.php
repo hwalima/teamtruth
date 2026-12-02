@@ -101,9 +101,9 @@
                             <br><small style="color: #64748b;">{{ $line->gl_account ? 'GL '.$line->gl_account : '' }}{{ $line->gl_account && $line->budget_line ? ' · ' : '' }}{{ $line->budget_line ? 'Budget '.$line->budget_line : '' }}</small>
                         @endif
                     </td>
-                    <td class="number">{{ $line->quantity }} {{ $line->unit }}</td>
-                    <td class="number">{{ $document->currency_code }} {{ $line->estimated_unit_price }}</td>
-                    <td class="number">{{ $document->currency_code }} {{ $line->estimated_total }}</td>
+                    <td class="number">{{ rtrim(rtrim(number_format((float) $line->quantity, 2, '.', ','), '0'), '.') }} {{ $line->unit }}</td>
+                    <td class="number">{{ $document->currency_code }} {{ number_format((float) $line->estimated_unit_price, 2) }}</td>
+                    <td class="number">{{ $document->currency_code }} {{ number_format((float) $line->estimated_total, 2) }}</td>
                 </tr>
             @endforeach
         </tbody>
@@ -111,7 +111,7 @@
     <table class="requisition-total">
         <tr>
             <td style="text-align: right;">ESTIMATED TOTAL</td>
-            <td class="amount" style="width: 35%;">{{ $document->currency_code }} {{ $document->estimated_total }}</td>
+            <td class="amount" style="width: 35%;">{{ $document->currency_code }} {{ number_format((float) $document->estimated_total, 2) }}</td>
         </tr>
     </table>
     @isset($approvalTrail)

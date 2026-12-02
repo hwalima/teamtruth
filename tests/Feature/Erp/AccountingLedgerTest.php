@@ -242,13 +242,13 @@ test('trial balance reports posted account balances as of the selected date', fu
             ->component('Erp/Accounting/Index')
             ->where('trialBalance.asOf', '2026-06-30')
             ->where('trialBalance.rows.0.code', '1000')
-            ->where('trialBalance.rows.0.debit', '100.0000')
-            ->where('trialBalance.rows.0.credit', '0.0000')
+            ->where('trialBalance.rows.0.debit', '100.00')
+            ->where('trialBalance.rows.0.credit', '0.00')
             ->where('trialBalance.rows.1.code', '3000')
-            ->where('trialBalance.rows.1.debit', '0.0000')
-            ->where('trialBalance.rows.1.credit', '100.0000')
-            ->where('trialBalance.totalDebit', '100.0000')
-            ->where('trialBalance.totalCredit', '100.0000'));
+            ->where('trialBalance.rows.1.debit', '0.00')
+            ->where('trialBalance.rows.1.credit', '100.00')
+            ->where('trialBalance.totalDebit', '100.00')
+            ->where('trialBalance.totalCredit', '100.00'));
 });
 
 test('trial balance report can be downloaded as CSV and PDF', function () {
@@ -355,13 +355,13 @@ test('general ledger shows opening and running balances for the selected account
             ->where('generalLedger.to', '2026-03-31')
             ->where('generalLedger.accountId', $cash->id)
             ->has('generalLedger.accounts', 1)
-            ->where('generalLedger.accounts.0.openingBalance', '50.0000')
-            ->where('generalLedger.accounts.0.debitTotal', '100.0000')
-            ->where('generalLedger.accounts.0.creditTotal', '20.0000')
-            ->where('generalLedger.accounts.0.closingBalance', '130.0000')
+            ->where('generalLedger.accounts.0.openingBalance', '50.00')
+            ->where('generalLedger.accounts.0.debitTotal', '100.00')
+            ->where('generalLedger.accounts.0.creditTotal', '20.00')
+            ->where('generalLedger.accounts.0.closingBalance', '130.00')
             ->has('generalLedger.accounts.0.lines', 2)
-            ->where('generalLedger.accounts.0.lines.0.balance', '150.0000')
-            ->where('generalLedger.accounts.0.lines.1.balance', '130.0000'));
+            ->where('generalLedger.accounts.0.lines.0.balance', '150.00')
+            ->where('generalLedger.accounts.0.lines.1.balance', '130.00'));
 
     $this->get(route('erp.accounting.index', [
         'ledger_from' => '2026-03-01',
@@ -370,10 +370,10 @@ test('general ledger shows opening and running balances for the selected account
     ]))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
-            ->where('generalLedger.accounts.0.openingBalance', '-50.0000')
-            ->where('generalLedger.accounts.0.closingBalance', '-130.0000')
-            ->where('generalLedger.accounts.0.lines.0.balance', '-150.0000')
-            ->where('generalLedger.accounts.0.lines.1.balance', '-130.0000'));
+            ->where('generalLedger.accounts.0.openingBalance', '-50.00')
+            ->where('generalLedger.accounts.0.closingBalance', '-130.00')
+            ->where('generalLedger.accounts.0.lines.0.balance', '-150.00')
+            ->where('generalLedger.accounts.0.lines.1.balance', '-130.00'));
 });
 
 test('profit and loss reports posted income and expenses for the selected date range', function () {
@@ -426,13 +426,13 @@ test('profit and loss reports posted income and expenses for the selected date r
             ->where('profitAndLoss.to', '2026-07-31')
             ->has('profitAndLoss.income', 1)
             ->where('profitAndLoss.income.0.code', '4000')
-            ->where('profitAndLoss.income.0.amount', '100.0000')
+            ->where('profitAndLoss.income.0.amount', '100.00')
             ->has('profitAndLoss.expenses', 1)
             ->where('profitAndLoss.expenses.0.code', '5000')
-            ->where('profitAndLoss.expenses.0.amount', '30.0000')
-            ->where('profitAndLoss.incomeTotal', '100.0000')
-            ->where('profitAndLoss.expenseTotal', '30.0000')
-            ->where('profitAndLoss.netProfit', '70.0000'));
+            ->where('profitAndLoss.expenses.0.amount', '30.00')
+            ->where('profitAndLoss.incomeTotal', '100.00')
+            ->where('profitAndLoss.expenseTotal', '30.00')
+            ->where('profitAndLoss.netProfit', '70.00'));
 });
 
 test('manual journal entries are posted in the company currency, whatever the form sends', function () {
