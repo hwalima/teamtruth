@@ -517,7 +517,7 @@ For each subsidiary, collect before go-live:
 
 ## 14. Progress Tracker
 
-_Last reviewed: 2 December 2026. 342 automated tests pass._
+_Last reviewed: 2 December 2026. 347 automated tests pass._
 
 Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not started
 
@@ -557,6 +557,7 @@ Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not 
   - [x] Group approval maps: draw a map once, use it in other companies as linked copies and send later changes to them (2 Dec 2026)
   - [x] Requisition form: GL account and budget line removed from each line (2 Dec 2026)
   - [x] Requisition register filters, PDF/CSV export with totals, print at any stage, personal signatures (2 Dec 2026)
+  - [x] Quotes / invoices / receipts overview, numbered branded receipts, receipts list, quotation date filter (2 Dec 2026)
   - [x] Sales: leads, opportunities, quotations with approval, sales orders, delivery from stock, invoice from what was delivered
     - [x] Quotations: list with search and status tabs, multi-line quotation form with live totals, quotation page, branded PDF, email to the customer
     - [x] Quotation actions: edit a draft, duplicate, cancel (withdraws a pending approval), delete (only quotations with no approval or order history), with buttons on the list and the quotation page
@@ -655,6 +656,13 @@ Found while reviewing the code on 22 November 2026, most valuable first.
 ---
 
 ## 18. Change log
+
+### 2 December 2026 — Quotes, invoices and receipts overview; printable receipts
+
+- **Overview** (Finance → Receivables → Overview, `erp.invoicing.overview`): for this month, last month, this year, all time or chosen dates, three figures per currency: quoted (count, value, how many became orders; only for people with `erp.sales.view`), invoiced (issued invoices, drafts and cancelled excluded, with what is still owed) and received (receipts). Quick New quotation / New invoice buttons and the latest invoices and receipts.
+- **Receipts.** Every cash payment on an invoice gets a receipt number (`inv_invoice_payments.receipt_number`, sequence `{CODE}/RCT/{year}/00001`); payments recorded earlier are numbered the first time receipts are opened. Credit-note allocations are not receipts. Receipts list (search receipt, invoice, customer or reference; date range; method; totals per currency) and a branded receipt PDF (amount received, invoice total, balance still due, "Received by" with the recorder's personal signature). Print receipt button on each payment of an invoice; this also fixes the payment cards, which read fields payments do not have.
+- **Quotation list** filters by the date raised (from/to).
+- **Signatories** linked to a member with no image of their own now print that member's personal signature.
 
 ### 2 December 2026 — Requisition register, printing and personal signatures
 

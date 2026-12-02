@@ -420,7 +420,9 @@ export function useNavigation() {
                     icon: FileCheck,
                     group: t('Finance'),
                     children: [
+                        { title: t('Overview'), href: route('erp.invoicing.overview') },
                         { title: t('Invoices'), href: route('erp.invoicing.index') },
+                        { title: t('Receipts'), href: route('erp.invoicing.receipts.index') },
                         { title: t('Credit Notes'), href: route('erp.invoicing.credit-notes.index') },
                         { title: t('Recurring Invoices'), href: route('erp.invoicing.recurring.index') },
                         { title: t('Customer Statements'), href: route('erp.invoicing.statements.index') },

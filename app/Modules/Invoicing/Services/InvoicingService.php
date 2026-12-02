@@ -14,11 +14,11 @@ use App\Modules\Invoicing\Events\InvoicePosted;
 use App\Modules\Invoicing\Models\CreditNote;
 use App\Modules\Invoicing\Models\CreditNoteLine;
 use App\Modules\Invoicing\Models\Customer;
+use App\Modules\Invoicing\Models\FiscalDocument;
 use App\Modules\Invoicing\Models\Invoice;
 use App\Modules\Invoicing\Models\InvoiceLine;
 use App\Modules\Invoicing\Models\InvoicePayment;
 use App\Modules\Invoicing\Models\RecurringInvoice;
-use App\Modules\Invoicing\Models\FiscalDocument;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
@@ -303,6 +303,7 @@ class InvoicingService
             $payment = InvoicePayment::query()->create([
                 'company_id' => $company->id,
                 'invoice_id' => $invoice->id,
+                'receipt_number' => $this->sequenceService->next($company, 'receipt'),
                 'payment_date' => $data['payment_date'],
                 'currency_code' => $currencyCode,
                 'exchange_rate' => $exchangeRate,
@@ -367,7 +368,7 @@ class InvoicingService
                 'amount' => $amount,
                 'base_amount' => $baseAmount,
                 'payment_method' => 'credit_note',
-                'reference' => 'CN: ' . $creditNote->document_number,
+                'reference' => 'CN: '.$creditNote->document_number,
                 'notes' => 'Credit note application',
                 'created_by' => $actor->id,
             ]);

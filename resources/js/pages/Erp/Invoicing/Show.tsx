@@ -31,13 +31,14 @@ type Line = {
 };
 type Payment = {
     id: number;
-    document_number: string;
-    status: string;
+    receipt_number: string | null;
+    credit_note_id: number | null;
     currency_code: string;
     amount: string;
     payment_date: string;
     payment_method: string | null;
     reference: string | null;
+    notes?: string | null;
     journal_entry: { id: number; document_number: string } | null;
 };
 type CreditNote = {
@@ -418,19 +419,26 @@ export default function InvoicingShow(props: Props) {
                                     <article key={payment.id} className="space-y-2 rounded-md border p-3">
                                         <header className="flex flex-wrap justify-between gap-2">
                                             <div>
-                                                <h3 className="font-medium">{payment.document_number}</h3>
+                                                <h3 className="font-medium">
+                                                    {payment.credit_note_id ? 'Credit note applied' : (payment.receipt_number ?? 'Payment')}
+                                                </h3>
                                                 <p className="text-muted-foreground text-sm">
                                                     {formatDay(payment.payment_date)} · {payment.payment_method ?? '—'}{' '}
                                                     {payment.reference ? `· Ref: ${payment.reference}` : ''}
                                                 </p>
                                             </div>
-                                            <div className="flex flex-wrap gap-3 text-sm">
-                                                <span
-                                                    className={`rounded px-2 py-1 text-xs ${statusColors[payment.status] ?? 'bg-gray-100 text-gray-800'}`}
-                                                >
-                                                    {payment.status.replaceAll('_', ' ')}
-                                                </span>
+                                            <div className="flex flex-wrap items-center gap-3 text-sm">
                                                 <span className="font-medium">{formatCurrency(payment.currency_code, payment.amount)}</span>
+                                                {!payment.credit_note_id && (
+                                                    <a
+                                                        href={route('erp.invoicing.receipts.pdf', payment.id)}
+                                                        target="_blank"
+                                                        rel="noopener"
+                                                        className="rounded-md border px-3 py-1 text-xs font-medium"
+                                                    >
+                                                        Print receipt
+                                                    </a>
+                                                )}
                                                 {payment.journal_entry && (
                                                     <a href={route('erp.accounting.index')} className="text-primary text-xs underline">
                                                         Journal: {payment.journal_entry.document_number}

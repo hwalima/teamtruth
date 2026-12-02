@@ -45,6 +45,7 @@ class SequenceService
             'invoice' => 'INV',
             'purchase_order' => 'PO',
             'requisition' => 'REQ',
+            'receipt' => 'RCT',
             'journal_entry' => 'JE',
             default => strtoupper($documentType),
         };

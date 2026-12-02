@@ -151,6 +151,7 @@ use App\Modules\Inventory\Http\Controllers\InventorySetupController;
 use App\Modules\Inventory\Http\Controllers\StockMovementController;
 use App\Modules\Inventory\Http\Controllers\StockReportExportController;
 use App\Modules\Inventory\Http\Controllers\StockValuationController;
+use App\Modules\Invoicing\Http\Controllers\BillingController;
 use App\Modules\Invoicing\Http\Controllers\CreditNoteController;
 use App\Modules\Invoicing\Http\Controllers\CustomerController;
 use App\Modules\Invoicing\Http\Controllers\CustomerStatementController;
@@ -590,6 +591,18 @@ Route::middleware(['auth', 'verified'])->prefix('erp')->name('erp.')->group(func
             Route::post('/', [InvoicingController::class, 'store'])
                 ->middleware('erp.permission:erp.invoicing.manage')
                 ->name('store');
+
+            // Overview of quotes, invoices and receipts, and the receipts themselves
+            Route::get('overview', [BillingController::class, 'overview'])
+                ->middleware('erp.permission:erp.invoicing.view')
+                ->name('overview');
+            Route::get('receipts', [BillingController::class, 'receipts'])
+                ->middleware('erp.permission:erp.invoicing.view')
+                ->name('receipts.index');
+            Route::get('receipts/{payment}/pdf', [BillingController::class, 'receiptPdf'])
+                ->whereNumber('payment')
+                ->middleware('erp.permission:erp.invoicing.view')
+                ->name('receipts.pdf');
 
             // {invoice} is numeric only, so it cannot swallow sibling pages
             // such as credit-notes, recurring, customers, payment-terms, statements.

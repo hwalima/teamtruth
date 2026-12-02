@@ -3,8 +3,8 @@
 namespace App\Modules\Invoicing\Models;
 
 use App\Modules\Accounting\Models\JournalEntry;
-use App\Modules\Core\Models\Concerns\BelongsToCompany;
 use App\Modules\Core\Models\Company;
+use App\Modules\Core\Models\Concerns\BelongsToCompany;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphOne;
@@ -19,6 +19,7 @@ class InvoicePayment extends Model
         'company_id',
         'invoice_id',
         'credit_note_id',
+        'receipt_number',
         'payment_date',
         'currency_code',
         'exchange_rate',

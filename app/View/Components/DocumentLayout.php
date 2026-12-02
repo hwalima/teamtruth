@@ -2,6 +2,8 @@
 
 namespace App\View\Components;
 
+use App\Http\Controllers\Settings\SignatureController;
+use App\Models\User;
 use App\Modules\Core\Models\Company;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection;
@@ -38,7 +40,10 @@ class DocumentLayout extends Component
             ->filter(fn ($signatory): bool => $signatory->applies_to_document_type === null
                 || $signatory->applies_to_document_type === $this->documentType)
             ->map(function ($signatory): object {
-                $signatory->signature_data_uri = $this->imageDataUri($signatory->signature_image_path);
+                // A signatory linked to a member, with no image of their own here, uses that member's personal signature.
+                $signatory->signature_data_uri = $signatory->signature_image_path
+                    ? $this->imageDataUri($signatory->signature_image_path)
+                    : ($signatory->user_id ? $this->imageDataUri(User::query()->whereKey($signatory->user_id)->value('signature_path'), SignatureController::DISK) : null);
 
                 return $signatory;
             })

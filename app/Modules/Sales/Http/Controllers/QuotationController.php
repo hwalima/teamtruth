@@ -45,8 +45,14 @@ class QuotationController extends Controller
             ->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status')
             ->map(fn ($total) => (int) $total);
 
+        $date = fn ($value) => is_string($value) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) ? $value : '';
+        $from = $date($request->query('from'));
+        $to = $date($request->query('to'));
+
         $quotations = Quotation::query()->where('company_id', $company->id)
             ->when($status !== 'all', fn ($query) => $query->where('status', $status))
+            ->when($from !== '', fn ($query) => $query->whereDate('created_at', '>=', $from))
+            ->when($to !== '', fn ($query) => $query->whereDate('created_at', '<=', $to))
             ->when($search !== '', fn ($query) => $query->where(fn ($query) => $query
                 ->where('document_number', 'like', "%{$search}%")
                 ->orWhereHas('customer', fn ($customer) => $customer->where('name', 'like', "%{$search}%")->orWhere('code', 'like', "%{$search}%"))))
@@ -74,7 +80,7 @@ class QuotationController extends Controller
         return Inertia::render('Erp/Sales/Quotations/Index', [
             'company' => $company->only(['id', 'code', 'name', 'default_currency']),
             'quotations' => $quotations,
-            'filters' => ['search' => $search, 'status' => $status],
+            'filters' => ['search' => $search, 'status' => $status, 'from' => $from, 'to' => $to],
             'counts' => collect(self::STATUSES)->mapWithKeys(fn ($key) => [$key => $counts[$key] ?? 0]),
             'canManage' => $this->allowsErpPermission('erp.sales.manage'),
         ]);

@@ -25,7 +25,7 @@ type Quotation = {
 type Props = {
     company: { id: number; code: string; name: string };
     quotations: Paginated<Quotation> & { from: number | null; to: number | null };
-    filters: { search: string; status: Status | 'all' };
+    filters: { search: string; status: Status | 'all'; from: string; to: string };
     counts: Record<Status, number>;
     canManage: boolean;
 };
@@ -37,7 +37,12 @@ export default function QuotationsIndex({ company, quotations, filters, counts, 
         const next = { ...filters, ...params };
         router.get(
             route('erp.sales.quotations.index'),
-            { ...(next.search ? { search: next.search } : {}), ...(next.status !== 'all' ? { status: next.status } : {}) },
+            {
+                ...(next.search ? { search: next.search } : {}),
+                ...(next.status !== 'all' ? { status: next.status } : {}),
+                ...(next.from ? { from: next.from } : {}),
+                ...(next.to ? { to: next.to } : {}),
+            },
             { preserveState: true, preserveScroll: true },
         );
     };
@@ -95,7 +100,23 @@ export default function QuotationsIndex({ company, quotations, filters, counts, 
                         ))}
                     </div>
                 </div>
-                <form onSubmit={submitSearch} className="flex w-full gap-2 sm:w-auto">
+                <form onSubmit={submitSearch} className="flex w-full flex-wrap gap-2 sm:w-auto">
+                    <input
+                        type="date"
+                        value={filters.from}
+                        onChange={(e) => go({ from: e.target.value })}
+                        aria-label="Created from"
+                        title="Created from"
+                        className={`${inputClass} w-auto`}
+                    />
+                    <input
+                        type="date"
+                        value={filters.to}
+                        onChange={(e) => go({ to: e.target.value })}
+                        aria-label="Created to"
+                        title="Created to"
+                        className={`${inputClass} w-auto`}
+                    />
                     <input
                         type="search"
                         value={search}
@@ -178,7 +199,8 @@ export default function QuotationsIndex({ company, quotations, filters, counts, 
                                                     {quotation.document_number}
                                                 </Link>
                                                 <div className="text-muted-foreground text-xs">
-                                                    {formatDate(quotation.created_at)} · {quotation.lines_count} {quotation.lines_count === 1 ? 'line' : 'lines'}
+                                                    {formatDate(quotation.created_at)} · {quotation.lines_count}{' '}
+                                                    {quotation.lines_count === 1 ? 'line' : 'lines'}
                                                 </div>
                                             </td>
                                             <td className="px-4 py-3">
@@ -189,7 +211,10 @@ export default function QuotationsIndex({ company, quotations, filters, counts, 
                                                 <div className="flex flex-wrap items-center gap-2">
                                                     <StatusBadge value={quotation.status} label={QUOTATION_STATUS_LABELS[quotation.status]} />
                                                     {quotation.sent_at && (
-                                                        <span className="text-muted-foreground inline-flex items-center gap-1 text-xs" title="Emailed to the customer">
+                                                        <span
+                                                            className="text-muted-foreground inline-flex items-center gap-1 text-xs"
+                                                            title="Emailed to the customer"
+                                                        >
                                                             <Mail className="size-3" /> Sent
                                                         </span>
                                                     )}
@@ -199,7 +224,9 @@ export default function QuotationsIndex({ company, quotations, filters, counts, 
                                                 {formatDate(quotation.valid_until)}
                                                 {expired && <div className="text-xs">Expired</div>}
                                             </td>
-                                            <td className="px-4 py-3 text-right font-medium tabular-nums">{money(quotation.currency_code, quotation.total)}</td>
+                                            <td className="px-4 py-3 text-right font-medium tabular-nums">
+                                                {money(quotation.currency_code, quotation.total)}
+                                            </td>
                                             <td className="px-4 py-3">
                                                 <QuotationActions quotation={quotation} canManage={canManage} showView />
                                             </td>
