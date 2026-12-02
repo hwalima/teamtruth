@@ -66,12 +66,12 @@
         </tr>
         <tr>
             <td><span class="requisition-label">Department</span><span class="requisition-value">{{ $document->department ?: '—' }}</span></td>
-            <td><span class="requisition-label">Cost center</span><span class="requisition-value">{{ $document->cost_center ?: '—' }}</span></td>
+            <td><span class="requisition-label">Required by</span><span class="requisition-value">{{ $document->required_by?->format('d F Y') ?: 'Not specified' }}</span></td>
             <td><span class="requisition-label">Budget</span><span class="requisition-value">{{ $document->budget->name ?? ($document->budget->code ?? '—') }}</span></td>
         </tr>
         <tr>
-            <td><span class="requisition-label">Required by</span><span class="requisition-value">{{ $document->required_by?->format('d F Y') ?: 'Not specified' }}</span></td>
             <td><span class="requisition-label">Priority</span><span class="requisition-value">{{ ucfirst($document->priority) }}</span></td>
+            <td><span class="requisition-label">Currency</span><span class="requisition-value">{{ $document->currency_code }}</span></td>
             <td></td>
         </tr>
     </table>

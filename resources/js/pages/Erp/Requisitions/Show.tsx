@@ -143,7 +143,6 @@ export default function Show({ requisition, canEdit, canSubmit, canCancel }: Pro
             <section className="grid gap-4 rounded-md border p-4 sm:grid-cols-2 lg:grid-cols-3">
                 <Info label="Requester" value={requisition.requester.name} />
                 <Info label="Department" value={requisition.department} />
-                <Info label="Cost center" value={requisition.cost_center} />
                 <Info label="Priority" value={requisition.priority} />
                 <Info label="Required by" value={requisition.required_by} />
                 <Info label="Estimated total" value={`${requisition.currency_code} ${requisition.estimated_total}`} />

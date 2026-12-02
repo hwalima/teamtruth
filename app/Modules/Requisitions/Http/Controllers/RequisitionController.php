@@ -3,7 +3,6 @@
 namespace App\Modules\Requisitions\Http\Controllers;
 
 use App\Http\Controllers\Controller;
-use App\Models\Currency;
 use App\Models\Project;
 use App\Models\User;
 use App\Modules\Core\Models\Company;
@@ -212,7 +211,6 @@ class RequisitionController extends Controller
         return Inertia::render('Erp/Requisitions/Form', [
             'requisition' => null,
             'types' => app(RequisitionTypeService::class)->options($company),
-            'currencies' => Currency::query()->orderBy('code')->get(['code', 'name']),
             'projects' => Project::query()
                 ->where('workspace_id', $company->workspace_id ?? 0)
                 ->whereNotIn('status', ['completed', 'cancelled', 'archived'])
@@ -234,6 +232,8 @@ class RequisitionController extends Controller
         $this->assertActiveMember($request->user(), $company);
         $validated = $this->validateRequisition($request, $company);
         $attributes = $this->attributes($validated);
+        // Requisitions are raised in the company's own currency.
+        $attributes['currency_code'] = $company->default_currency ?: 'USD';
         $attributes['project_id'] = $validated['project_id'] ?? null;
         $attributes['budget_id'] = $validated['budget_id'] ?? null;
         $requisition = $service->createDraft(
@@ -295,7 +295,7 @@ class RequisitionController extends Controller
         return Inertia::render('Erp/Requisitions/Form', [
             'requisition' => [
                 ...$requisition->only([
-                    'id', 'document_number', 'requisition_type', 'department', 'cost_center',
+                    'id', 'document_number', 'requisition_type', 'department',
                     'required_by', 'priority', 'justification', 'currency_code',
                     'project_id', 'budget_id',
                 ]),
@@ -304,7 +304,6 @@ class RequisitionController extends Controller
                 ])),
             ],
             'types' => app(RequisitionTypeService::class)->options($requisition->company, $requisition->requisition_type),
-            'currencies' => Currency::query()->orderBy('code')->get(['code', 'name']),
             'projects' => Project::query()
                 ->where('workspace_id', $requisition->company->workspace_id ?? 0)
                 ->whereNotIn('status', ['completed', 'cancelled', 'archived'])
@@ -419,11 +418,9 @@ class RequisitionController extends Controller
         return $request->validate([
             'requisition_type' => ['required', Rule::in(array_keys(app(RequisitionTypeService::class)->options($company, $keepType)))],
             'department' => ['nullable', 'string', 'max:120'],
-            'cost_center' => ['nullable', 'string', 'max:120'],
             'required_by' => ['nullable', 'date', 'after_or_equal:today'],
             'priority' => ['required', Rule::in(['low', 'normal', 'high', 'urgent'])],
             'justification' => ['required', 'string', 'max:10000'],
-            'currency_code' => ['required', 'string', 'size:3', Rule::exists('currencies', 'code')],
             'project_id' => ['nullable', 'integer', Rule::exists('projects', 'id')],
             'budget_id' => ['nullable', 'integer', Rule::exists('erp_budgets', 'id')],
             'lines' => ['required', 'array', 'min:1', 'max:50'],
@@ -441,8 +438,8 @@ class RequisitionController extends Controller
     {
         return collect($validated)
             ->only([
-                'requisition_type', 'department', 'cost_center', 'required_by',
-                'priority', 'justification', 'currency_code',
+                'requisition_type', 'department', 'required_by',
+                'priority', 'justification',
             ])
             ->all();
     }

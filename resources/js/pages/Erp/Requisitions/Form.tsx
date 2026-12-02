@@ -17,18 +17,15 @@ type Requisition = {
     document_number: string;
     requisition_type: string;
     department: string | null;
-    cost_center: string | null;
     required_by: string | null;
     priority: string;
     justification: string;
-    currency_code: string;
     lines: Line[];
 };
 
 type Props = {
     requisition: Requisition | null;
     types: Record<string, string>;
-    currencies: Array<{ code: string; name: string }>;
 };
 
 const blankLine = (): Line => ({
@@ -41,15 +38,13 @@ const blankLine = (): Line => ({
     budget_line: '',
 });
 
-export default function Form({ requisition, types, currencies }: Props) {
+export default function Form({ requisition, types }: Props) {
     const form = useForm({
         requisition_type: requisition?.requisition_type ?? ('purchase' in types ? 'purchase' : (Object.keys(types)[0] ?? '')),
         department: requisition?.department ?? '',
-        cost_center: requisition?.cost_center ?? '',
         required_by: requisition?.required_by ?? '',
         priority: requisition?.priority ?? 'normal',
         justification: requisition?.justification ?? '',
-        currency_code: requisition?.currency_code ?? currencies[0]?.code ?? 'USD',
         lines: requisition?.lines.length ? requisition.lines : [blankLine()],
     });
     const errors = form.errors as Record<string, string>;
@@ -121,15 +116,6 @@ export default function Form({ requisition, types, currencies }: Props) {
                         />
                     </label>
                     <label className="grid gap-1 text-sm">
-                        Cost center
-                        <input
-                            maxLength={120}
-                            value={form.data.cost_center}
-                            onChange={(event) => form.setData('cost_center', event.target.value)}
-                            className="bg-background rounded-md border px-3 py-2"
-                        />
-                    </label>
-                    <label className="grid gap-1 text-sm">
                         Required by
                         <input
                             type="date"
@@ -138,22 +124,6 @@ export default function Form({ requisition, types, currencies }: Props) {
                             className="bg-background rounded-md border px-3 py-2"
                         />
                         {errors.required_by && <span className="text-destructive">{errors.required_by}</span>}
-                    </label>
-                    <label className="grid gap-1 text-sm">
-                        Currency
-                        <select
-                            required
-                            value={form.data.currency_code}
-                            onChange={(event) => form.setData('currency_code', event.target.value)}
-                            className="bg-background rounded-md border px-3 py-2"
-                        >
-                            {currencies.map((currency) => (
-                                <option key={currency.code} value={currency.code}>
-                                    {currency.code} — {currency.name}
-                                </option>
-                            ))}
-                        </select>
-                        {errors.currency_code && <span className="text-destructive">{errors.currency_code}</span>}
                     </label>
                     <label className="grid gap-1 text-sm sm:col-span-2">
                         Justification
@@ -231,15 +201,6 @@ export default function Form({ requisition, types, currencies }: Props) {
                                     step="0.0001"
                                     value={line.estimated_unit_price}
                                     onChange={(event) => updateLine(index, 'estimated_unit_price', event.target.value)}
-                                    className="bg-background rounded-md border px-3 py-2"
-                                />
-                            </label>
-                            <label className="grid gap-1 text-sm sm:col-span-2 lg:col-span-3">
-                                Description
-                                <input
-                                    maxLength={2000}
-                                    value={line.description}
-                                    onChange={(event) => updateLine(index, 'description', event.target.value)}
                                     className="bg-background rounded-md border px-3 py-2"
                                 />
                             </label>

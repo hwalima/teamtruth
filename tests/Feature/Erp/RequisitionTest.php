@@ -1,7 +1,6 @@
 <?php
 
 use App\Models\Currency;
-use App\Models\Permission;
 use App\Models\User;
 use App\Modules\Core\Enums\ApprovalActionType;
 use App\Modules\Core\Enums\ApprovalStatus;
@@ -44,15 +43,12 @@ test('company members can create requisitions with accurate line totals', functi
         ->post(route('erp.requisitions.store'), [
             'requisition_type' => 'purchase',
             'department' => 'Finance',
-            'cost_center' => 'HQ',
             'required_by' => now()->addWeek()->toDateString(),
             'priority' => 'normal',
             'justification' => 'Replace damaged equipment.',
-            'currency_code' => 'USD',
             'lines' => [
                 [
                     'item' => 'Paper',
-                    'description' => '',
                     'quantity' => '0.1',
                     'unit' => 'box',
                     'estimated_unit_price' => '0.1',
@@ -61,7 +57,6 @@ test('company members can create requisitions with accurate line totals', functi
                 ],
                 [
                     'item' => 'Printer',
-                    'description' => '',
                     'quantity' => '2.5',
                     'unit' => 'each',
                     'estimated_unit_price' => '3.10',
@@ -79,6 +74,26 @@ test('company members can create requisitions with accurate line totals', functi
         ->and($requisition->estimated_total)->toBe('7.7600')
         ->and($requisition->lines[0]->estimated_total)->toBe('0.0100')
         ->and($requisition->lines[1]->estimated_total)->toBe('7.7500');
+});
+
+test('a requisition is raised in the company default currency, whatever the form sends', function () {
+    $requester = User::factory()->create();
+    $company = createRequisitionCompany('REQ-Z', $requester);
+    $company->update(['default_currency' => 'ZWG']);
+    setRequisitionCompany($company);
+
+    $this->actingAs($requester)
+        ->withSession(['active_erp_company_id' => $company->id])
+        ->post(route('erp.requisitions.store'), [
+            'requisition_type' => 'purchase',
+            'priority' => 'normal',
+            'justification' => 'Stationery for the site office.',
+            'currency_code' => 'USD',
+            'lines' => [['item' => 'Pens', 'quantity' => '10', 'unit' => 'each', 'estimated_unit_price' => '1']],
+        ])
+        ->assertSessionHasNoErrors();
+
+    expect(Requisition::query()->sole()->currency_code)->toBe('ZWG');
 });
 
 test('requisitions are isolated by company and only visible to the requester or company managers', function () {
