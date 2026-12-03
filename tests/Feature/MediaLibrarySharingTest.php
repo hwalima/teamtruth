@@ -87,3 +87,20 @@ test('only the uploader or the owner can change someone else\'s file or folder',
     $this->actingAs($this->member)->postJson(route('api.media.toggleLock', $own->id))->assertOk();
     $this->actingAs($this->owner)->putJson(route('api.media.folders.update', $folder->id), ['name' => 'Signed contracts'])->assertOk();
 });
+
+test('every active member of the same company sees the files, even outside the workspace', function () {
+    $company = Company::create(['code' => 'SMP', 'name' => 'Sample Mining', 'default_currency' => 'USD']);
+    $colleague = User::factory()->create(['type' => 'user', 'name' => 'Casey Sample']);
+    $former = User::factory()->create(['type' => 'user', 'name' => 'Former Sample']);
+    foreach ([[$this->owner, true], [$colleague, true], [$former, false]] as [$user, $active]) {
+        DB::table('company_user')->insert(['company_id' => $company->id, 'user_id' => $user->id, 'role' => 'member',
+            'is_active' => $active, 'created_at' => now(), 'updated_at' => now()]);
+    }
+    libraryFile($this->owner, $this->workspace->id);
+    MediaFolder::create(['name' => 'Contracts', 'workspace_id' => $this->workspace->id, 'user_id' => $this->owner->id]);
+    libraryFile($this->owner, $this->workspace->id, ['is_locked' => true]);
+
+    $this->actingAs($colleague)->getJson(route('api.media.index'))->assertOk()->assertJsonCount(1);
+    $this->actingAs($colleague)->getJson(route('api.media.folders.index'))->assertOk()->assertJsonPath('0.name', 'Contracts');
+    $this->actingAs($former)->getJson(route('api.media.index'))->assertOk()->assertJsonCount(0);
+});

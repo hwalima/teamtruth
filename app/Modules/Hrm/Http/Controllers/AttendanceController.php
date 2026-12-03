@@ -263,24 +263,17 @@ class AttendanceController extends HrmController
             : 'Everyone already has a clock ID.');
     }
 
-    /** Give a person their clock ID (as enrolled on the terminal) and shift. */
+    /** Set a person's shift. Clock IDs are handed out by the system and cannot be changed. */
     public function updateStaff(Request $request, Employee $employee): RedirectResponse
     {
         $companyId = $this->company()->id;
         $data = $request->validate([
-            'clock_id' => ['nullable', 'regex:/^\d{1,20}$/', Rule::unique('hrm_employees', 'clock_id')
-                ->where('company_id', $companyId)->whereNull('deleted_at')->ignore($employee->id)],
             'work_schedule_id' => ['nullable', 'integer', Rule::exists('hrm_work_schedules', 'id')->where('company_id', $companyId)],
-        ], ['clock_id.regex' => 'A clock ID is the number the person is enrolled under on the terminal.',
-            'clock_id.unique' => 'Someone else already has this clock ID.']);
+        ]);
 
-        $employee->forceFill([
-            'clock_id' => filled($data['clock_id'] ?? null) ? $data['clock_id'] : null,
-            'work_schedule_id' => $data['work_schedule_id'] ?? null,
-        ])->save();
-        $claimed = $this->attendance->claimPunches($employee);
+        $employee->forceFill(['work_schedule_id' => $data['work_schedule_id'] ?? null])->save();
 
-        return back()->with('success', $claimed > 0 ? "Saved. {$claimed} earlier punches are now linked to {$employee->full_name}." : 'Saved.');
+        return back()->with('success', 'Saved.');
     }
 
     private function month(Request $request, ?Employee $employee, bool $own): Response

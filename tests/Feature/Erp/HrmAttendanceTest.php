@@ -96,17 +96,15 @@ test('an unknown terminal is noted but nothing it sends is kept', function () {
             ->where('unknownDevices.0.serial_number', 'STRANGER9'));
 });
 
-test('punches under an unknown clock id are linked once HR gives someone that id', function () {
-    atPush($this, 'SAMPLE0001', "555\t2026-12-02 08:00:00\t0\t15\n555\t2026-12-02 12:00:00\t1\t15\n")->assertOk();
-
+test('clock ids cannot be changed once given; HR only sets the shift', function () {
     atActing($this, $this->owner)->put(route('erp.hrm.attendance.staff.update', $this->pat), ['clock_id' => '555', 'work_schedule_id' => $this->shift->id])
         ->assertSessionHasNoErrors();
 
-    expect(AttendancePunch::query()->where('employee_id', $this->pat->id)->count())->toBe(2)
+    expect($this->pat->fresh()->clock_id)->toBe('103')
         ->and($this->pat->fresh()->work_schedule_id)->toBe($this->shift->id);
 
-    $this->put(route('erp.hrm.attendance.staff.update', $this->mo), ['clock_id' => '555'])
-        ->assertSessionHasErrors('clock_id');
+    $this->pat->fresh()->forceFill(['clock_id' => '999'])->save();
+    expect($this->pat->fresh()->clock_id)->toBe('103');
 });
 
 test('the day board works out late, absent, at work and on leave', function () {

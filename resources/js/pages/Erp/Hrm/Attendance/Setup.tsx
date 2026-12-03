@@ -382,8 +382,8 @@ function StaffIds({ staff, schedules, unmatched, search }: { staff: Staff[]; sch
     return (
         <Card title="Staff clock IDs">
             <p className="text-muted-foreground text-sm">
-                Everyone gets the next free clock ID automatically when they are added. Enrol each person on the terminal under the number shown here.
-                Change a number only if someone was already enrolled under a different one.
+                The system gives everyone the next free clock ID when they are added, and the number never changes. Enrol each person on the terminal
+                under the number shown here.
             </p>
             {missing > 0 && (
                 <div className="flex flex-wrap items-center gap-3 text-sm">
@@ -403,7 +403,8 @@ function StaffIds({ staff, schedules, unmatched, search }: { staff: Staff[]; sch
                 <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
                     <div className="font-medium">Clock IDs with punches but no person</div>
                     <p className="mt-1 text-xs opacity-80">
-                        Give one of these to the right person below and their earlier punches are linked to them.
+                        Someone was enrolled on the terminal under a number nobody has. Re-enrol them under their own clock ID below; punches under
+                        these numbers are not counted.
                     </p>
                     <div className="mt-2 flex flex-wrap gap-2">
                         {unmatched.map((u) => (
@@ -431,10 +432,8 @@ function StaffIds({ staff, schedules, unmatched, search }: { staff: Staff[]; sch
 }
 
 function StaffRow({ person, schedules }: { person: Staff; schedules: Schedule[] }) {
-    const form = useForm({ clock_id: person.clock_id ?? '', work_schedule_id: person.work_schedule_id ? String(person.work_schedule_id) : '' });
-    const dirty =
-        form.data.clock_id !== (person.clock_id ?? '') ||
-        form.data.work_schedule_id !== (person.work_schedule_id ? String(person.work_schedule_id) : '');
+    const form = useForm({ work_schedule_id: person.work_schedule_id ? String(person.work_schedule_id) : '' });
+    const dirty = form.data.work_schedule_id !== (person.work_schedule_id ? String(person.work_schedule_id) : '');
     const submit = (event: FormEvent) => {
         event.preventDefault();
         form.put(route('erp.hrm.attendance.staff.update', person.id), { preserveScroll: true, preserveState: true });
@@ -450,9 +449,9 @@ function StaffRow({ person, schedules }: { person: Staff; schedules: Schedule[] 
                         {person.department && ` · ${person.department}`}
                     </div>
                 </div>
-                <div>
-                    <TextInput value={form.data.clock_id} onChange={(v) => form.setData('clock_id', v.replace(/\D/g, ''))} placeholder="Clock ID" />
-                    {form.errors.clock_id && <span className="text-destructive text-xs">{form.errors.clock_id}</span>}
+                <div className="pt-2 text-sm" title="Handed out by the system; cannot be changed">
+                    <span className="text-muted-foreground text-xs">Clock ID </span>
+                    <span className="font-mono font-semibold tabular-nums">{person.clock_id ?? '—'}</span>
                 </div>
                 <Select
                     value={form.data.work_schedule_id}

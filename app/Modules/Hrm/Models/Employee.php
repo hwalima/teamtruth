@@ -82,12 +82,22 @@ class Employee extends Model
         ];
     }
 
-    /** Every new person gets the next free clock ID in their company, unless one is given. */
+    /**
+     * Every new person gets the next free clock ID in their company, unless
+     * one is given. Once someone has a clock ID it never changes: terminals
+     * enrol people under it, and their punches are matched by it.
+     */
     protected static function booted(): void
     {
         static::creating(function (Employee $employee): void {
             if (blank($employee->clock_id) && $employee->company_id) {
                 $employee->clock_id = self::nextClockId((int) $employee->company_id);
+            }
+        });
+
+        static::updating(function (Employee $employee): void {
+            if ($employee->isDirty('clock_id') && filled($employee->getOriginal('clock_id'))) {
+                $employee->clock_id = $employee->getOriginal('clock_id');
             }
         });
     }

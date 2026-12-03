@@ -517,7 +517,7 @@ For each subsidiary, collect before go-live:
 
 ## 14. Progress Tracker
 
-_Last reviewed: 3 December 2026. 372 automated tests pass._
+_Last reviewed: 3 December 2026. 373 automated tests pass._
 
 Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not started
 
@@ -569,7 +569,8 @@ Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not 
   - [x] Collapsible sidebar groups, tidy phone header, signatories page redesign (2 Dec 2026)
   - [x] Biometric clock-in / clock-out attendance per company (ZKTeco push terminals, shifts, day board, report, HR fixes) replaces weekly timesheets (2 Dec 2026)
   - [x] Payroll groundwork: monthly pay runs per currency, fixed or attendance pay, editable PAYE/NSSA/AIDS/ZIMDEF/NEC tables, approval, journal posting, PDF payslips (3 Dec 2026)
-  - [x] Automatic clock IDs per company for new and existing staff (3 Dec 2026)
+  - [x] Automatic, unchangeable clock IDs per company for new and existing staff (3 Dec 2026)
+  - [x] Media library visible to every active member of the company (3 Dec 2026)
   - [x] Sales: leads, opportunities, quotations with approval, sales orders, delivery from stock, invoice from what was delivered
     - [x] Quotations: list with search and status tabs, multi-line quotation form with live totals, quotation page, branded PDF, email to the customer
     - [x] Quotation actions: edit a draft, duplicate, cancel (withdraws a pending approval), delete (only quotations with no approval or order history), with buttons on the list and the quotation page
@@ -668,6 +669,8 @@ Found while reviewing the code on 22 November 2026, most valuable first.
 ---
 
 ## 18. Change log
+
+- **3 Dec 2026 — Clock IDs are locked; the media library is shared across each company.** A clock ID, once handed out, can no longer be changed by anyone: Clock Setup shows it read-only (HR only sets the shift), the staff endpoint ignores it, and the `Employee` model keeps the original if code tries to change it. Punches under numbers nobody has are listed so HR can re-enrol that person on the terminal under their own number; they are not counted. The media library now also shows every file and folder uploaded by anyone who is an active member of the same ERP company as the viewer (`MediaLibraryScope::colleagueIds`), on top of the shared workspaces; locked files and folders stay locked, and changing or deleting still belongs to the uploader and the workspace owner.
 
 - **3 Dec 2026 — Clock IDs are handed out automatically.** Every new member of staff gets the next free clock ID in their company when they are added (`Employee::nextClockId`: one more than the highest number anyone in the company has ever held, skipping numbers that already have punches on a terminal so nobody inherits someone else's clock-ins); HR only enrols the person on the terminal under that number. On deploy, current staff without one (leavers excepted) are given numbers in staff-number order (migration `2026_12_03_000002`). Clock Setup explains this and, if anyone is ever left without a number, offers "Give them the next free numbers" (`erp.hrm.attendance.staff.clock-ids`). HR can still change a number when someone was enrolled under a different one. The payroll migration was also made safe to re-run after MySQL rejected an over-long index name.
 

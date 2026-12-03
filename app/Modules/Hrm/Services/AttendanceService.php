@@ -166,19 +166,6 @@ class AttendanceService
         return $count;
     }
 
-    /** After a clock ID is given to someone, earlier punches under it become theirs. */
-    public function claimPunches(Employee $employee): int
-    {
-        if (blank($employee->clock_id)) {
-            return 0;
-        }
-
-        return AttendancePunch::query()
-            ->whereNull('employee_id')
-            ->where('clock_id', $employee->clock_id)
-            ->update(['employee_id' => $employee->id]);
-    }
-
     public function addPunch(User $actor, Employee $employee, CarbonImmutable $at, string $reason): AttendancePunch
     {
         return AttendancePunch::create([
