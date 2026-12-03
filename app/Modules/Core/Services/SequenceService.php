@@ -47,6 +47,7 @@ class SequenceService
             'requisition' => 'REQ',
             'receipt' => 'RCT',
             'journal_entry' => 'JE',
+            'pay_run' => 'PAY',
             default => strtoupper($documentType),
         };
         $prefix ??= sprintf('%s/%s/%04d/', $company->code, $typeCode, $fiscalYear);

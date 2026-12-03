@@ -143,6 +143,7 @@ use App\Modules\Hrm\Http\Controllers\LeaveBalanceController;
 use App\Modules\Hrm\Http\Controllers\LeaveCalendarController;
 use App\Modules\Hrm\Http\Controllers\LeaveRequestController;
 use App\Modules\Hrm\Http\Controllers\LeaveTypeController;
+use App\Modules\Hrm\Http\Controllers\PayrollController;
 use App\Modules\Hrm\Http\Controllers\PositionController;
 use App\Modules\Hrm\Http\Controllers\PublicHolidayController;
 use App\Modules\Hrm\Http\Controllers\SelfServiceController;
@@ -875,6 +876,38 @@ Route::middleware(['auth', 'verified'])->prefix('erp')->name('erp.')->group(func
                 Route::put('shifts/{schedule}', [AttendanceController::class, 'updateSchedule'])->name('shifts.update');
                 Route::delete('shifts/{schedule}', [AttendanceController::class, 'destroySchedule'])->name('shifts.destroy');
                 Route::put('staff/{employee}', [AttendanceController::class, 'updateStaff'])->name('staff.update');
+            });
+        });
+
+        // Payroll: setup, staff pay, monthly pay runs and payslips
+        Route::prefix('payroll')->name('payroll.')->group(function () {
+            Route::get('my', [PayrollController::class, 'mine'])->name('mine');
+            Route::get('payslips/{payslip}/pdf', [PayrollController::class, 'pdf'])->name('payslips.pdf');
+            Route::get('setup', [PayrollController::class, 'setup'])->name('setup');
+            Route::middleware('erp.permission:erp.hrm.payroll.manage')->group(function () {
+                Route::put('settings', [PayrollController::class, 'updateSettings'])->name('settings.update');
+                Route::post('components', [PayrollController::class, 'storeComponent'])->name('components.store');
+                Route::put('components/{component}', [PayrollController::class, 'updateComponent'])->name('components.update');
+                Route::delete('components/{component}', [PayrollController::class, 'destroyComponent'])->name('components.destroy');
+                Route::get('staff', [PayrollController::class, 'staff'])->name('staff');
+                Route::put('staff/{employee}', [PayrollController::class, 'updateStaff'])->name('staff.update');
+                Route::post('runs', [PayrollController::class, 'store'])->name('runs.store');
+                Route::post('runs/{run}/recalculate', [PayrollController::class, 'recalculate'])->name('runs.recalculate');
+                Route::post('runs/{run}/submit', [PayrollController::class, 'submit'])->name('runs.submit');
+                Route::delete('runs/{run}', [PayrollController::class, 'destroy'])->name('runs.destroy');
+                Route::put('payslips/{payslip}', [PayrollController::class, 'adjust'])->name('payslips.adjust');
+            });
+            Route::middleware('erp.permission:erp.hrm.payroll.finance')->group(function () {
+                Route::put('accounts', [PayrollController::class, 'updateAccounts'])->name('accounts.update');
+                Route::post('tax-tables', [PayrollController::class, 'storeTaxTable'])->name('tax-tables.store');
+                Route::delete('tax-tables', [PayrollController::class, 'destroyTaxTable'])->name('tax-tables.destroy');
+                Route::post('rates', [PayrollController::class, 'storeRate'])->name('rates.store');
+                Route::delete('rates/{rate}', [PayrollController::class, 'destroyRate'])->name('rates.destroy');
+                Route::post('runs/{run}/post', [PayrollController::class, 'post'])->name('runs.post');
+            });
+            Route::middleware('erp.permission:erp.hrm.payroll.view|erp.hrm.payroll.manage|erp.hrm.payroll.finance')->group(function () {
+                Route::get('runs', [PayrollController::class, 'index'])->name('runs.index');
+                Route::get('runs/{run}', [PayrollController::class, 'show'])->name('runs.show');
             });
         });
 

@@ -13,6 +13,7 @@ use App\Modules\Core\Services\ApprovalMapShareService;
 use App\Modules\Core\Services\AuditLogService;
 use App\Modules\Core\Services\CompanyContext;
 use App\Modules\Core\Services\ErpRoleService;
+use App\Modules\Hrm\Models\PayRun;
 use App\Modules\Purchase\Models\PurchaseBill;
 use App\Modules\Purchase\Models\PurchaseOrder;
 use App\Modules\Requisitions\Models\Requisition;
@@ -65,6 +66,7 @@ class ApprovalWorkflowController extends Controller
                 PurchaseBill::class => __('Supplier bills'),
                 Quotation::class => __('Sales quotations'),
                 SalesOrder::class => __('Sales orders'),
+                PayRun::class => __('Pay runs'),
             ],
             'requisitionTypes' => app(RequisitionTypeService::class)->labels($company),
             'canManageTypes' => app(ErpRoleService::class)->allows($company, $request->user(), 'erp.requisitions.manage'),

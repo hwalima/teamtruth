@@ -18,6 +18,15 @@ class Employee extends Model
 {
     use BelongsToCompany, HasFactory, SoftDeletes;
 
+    /**
+     * How a person is paid. A fixed salary is paid in full whatever the clock
+     * says; staff paid by attendance get overtime and lose pay for absences.
+     */
+    public const PAY_BASES = [
+        'fixed' => 'Fixed salary',
+        'attendance' => 'Paid by attendance',
+    ];
+
     protected $table = 'hrm_employees';
 
     protected $fillable = [
@@ -56,6 +65,7 @@ class Employee extends Model
         'grade_id',
         'cost_center_id',
         'work_schedule_id',
+        'pay_basis',
         'created_by',
         'updated_by',
     ];

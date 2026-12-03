@@ -102,6 +102,9 @@ class ErpRoleService
                 'erp.hrm.timesheet.submit' => 'Older weekly timesheets (no longer used)',
                 'erp.hrm.timesheet.approve' => 'See everyone\'s attendance and reports, fix missed punches',
                 'erp.hrm.timesheet.manage' => 'Set up clock terminals, shifts and staff clock IDs',
+                'erp.hrm.payroll.view' => 'See pay runs and everyone\'s payslips',
+                'erp.hrm.payroll.manage' => 'Set staff pay, allowances and deductions; prepare pay runs',
+                'erp.hrm.payroll.finance' => 'Enter PAYE tables and statutory rates, choose payroll accounts, post pay runs to the books',
                 'erp.hrm.contract.view' => 'View contracts',
                 'erp.hrm.contract.sign' => 'Sign contracts',
                 'erp.hrm.contract.manage' => 'Manage contracts and templates',
@@ -242,6 +245,8 @@ class ErpRoleService
                 'erp.approvals.view',
                 'erp.approvals.act',
                 'erp.settings.view',
+                'erp.hrm.payroll.view',
+                'erp.hrm.payroll.finance',
             ],
             // Signs off documents and money; sees everything, changes nothing day to day.
             'director' => [

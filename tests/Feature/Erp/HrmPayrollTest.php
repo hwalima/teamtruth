@@ -1,0 +1,277 @@
+<?php
+
+use App\Models\Currency;
+use App\Models\User;
+use App\Modules\Accounting\Models\AccountingAccount;
+use App\Modules\Accounting\Models\AccountingJournal;
+use App\Modules\Accounting\Models\FiscalPeriod;
+use App\Modules\Accounting\Models\FiscalYear;
+use App\Modules\Accounting\Models\JournalEntry;
+use App\Modules\Core\Enums\ApprovalActionType;
+use App\Modules\Core\Models\ApprovalWorkflow;
+use App\Modules\Core\Models\ApprovalWorkflowStep;
+use App\Modules\Core\Models\Company;
+use App\Modules\Core\Services\ApprovalWorkflowService;
+use App\Modules\Core\Services\CompanyContext;
+use App\Modules\Core\Services\ErpRoleService;
+use App\Modules\Hrm\Models\AttendancePunch;
+use App\Modules\Hrm\Models\Contract;
+use App\Modules\Hrm\Models\Employee;
+use App\Modules\Hrm\Models\PayComponent;
+use App\Modules\Hrm\Models\PayrollSetting;
+use App\Modules\Hrm\Models\PayRun;
+use App\Modules\Hrm\Models\Payslip;
+use App\Modules\Hrm\Models\StatutoryRate;
+use App\Modules\Hrm\Models\WorkSchedule;
+use Carbon\Carbon;
+use Carbon\CarbonImmutable;
+use Inertia\Testing\AssertableInertia as Assert;
+
+// All figures below are made up for the test; the app ships with no rates.
+beforeEach(function () {
+    Currency::query()->firstOrCreate(['code' => 'USD'], ['name' => 'US Dollar', 'symbol' => '$']);
+    $this->company = Company::create(['code' => 'SPY', 'name' => 'Sample Payroll Co', 'default_currency' => 'USD', 'status' => 'active']);
+    app(ErpRoleService::class)->createDefaultRoles($this->company);
+    app(CompanyContext::class)->setActiveCompany($this->company);
+
+    $this->owner = prMember($this->company, 'owner', 'Olivia Owner');
+    $this->director = prMember($this->company, 'director', 'Dee Director');
+    $this->fayUser = prMember($this->company, 'member', 'Fay Sample');
+    $this->ariUser = prMember($this->company, 'member', 'Ari Sample');
+
+    WorkSchedule::create(['name' => 'Office', 'start_time' => '08:00', 'end_time' => '17:00', 'break_minutes' => 60,
+        'grace_minutes' => 10, 'work_days' => [1, 2, 3, 4, 5], 'is_default' => true]);
+
+    // Fixed salary, never clocks in.
+    $this->fay = prEmployee('P1', 'Fay', $this->fayUser->id, 'fixed', '2025-01-06', 1000);
+    // Paid by attendance.
+    $this->ari = prEmployee('P2', 'Ari', $this->ariUser->id, 'attendance', '2025-01-06', 2100);
+    // Fixed salary, joined half way through November.
+    $this->kim = prEmployee('P3', 'Kim', null, 'fixed', '2026-11-16', 1500);
+
+    $this->travelTo(Carbon::parse('2026-12-03 08:00:00', 'UTC'));
+});
+
+function prMember(Company $company, string $slug, string $name): User
+{
+    $user = User::factory()->create(['name' => $name]);
+    $company->users()->attach($user->id, [
+        'role' => $slug,
+        'erp_role_id' => $company->erpRoles()->where('slug', $slug)->value('id'),
+        'is_active' => true,
+    ]);
+
+    return $user;
+}
+
+function prEmployee(string $number, string $first, ?int $userId, string $basis, string $hired, float $salary): Employee
+{
+    $employee = Employee::create([
+        'employee_number' => $number, 'clock_id' => $number, 'first_name' => $first, 'last_name' => 'Sample',
+        'status' => 'active', 'hire_date' => $hired, 'user_id' => $userId, 'pay_basis' => $basis,
+    ]);
+    Contract::create([
+        'employee_id' => $employee->id, 'contract_type' => 'permanent', 'start_date' => $hired, 'basic_salary' => $salary,
+        'currency_code' => 'USD', 'pay_frequency' => 'monthly', 'working_hours_per_week' => 40, 'status' => 'active',
+    ]);
+
+    return $employee;
+}
+
+function prActing($test, User $user)
+{
+    return $test->actingAs($user)->withSession(['active_erp_company_id' => $test->company->id]);
+}
+
+function prRates($test): void
+{
+    prActing($test, $test->owner)->post(route('erp.hrm.payroll.tax-tables.store'), [
+        'currency_code' => 'USD', 'effective_from' => '2026-01-01',
+        'bands' => [
+            ['lower' => 0, 'upper' => 100, 'rate' => 0, 'deduct' => 0],
+            ['lower' => 100.01, 'upper' => 1000, 'rate' => 20, 'deduct' => 20],
+            ['lower' => 1000.01, 'upper' => null, 'rate' => 30, 'deduct' => 120],
+        ],
+    ])->assertSessionHasNoErrors();
+    foreach (['aids_levy' => 3, 'nssa_employee' => 4.5, 'nssa_employer' => 4.5, 'nssa_ceiling' => 700, 'zimdef' => 1] as $code => $value) {
+        $test->post(route('erp.hrm.payroll.rates.store'), ['code' => $code, 'currency_code' => 'USD', 'effective_from' => '2026-01-01', 'value' => $value])
+            ->assertSessionHasNoErrors();
+    }
+}
+
+/** Ari works every November weekday 08:00–17:00, misses the 10th and 11th, and stays to 20:00 on the 30th. */
+function prPunches(Employee $employee): void
+{
+    for ($day = CarbonImmutable::parse('2026-11-01'); $day->month === 11; $day = $day->addDay()) {
+        if ($day->isWeekend() || in_array($day->day, [10, 11], true)) {
+            continue;
+        }
+        foreach (['08:00', $day->day === 30 ? '20:00' : '17:00'] as $time) {
+            // As the terminal path stores them: a plain date for work_date.
+            AttendancePunch::query()->insert(['company_id' => $employee->company_id, 'employee_id' => $employee->id, 'clock_id' => $employee->clock_id,
+                'punched_at' => $day->toDateString().' '.$time.':00', 'work_date' => $day->toDateString(), 'source' => 'device',
+                'created_at' => now(), 'updated_at' => now()]);
+        }
+    }
+}
+
+function prSlip(PayRun $run, Employee $employee): Payslip
+{
+    return $run->payslips()->with('lines')->where('employee_id', $employee->id)->firstOrFail();
+}
+
+test('fixed salaries ignore the clock; attendance pay adds overtime and deducts absences', function () {
+    prRates($this);
+    prPunches($this->ari);
+    $housing = PayComponent::create(['name' => 'Housing', 'kind' => 'earning', 'calculation' => 'fixed', 'taxable' => true]);
+    $union = PayComponent::create(['name' => 'Union', 'kind' => 'deduction', 'calculation' => 'fixed', 'taxable' => true]);
+    prActing($this, $this->owner)->put(route('erp.hrm.payroll.staff.update', $this->ari), [
+        'pay_basis' => 'attendance',
+        'components' => [['pay_component_id' => $housing->id, 'amount' => 100], ['pay_component_id' => $union->id, 'amount' => 15]],
+    ])->assertSessionHasNoErrors();
+
+    $this->post(route('erp.hrm.payroll.runs.store'), ['period' => '2026-11', 'currency_code' => 'USD'])->assertRedirect();
+    $run = PayRun::query()->firstOrFail();
+    expect($run->status)->toBe('draft')->and($run->staff_count)->toBe(3)->and($run->number)->toContain('PAY/2026/');
+
+    // Fixed salary: no clock-ins at all, full pay. NSSA on the 700 ceiling, PAYE on pay less NSSA.
+    $fay = prSlip($run, $this->fay);
+    expect((float) $fay->gross)->toBe(1000.0)
+        ->and($fay->amountFor('absence'))->toBe(0.0)
+        ->and($fay->amountFor('nssa_employee'))->toBe(31.5)
+        ->and($fay->amountFor('paye'))->toBe(173.7)
+        ->and($fay->amountFor('aids_levy'))->toBe(5.21)
+        ->and((float) $fay->net)->toBe(789.59)
+        ->and((float) $fay->employer_cost)->toBe(41.5);
+
+    // By attendance: 3 h overtime at 1.5 × (2100 × 12 / 52 / 40), two absent days at 2100 / 21.
+    $ari = prSlip($run, $this->ari);
+    expect((float) $ari->clocked_overtime_hours)->toBe(3.0)
+        ->and($ari->clocked_absent_days)->toBe(2)
+        ->and($ari->amountFor('overtime'))->toBe(54.52)
+        ->and($ari->amountFor('absence'))->toBe(-200.0)
+        ->and((float) $ari->gross)->toBe(2054.52)
+        ->and($ari->amountFor('paye'))->toBe(486.91)
+        ->and($ari->amountFor('aids_levy'))->toBe(14.61)
+        ->and((float) $ari->net)->toBe(1506.5);
+
+    // Joined on the 16th: 15 of 30 days.
+    expect((float) prSlip($run, $this->kim)->basic_paid)->toBe(750.0);
+
+    // HR corrects Ari's clock; the run is worked out again and the change is kept.
+    $this->put(route('erp.hrm.payroll.payslips.adjust', $ari), ['overtime_hours' => 5, 'absent_days' => 0, 'adjustment_note' => 'Signed overtime sheet'])
+        ->assertSessionHasNoErrors();
+    $ari = prSlip($run, $this->ari);
+    expect($ari->amountFor('absence'))->toBe(0.0)->and($ari->amountFor('overtime'))->toBe(90.87)->and($ari->adjustment_note)->toBe('Signed overtime sheet');
+    $this->post(route('erp.hrm.payroll.runs.recalculate', $run))->assertSessionHasNoErrors();
+    expect((float) prSlip($run, $this->ari)->overtime_hours)->toBe(5.0);
+
+    // Fixed-salary pay cannot be changed through the clock.
+    $this->put(route('erp.hrm.payroll.payslips.adjust', prSlip($run, $this->fay)), ['overtime_hours' => 4, 'adjustment_note' => 'x'])
+        ->assertSessionHasErrors('overtime_hours');
+});
+
+test('a pay run waits for the rates, goes through approval, shows on payslips and posts to the books', function () {
+    prActing($this, $this->owner)->post(route('erp.hrm.payroll.runs.store'), ['period' => '2026-11', 'currency_code' => 'USD']);
+    $run = PayRun::query()->firstOrFail();
+
+    $this->get(route('erp.hrm.payroll.runs.show', $run))
+        ->assertInertia(fn (Assert $page) => $page->component('Erp/Hrm/Payroll/Run')
+            ->where('blockers', fn ($b) => collect($b)->contains(fn ($line) => str_contains($line, 'PAYE tax table'))));
+    $this->post(route('erp.hrm.payroll.runs.submit', $run))->assertSessionHasErrors('run');
+    expect($run->fresh()->status)->toBe('draft');
+
+    prRates($this);
+    // No approval map for pay runs yet.
+    $this->post(route('erp.hrm.payroll.runs.submit', $run))->assertSessionHasErrors('run');
+
+    $workflow = ApprovalWorkflow::create(['name' => 'Pay runs', 'approvable_type' => PayRun::class, 'is_active' => true]);
+    ApprovalWorkflowStep::create(['workflow_id' => $workflow->id, 'step_order' => 1, 'name' => 'CEO', 'approver_type' => 'user',
+        'approver_id' => (string) $this->director->id, 'require_all' => false]);
+    $this->post(route('erp.hrm.payroll.runs.submit', $run))->assertSessionHasNoErrors();
+    $run->refresh();
+    expect($run->status)->toBe('in_approval');
+
+    // Staff cannot see payslips before approval.
+    $faySlip = prSlip($run, $this->fay);
+    prActing($this, $this->fayUser)->get(route('erp.hrm.payroll.payslips.pdf', $faySlip))->assertForbidden();
+
+    $request = $run->approvalRequests()->firstOrFail();
+    expect($request->context_json['net_pay'] ?? null)->toBe('USD '.number_format((float) $run->net_total, 2));
+    app(ApprovalWorkflowService::class)->act($request, $this->director, ApprovalActionType::Approve);
+    expect($run->fresh()->status)->toBe('approved');
+
+    prActing($this, $this->fayUser)->get(route('erp.hrm.payroll.mine'))
+        ->assertInertia(fn (Assert $page) => $page->component('Erp/Hrm/Payroll/Mine')
+            ->where('payslips.0.net', fn ($net) => (float) $net === 789.59));
+    prActing($this, $this->fayUser)->get(route('erp.hrm.payroll.payslips.pdf', $faySlip))->assertOk();
+    prActing($this, $this->ariUser)->get(route('erp.hrm.payroll.payslips.pdf', $faySlip))->assertForbidden();
+
+    // Posting needs the accounts.
+    prActing($this, $this->owner)->post(route('erp.hrm.payroll.runs.post', $run))->assertSessionHasErrors('run');
+    $accounts = [
+        'salary_expense_account_id' => ['6100', 'Salaries', 'expense'],
+        'employer_expense_account_id' => ['6110', 'Employer contributions', 'expense'],
+        'paye_account_id' => ['2210', 'PAYE payable', 'liability'],
+        'nssa_account_id' => ['2220', 'NSSA payable', 'liability'],
+        'deductions_account_id' => ['2230', 'Other payroll deductions', 'liability'],
+        'net_pay_account_id' => ['2240', 'Net salaries payable', 'liability'],
+    ];
+    $ids = collect($accounts)->map(fn ($a) => AccountingAccount::create(['code' => $a[0], 'name' => $a[1], 'account_type' => $a[2]])->id)->all();
+    $journal = AccountingJournal::create(['code' => 'PAY', 'name' => 'Payroll', 'journal_type' => 'payroll', 'is_active' => true]);
+    $year = FiscalYear::create(['name' => 'FY 2026', 'starts_on' => '2026-01-01', 'ends_on' => '2026-12-31', 'status' => 'open']);
+    FiscalPeriod::create(['fiscal_year_id' => $year->id, 'name' => 'FY 2026', 'starts_on' => '2026-01-01', 'ends_on' => '2026-12-31', 'status' => 'open']);
+    $this->put(route('erp.hrm.payroll.accounts.update'), [...$ids, 'journal_id' => $journal->id])->assertSessionHasNoErrors();
+    expect(PayrollSetting::current()->readyToPost())->toBeTrue();
+
+    $this->post(route('erp.hrm.payroll.runs.post', $run))->assertSessionHasNoErrors();
+    $run->refresh();
+    $entry = JournalEntry::query()->findOrFail($run->journal_entry_id);
+    expect($run->status)->toBe('posted')
+        ->and($entry->entry_date->toDateString())->toBe('2026-11-30')
+        ->and((float) $entry->debit_total)->toBe((float) $entry->credit_total)
+        ->and(round((float) $entry->debit_total, 2))->toBe(round((float) $run->gross_total + (float) $run->employer_total, 2));
+
+    // An approved run cannot be deleted or changed.
+    $this->delete(route('erp.hrm.payroll.runs.destroy', $run))->assertSessionHasErrors('run');
+    $this->post(route('erp.hrm.payroll.runs.recalculate', $run))->assertSessionHasErrors('run');
+});
+
+test('staff see only their own payslips; finance enters rates but HR prepares pay', function () {
+    prActing($this, $this->fayUser)->get(route('erp.hrm.payroll.runs.index'))->assertForbidden();
+    prActing($this, $this->fayUser)->get(route('erp.hrm.payroll.setup'))->assertForbidden();
+    prActing($this, $this->fayUser)->get(route('erp.hrm.payroll.staff'))->assertForbidden();
+    prActing($this, $this->fayUser)->post(route('erp.hrm.payroll.rates.store'), ['code' => 'zimdef', 'currency_code' => 'USD', 'effective_from' => '2026-01-01', 'value' => 1])
+        ->assertForbidden();
+    prActing($this, $this->fayUser)->get(route('erp.hrm.payroll.mine'))
+        ->assertInertia(fn (Assert $page) => $page->component('Erp/Hrm/Payroll/Mine')->where('linked', true)->where('payslips', []));
+
+    $finance = prMember($this->company, 'finance', 'Finn Finance');
+    prActing($this, $finance)->get(route('erp.hrm.payroll.setup'))
+        ->assertInertia(fn (Assert $page) => $page->component('Erp/Hrm/Payroll/Setup')
+            ->where('canFinance', true)->where('canManage', false)
+            ->where('missing.USD', fn ($m) => count($m) === 5));
+    prActing($this, $finance)->post(route('erp.hrm.payroll.rates.store'), ['code' => 'zimdef', 'currency_code' => 'USD', 'effective_from' => '2026-01-01', 'value' => 1])
+        ->assertSessionHasNoErrors();
+    prActing($this, $finance)->post(route('erp.hrm.payroll.rates.store'), ['code' => 'zimdef', 'currency_code' => 'USD', 'effective_from' => '2026-01-01', 'value' => 150])
+        ->assertSessionHasErrors('value');
+    prActing($this, $finance)->post(route('erp.hrm.payroll.runs.store'), ['period' => '2026-11', 'currency_code' => 'USD'])->assertForbidden();
+    expect(StatutoryRate::query()->count())->toBe(1);
+
+    // Only the top band may be open-ended.
+    prActing($this, $finance)->post(route('erp.hrm.payroll.tax-tables.store'), [
+        'currency_code' => 'USD', 'effective_from' => '2026-01-01',
+        'bands' => [['lower' => 0, 'upper' => null, 'rate' => 0], ['lower' => 100, 'upper' => null, 'rate' => 20]],
+    ])->assertSessionHasErrors('bands');
+
+    // One run per month and currency.
+    prActing($this, $this->owner)->post(route('erp.hrm.payroll.runs.store'), ['period' => '2026-11', 'currency_code' => 'USD'])->assertRedirect();
+    $this->post(route('erp.hrm.payroll.runs.store'), ['period' => '2026-11', 'currency_code' => 'USD'])->assertSessionHasErrors('period');
+
+    $this->get(route('erp.hrm.payroll.runs.index'))
+        ->assertInertia(fn (Assert $page) => $page->component('Erp/Hrm/Payroll/Runs')->where('runs.0.period_label', 'November 2026')->where('currencies', ['USD']));
+    $this->get(route('erp.hrm.payroll.staff'))
+        ->assertInertia(fn (Assert $page) => $page->component('Erp/Hrm/Payroll/Staff')
+            ->where('staff', fn ($staff) => collect($staff)->firstWhere('first_name', 'Ari')['pay_basis'] === 'attendance'
+                && collect($staff)->firstWhere('first_name', 'Fay')['pay_basis'] === 'fixed'));
+});

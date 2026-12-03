@@ -42,6 +42,7 @@ import {
     TrendingUp,
     Users,
     Video,
+    Wallet,
 } from 'lucide-react';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -356,6 +357,11 @@ export function useNavigation() {
             if (canUseErp('erp.hrm.timesheet.view') && !reviewsTimesheets) {
                 items.push({ title: t('My Attendance'), href: route('erp.hrm.attendance.mine'), icon: Clock, group: t('Overview') });
             }
+            // Everyone's own payslips; payroll staff get Payroll under People & HR.
+            const runsPayroll = canUseErp('erp.hrm.payroll.view') || canUseErp('erp.hrm.payroll.manage') || canUseErp('erp.hrm.payroll.finance');
+            if (!runsPayroll) {
+                items.push({ title: t('My Payslips'), href: route('erp.hrm.payroll.mine'), icon: Wallet, group: t('Overview') });
+            }
             if (canUseErp('erp.hrm.self_service.view') && !canUseErp('erp.hrm.self_service.manage')) {
                 items.push({
                     title: t('My Requests'),
@@ -517,6 +523,21 @@ export function useNavigation() {
                         { title: t('Attendance Report'), href: route('erp.hrm.attendance.report') },
                         { title: t('My Attendance'), href: route('erp.hrm.attendance.mine') },
                         ...(canUseErp('erp.hrm.timesheet.manage') ? [{ title: t('Clock Setup'), href: route('erp.hrm.attendance.setup') }] : []),
+                    ],
+                });
+            }
+            if (runsPayroll) {
+                items.push({
+                    title: t('Payroll'),
+                    icon: Wallet,
+                    group: people,
+                    children: [
+                        { title: t('Pay Runs'), href: route('erp.hrm.payroll.runs.index') },
+                        ...(canUseErp('erp.hrm.payroll.manage') ? [{ title: t('Staff Pay'), href: route('erp.hrm.payroll.staff') }] : []),
+                        ...(canUseErp('erp.hrm.payroll.manage') || canUseErp('erp.hrm.payroll.finance')
+                            ? [{ title: t('Payroll Setup'), href: route('erp.hrm.payroll.setup') }]
+                            : []),
+                        { title: t('My Payslips'), href: route('erp.hrm.payroll.mine') },
                     ],
                 });
             }
