@@ -17,9 +17,17 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('hrm_employees', function (Blueprint $table) {
-            $table->string('pay_basis', 12)->default('fixed')->after('work_schedule_id');
-        });
+        // A first attempt on MySQL stopped part-way (an index name was too
+        // long) and MySQL keeps tables created before the failure. These
+        // tables are new and hold nothing yet, so clear any partial set and
+        // build it again.
+        $this->dropTables();
+
+        if (! Schema::hasColumn('hrm_employees', 'pay_basis')) {
+            Schema::table('hrm_employees', function (Blueprint $table) {
+                $table->string('pay_basis', 12)->default('fixed')->after('work_schedule_id');
+            });
+        }
 
         Schema::create('hrm_payroll_settings', function (Blueprint $table) {
             $table->id();
@@ -57,7 +65,7 @@ return new class extends Migration
             $table->decimal('amount', 18, 4);
             $table->timestamps();
 
-            $table->unique(['employee_id', 'pay_component_id']);
+            $table->unique(['employee_id', 'pay_component_id'], 'hrm_employee_pay_components_unique');
         });
 
         Schema::create('hrm_tax_bands', function (Blueprint $table) {
@@ -83,7 +91,7 @@ return new class extends Migration
             $table->decimal('value', 18, 4);
             $table->timestamps();
 
-            $table->unique(['company_id', 'code', 'currency_code', 'effective_from']);
+            $table->unique(['company_id', 'code', 'currency_code', 'effective_from'], 'hrm_statutory_rates_unique');
         });
 
         Schema::create('hrm_pay_runs', function (Blueprint $table) {
@@ -151,6 +159,16 @@ return new class extends Migration
 
     public function down(): void
     {
+        $this->dropTables();
+        if (Schema::hasColumn('hrm_employees', 'pay_basis')) {
+            Schema::table('hrm_employees', function (Blueprint $table) {
+                $table->dropColumn('pay_basis');
+            });
+        }
+    }
+
+    private function dropTables(): void
+    {
         Schema::dropIfExists('hrm_payslip_lines');
         Schema::dropIfExists('hrm_payslips');
         Schema::dropIfExists('hrm_pay_runs');
@@ -159,8 +177,5 @@ return new class extends Migration
         Schema::dropIfExists('hrm_employee_pay_components');
         Schema::dropIfExists('hrm_pay_components');
         Schema::dropIfExists('hrm_payroll_settings');
-        Schema::table('hrm_employees', function (Blueprint $table) {
-            $table->dropColumn('pay_basis');
-        });
     }
 };
