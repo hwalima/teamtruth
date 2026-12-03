@@ -293,12 +293,12 @@ export function NavMain({
                                         aria-expanded={!folded}
                                         className={`group/label hover:bg-sidebar-accent/60 flex w-full cursor-pointer items-center gap-2 rounded-md px-2 transition-colors ${position === 'right' ? 'flex-row-reverse text-right' : 'text-left'}`}
                                     >
-                                        <span className="text-muted-foreground group-hover/label:text-foreground truncate text-[11px] leading-none font-semibold tracking-[0.08em] uppercase">
+                                        <span className="truncate text-[11px] leading-none font-semibold tracking-[0.08em] text-[#E3B448] uppercase group-hover/label:text-[#f0c766]">
                                             {group.label}
                                         </span>
-                                        {folded && <span className="text-muted-foreground/70 text-[10px] font-medium">{group.items.length}</span>}
+                                        {folded && <span className="text-[10px] font-medium text-[#E3B448]/70">{group.items.length}</span>}
                                         <ChevronDown
-                                            className={`text-muted-foreground/70 h-3.5 w-3.5 shrink-0 transition-transform duration-200 ${position === 'right' ? 'mr-auto' : 'ml-auto'} ${folded ? (position === 'right' ? 'rotate-90' : '-rotate-90') : ''}`}
+                                            className={`h-3.5 w-3.5 shrink-0 text-[#E3B448]/70 transition-transform duration-200 ${position === 'right' ? 'mr-auto' : 'ml-auto'} ${folded ? (position === 'right' ? 'rotate-90' : '-rotate-90') : ''}`}
                                         />
                                     </button>
                                 </SidebarGroupLabel>
