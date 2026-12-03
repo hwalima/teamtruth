@@ -382,8 +382,23 @@ function StaffIds({ staff, schedules, unmatched, search }: { staff: Staff[]; sch
     return (
         <Card title="Staff clock IDs">
             <p className="text-muted-foreground text-sm">
-                Enter the number each person is enrolled under on the terminal. {missing > 0 && `${missing} of ${staff.length} people have none yet.`}
+                Everyone gets the next free clock ID automatically when they are added. Enrol each person on the terminal under the number shown here.
+                Change a number only if someone was already enrolled under a different one.
             </p>
+            {missing > 0 && (
+                <div className="flex flex-wrap items-center gap-3 text-sm">
+                    <span>
+                        {missing} of {staff.length} people have no clock ID.
+                    </span>
+                    <button
+                        type="button"
+                        className={secondaryButton}
+                        onClick={() => router.post(route('erp.hrm.attendance.staff.clock-ids'), {}, { preserveScroll: true })}
+                    >
+                        Give them the next free numbers
+                    </button>
+                </div>
+            )}
             {unmatched.length > 0 && (
                 <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
                     <div className="font-medium">Clock IDs with punches but no person</div>

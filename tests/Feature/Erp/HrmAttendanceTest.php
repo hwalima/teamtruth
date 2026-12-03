@@ -193,3 +193,43 @@ test('HR sets up shifts and terminals; staff cannot', function () {
     $this->get(route('erp.hrm.attendance.report', ['from' => '2026-11-01', 'to' => '2026-11-30', 'export' => 'csv']))
         ->assertOk()->assertHeader('content-type', 'text/csv; charset=UTF-8');
 });
+
+test('new staff get the next free clock id, skipping numbers already seen on a terminal', function () {
+    atPush($this, 'SAMPLE0001', "104\t2026-12-02 08:00:00\t0\t15\n")->assertOk();
+
+    $new = atEmployee('E4', 'Ana', null, null, null);
+    $kept = atEmployee('E5', 'Ben', null, null, '777');
+
+    expect($new->clock_id)->toBe('105')
+        ->and($kept->clock_id)->toBe('777')
+        ->and(Employee::nextClockId($this->company->id))->toBe('778');
+});
+
+test('HR can give everyone without a clock id the next free numbers; leavers are skipped', function () {
+    $a = atEmployee('E6', 'Cy', null, null, '120');
+    $b = atEmployee('E7', 'Di', null, null, '121');
+    $gone = atEmployee('E8', 'Ed', null, null, '122');
+    Employee::query()->whereKey([$a->id, $b->id, $gone->id])->update(['clock_id' => null]);
+    $gone->forceFill(['status' => 'terminated'])->saveQuietly();
+
+    atActing($this, $this->moUser)->post(route('erp.hrm.attendance.staff.clock-ids'))->assertForbidden();
+    atActing($this, $this->owner)->post(route('erp.hrm.attendance.staff.clock-ids'))->assertSessionHas('success');
+
+    expect($a->fresh()->clock_id)->toBe('104')
+        ->and($b->fresh()->clock_id)->toBe('105')
+        ->and($gone->fresh()->clock_id)->toBeNull();
+});
+
+test('the deploy step fills in missing clock ids in staff-number order', function () {
+    atPush($this, 'SAMPLE0001', "105\t2026-12-02 08:00:00\t0\t15\n")->assertOk();
+    $a = atEmployee('E9', 'Fi', null, null, '130');
+    $b = atEmployee('E10', 'Gus', null, null, '131');
+    Employee::query()->whereKey([$a->id, $b->id, $this->pat->id])->update(['clock_id' => null]);
+
+    (require base_path('app/Modules/Hrm/Database/Migrations/2026_12_03_000002_assign_hrm_clock_ids.php'))->up();
+
+    // Highest kept is 102; 105 has punches, so: E10 → 103, E3 → 104, E9 → 106.
+    expect($b->fresh()->clock_id)->toBe('103')
+        ->and($this->pat->fresh()->clock_id)->toBe('104')
+        ->and($a->fresh()->clock_id)->toBe('106');
+});

@@ -875,6 +875,7 @@ Route::middleware(['auth', 'verified'])->prefix('erp')->name('erp.')->group(func
                 Route::post('shifts', [AttendanceController::class, 'storeSchedule'])->name('shifts.store');
                 Route::put('shifts/{schedule}', [AttendanceController::class, 'updateSchedule'])->name('shifts.update');
                 Route::delete('shifts/{schedule}', [AttendanceController::class, 'destroySchedule'])->name('shifts.destroy');
+                Route::post('staff/clock-ids', [AttendanceController::class, 'assignClockIds'])->name('staff.clock-ids');
                 Route::put('staff/{employee}', [AttendanceController::class, 'updateStaff'])->name('staff.update');
             });
         });

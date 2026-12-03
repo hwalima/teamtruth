@@ -517,7 +517,7 @@ For each subsidiary, collect before go-live:
 
 ## 14. Progress Tracker
 
-_Last reviewed: 3 December 2026. 369 automated tests pass._
+_Last reviewed: 3 December 2026. 372 automated tests pass._
 
 Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not started
 
@@ -569,6 +569,7 @@ Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not 
   - [x] Collapsible sidebar groups, tidy phone header, signatories page redesign (2 Dec 2026)
   - [x] Biometric clock-in / clock-out attendance per company (ZKTeco push terminals, shifts, day board, report, HR fixes) replaces weekly timesheets (2 Dec 2026)
   - [x] Payroll groundwork: monthly pay runs per currency, fixed or attendance pay, editable PAYE/NSSA/AIDS/ZIMDEF/NEC tables, approval, journal posting, PDF payslips (3 Dec 2026)
+  - [x] Automatic clock IDs per company for new and existing staff (3 Dec 2026)
   - [x] Sales: leads, opportunities, quotations with approval, sales orders, delivery from stock, invoice from what was delivered
     - [x] Quotations: list with search and status tabs, multi-line quotation form with live totals, quotation page, branded PDF, email to the customer
     - [x] Quotation actions: edit a draft, duplicate, cancel (withdraws a pending approval), delete (only quotations with no approval or order history), with buttons on the list and the quotation page
@@ -667,6 +668,8 @@ Found while reviewing the code on 22 November 2026, most valuable first.
 ---
 
 ## 18. Change log
+
+- **3 Dec 2026 — Clock IDs are handed out automatically.** Every new member of staff gets the next free clock ID in their company when they are added (`Employee::nextClockId`: one more than the highest number anyone in the company has ever held, skipping numbers that already have punches on a terminal so nobody inherits someone else's clock-ins); HR only enrols the person on the terminal under that number. On deploy, current staff without one (leavers excepted) are given numbers in staff-number order (migration `2026_12_03_000002`). Clock Setup explains this and, if anyone is ever left without a number, offers "Give them the next free numbers" (`erp.hrm.attendance.staff.clock-ids`). HR can still change a number when someone was enrolled under a different one. The payroll migration was also made safe to re-run after MySQL rejected an over-long index name.
 
 - **3 Dec 2026 — Payroll groundwork: monthly pay runs per currency, fixed or attendance pay, editable tax tables, approval and posting.** Each person is paid in their contract's currency (USD or ZiG); one pay run covers one month in one currency (`hrm_pay_runs`, numbered `CODE/PAY/YYYY/00001`, unique per company + month + currency). New `hrm_employees.pay_basis`: `fixed` (default, full salary every month; clock-ins never change pay) or `attendance` (overtime from the clock paid at the company's overtime multiplier, default 1.5×, and absent days deducted at the daily rate). Basic salary is the active contract's, turned monthly (weekly × 52/12, fortnightly × 26/12) and pro-rated by calendar days for joiners and leavers; hourly rate = monthly × 12/52 ÷ shift hours per week, daily rate = monthly ÷ working days in the month. HR can override overtime hours and absent days per payslip before approval, always with a reason. Payroll setup (`hrm_payroll_settings`, `hrm_pay_components`, `hrm_tax_bands`, `hrm_statutory_rates`): overtime/absence rules, allowances and deductions (fixed or % of basic, taxable or pre-tax), PAYE band tables per currency with an effective date, and effective-dated rates for AIDS levy, NSSA employee/employer (with optional ceiling), ZIMDEF and NEC. **No rates are built in: tables start empty and a run will not go for approval until Finance enters them.** Staff pay page sets each person's pay basis and allowances/deductions (`hrm_employee_pay_components`). Payslips (`hrm_payslips`, `hrm_payslip_lines`) hold earnings, deductions (PAYE, AIDS levy, NSSA, NEC, components) and employer contributions, with a snapshot of the person; branded PDF payslip, and My Payslips once a run is approved. A run goes through the usual approval workflow (document type "Pay runs"; HR prepares, Finance and the CEO approve, with emails and the decision desk) and, once approved, Finance posts one journal entry dated the month end (salary and employer cost expense against PAYE, NSSA, other deductions and net pay payable, accounts chosen in setup). Permissions `erp.hrm.payroll.view`, `.manage` (HR) and `.finance` (rates, accounts, posting; given to the Finance role). Still to come: bank payment file, statutory returns (PAYE, NSSA, ZIMDEF), loans and advances, year-end certificates (migration `2026_12_03_000001`, routes `erp.hrm.payroll.*`).
 

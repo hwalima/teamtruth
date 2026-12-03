@@ -82,6 +82,39 @@ class Employee extends Model
         ];
     }
 
+    /** Every new person gets the next free clock ID in their company, unless one is given. */
+    protected static function booted(): void
+    {
+        static::creating(function (Employee $employee): void {
+            if (blank($employee->clock_id) && $employee->company_id) {
+                $employee->clock_id = self::nextClockId((int) $employee->company_id);
+            }
+        });
+    }
+
+    /**
+     * The next clock ID for a company: one more than the highest number held
+     * by anyone (including people since removed, so an old number is never
+     * reused), skipping numbers that already have punches on a terminal under
+     * them, so nobody inherits someone else's clock-ins. Terminals take plain
+     * numbers; small sequential ones are easy to key in when enrolling.
+     */
+    public static function nextClockId(int $companyId): string
+    {
+        $numeric = fn ($ids) => collect($ids)->filter(fn ($id) => is_string($id) && ctype_digit($id) && strlen($id) <= 9)->map(fn ($id) => (int) $id);
+
+        $taken = $numeric(self::withoutGlobalScopes()->where('company_id', $companyId)->whereNotNull('clock_id')->pluck('clock_id'));
+        $punched = $numeric(AttendancePunch::withoutGlobalScopes()->where('company_id', $companyId)->distinct()->pluck('clock_id'))->flip();
+        $all = $taken->flip();
+
+        $next = ($taken->max() ?? 0) + 1;
+        while ($punched->has($next) || $all->has($next)) {
+            $next++;
+        }
+
+        return (string) $next;
+    }
+
     public function company(): BelongsTo
     {
         return $this->belongsTo(Company::class);

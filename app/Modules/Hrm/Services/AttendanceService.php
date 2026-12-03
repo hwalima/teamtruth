@@ -4,6 +4,7 @@ namespace App\Modules\Hrm\Services;
 
 use App\Models\User;
 use App\Modules\Core\Models\Company;
+use App\Modules\Hrm\Enums\EmployeeStatus;
 use App\Modules\Hrm\Models\AttendanceDevice;
 use App\Modules\Hrm\Models\AttendancePunch;
 use App\Modules\Hrm\Models\Employee;
@@ -143,6 +144,26 @@ class AttendanceService
             });
 
         return $found;
+    }
+
+    /**
+     * Give everyone in the active company who has no clock ID the next free
+     * one, in staff-number order. Leavers are skipped.
+     */
+    public function assignMissingClockIds(): int
+    {
+        $count = 0;
+        Employee::query()
+            ->whereNull('clock_id')
+            ->where('status', '!=', EmployeeStatus::Terminated->value)
+            ->orderBy('employee_number')->orderBy('id')
+            ->get()
+            ->each(function (Employee $employee) use (&$count) {
+                $employee->forceFill(['clock_id' => Employee::nextClockId((int) $employee->company_id)])->saveQuietly();
+                $count++;
+            });
+
+        return $count;
     }
 
     /** After a clock ID is given to someone, earlier punches under it become theirs. */

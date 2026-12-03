@@ -253,6 +253,16 @@ class AttendanceController extends HrmController
         return back()->with('success', 'Shift removed. Staff on it now follow the default shift.');
     }
 
+    /** Give everyone without a clock ID the next free number. */
+    public function assignClockIds(): RedirectResponse
+    {
+        $count = $this->attendance->assignMissingClockIds();
+
+        return back()->with('success', $count > 0
+            ? "{$count} ".($count === 1 ? 'person was' : 'people were').' given a clock ID. Enrol each one on the terminal under that number.'
+            : 'Everyone already has a clock ID.');
+    }
+
     /** Give a person their clock ID (as enrolled on the terminal) and shift. */
     public function updateStaff(Request $request, Employee $employee): RedirectResponse
     {
