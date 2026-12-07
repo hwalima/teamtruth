@@ -169,6 +169,9 @@ class ApprovalWorkflowService
             if (! $step) {
                 throw new AuthorizationException('You are not an approver for the current step.');
             }
+            if ($action !== ApprovalActionType::Comment && $this->preparedBy($request, $actor)) {
+                throw new AuthorizationException('You prepared this document, so someone else must decide on it. You can delegate your approval.');
+            }
 
             if ($request->actions()
                 ->where('step_id', $step->id)
@@ -370,7 +373,8 @@ class ApprovalWorkflowService
         $company = app(CompanyContext::class)->requireActiveCompany();
         if ($request->status !== ApprovalStatus::Pending
             || (int) $request->company_id !== (int) $company->id
-            || ! $company->activeUsers()->whereKey($actor->getKey())->exists()) {
+            || ! $company->activeUsers()->whereKey($actor->getKey())->exists()
+            || $this->preparedBy($request, $actor)) {
             return false;
         }
 
@@ -727,7 +731,32 @@ class ApprovalWorkflowService
             ->pluck('actor_id')
             ->map(fn ($id): int => (int) $id);
 
-        return User::query()->whereIn('id', $ids->merge($delegates)->unique()->diff($acted)->values())->get();
+        return User::query()->whereIn('id', $ids->merge($delegates)->unique()->diff($acted)->diff($this->preparerIds($request))->values())->get();
+    }
+
+    /**
+     * Separation of duties: whoever prepared the document (its requester,
+     * preparer or creator, which may not be the person who submitted it) never
+     * decides on it.
+     */
+    public function preparedBy(ApprovalRequest $request, User $user): bool
+    {
+        return in_array((int) $user->id, $this->preparerIds($request), true);
+    }
+
+    /** @return array<int, int> */
+    private function preparerIds(ApprovalRequest $request): array
+    {
+        $document = $request->approvable()->withoutGlobalScopes()->first();
+        if (! $document) {
+            return [];
+        }
+
+        return collect(['requested_by', 'prepared_by', 'created_by'])
+            ->map(fn (string $column) => $document->getAttribute($column))
+            ->filter()
+            ->map(fn ($id): int => (int) $id)
+            ->unique()->values()->all();
     }
 
     /** @return array{status: ApprovalStatus, step: int, round: int} */

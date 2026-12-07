@@ -13,6 +13,7 @@ use App\Modules\Core\Models\Company;
 use App\Modules\Core\Services\ApprovalWorkflowService;
 use App\Modules\Core\Services\AuditLogService;
 use App\Modules\Core\Services\CompanyContext;
+use App\Modules\Core\Services\ErpRoleService;
 use App\Modules\Core\Services\ExchangeRateService;
 use App\Modules\Core\Services\SequenceService;
 use App\Modules\Inventory\Models\InventoryProduct;
@@ -23,7 +24,6 @@ use App\Modules\Purchase\Models\PurchaseBillLine;
 use App\Modules\Purchase\Models\PurchaseBlanketOrder;
 use App\Modules\Purchase\Models\PurchaseBlanketOrderLine;
 use App\Modules\Purchase\Models\PurchaseLandedCost;
-use App\Modules\Purchase\Models\PurchaseLandedCostLine;
 use App\Modules\Purchase\Models\PurchaseOrder;
 use App\Modules\Purchase\Models\PurchaseOrderLine;
 use App\Modules\Purchase\Models\PurchasePayment;
@@ -32,7 +32,6 @@ use App\Modules\Purchase\Models\PurchaseQuotation;
 use App\Modules\Purchase\Models\PurchaseReceipt;
 use App\Modules\Purchase\Models\PurchaseReceiptLine;
 use App\Modules\Purchase\Models\PurchaseReturn;
-use App\Modules\Purchase\Models\PurchaseReturnLine;
 use App\Modules\Purchase\Models\PurchaseRFQ;
 use App\Modules\Purchase\Models\PurchaseRFQLine;
 use App\Modules\Purchase\Models\PurchaseVendor;
@@ -40,7 +39,6 @@ use App\Modules\Purchase\Models\PurchaseVendorEvaluation;
 use App\Modules\Purchase\Models\PurchaseVendorPriceList;
 use App\Modules\Requisitions\Enums\RequisitionStatus;
 use App\Modules\Requisitions\Models\Requisition;
-use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use LogicException;
@@ -468,6 +466,7 @@ class PurchaseService
     public function createBlanketOrder(User $actor, array $data, array $lines): PurchaseBlanketOrder
     {
         $company = app(CompanyContext::class)->requireActiveCompany();
+
         return DB::transaction(function () use ($company, $actor, $data, $lines): PurchaseBlanketOrder {
             $vendor = PurchaseVendor::query()->lockForUpdate()->findOrFail($data['vendor_id']);
             abort_unless((int) $vendor->company_id === (int) $company->id, 404);
@@ -495,6 +494,7 @@ class PurchaseService
             }
             app(AuditLogService::class)->record($company, 'purchase.blanket_order.created', $order,
                 changes: ['after' => ['document_number' => $order->document_number, 'vendor_id' => $vendor->id]], actor: $actor);
+
             return $order->load('lines.product.unit', 'vendor');
         });
     }
@@ -502,6 +502,7 @@ class PurchaseService
     public function createOrderFromBlanket(PurchaseBlanketOrder $blanket, User $actor, array $requestedLines): PurchaseOrder
     {
         $company = app(CompanyContext::class)->requireActiveCompany();
+
         return DB::transaction(function () use ($company, $blanket, $actor, $requestedLines): PurchaseOrder {
             $blanket = PurchaseBlanketOrder::query()->lockForUpdate()->with('lines')->findOrFail($blanket->id);
             abort_unless((int) $blanket->company_id === (int) $company->id, 404);
@@ -546,6 +547,7 @@ class PurchaseService
             $blanket->save();
             app(AuditLogService::class)->record($company, 'purchase.blanket_order.order_created', $order,
                 changes: ['after' => ['blanket_order_id' => $blanket->id, 'total' => $total]], actor: $actor);
+
             return $order->load('lines');
         });
     }
@@ -553,12 +555,17 @@ class PurchaseService
     public function createLandedCost(User $actor, array $data, array $lines): PurchaseLandedCost
     {
         $company = app(CompanyContext::class)->requireActiveCompany();
+
         return DB::transaction(function () use ($company, $actor, $data, $lines): PurchaseLandedCost {
             $receipt = PurchaseReceipt::query()->lockForUpdate()->with('lines.purchaseOrderLine')->findOrFail($data['purchase_receipt_id']);
             abort_unless((int) $receipt->company_id === (int) $company->id, 404);
             $total = '0.0000';
-            foreach ($lines as $line) $total = self::addDecimals($total, (string) $line['amount']);
-            if (self::compareDecimals($total, '0.0000') <= 0) throw ValidationException::withMessages(['lines' => __('Enter a positive landed cost amount.')]);
+            foreach ($lines as $line) {
+                $total = self::addDecimals($total, (string) $line['amount']);
+            }
+            if (self::compareDecimals($total, '0.0000') <= 0) {
+                throw ValidationException::withMessages(['lines' => __('Enter a positive landed cost amount.')]);
+            }
             $cost = PurchaseLandedCost::query()->create([
                 'company_id' => $company->id, 'document_number' => app(SequenceService::class)->next($company, 'purchase_landed_cost'),
                 'purchase_receipt_id' => $receipt->id, 'vendor_id' => $data['vendor_id'] ?: null,
@@ -570,7 +577,9 @@ class PurchaseService
                     'account_id' => $line['account_id'], 'name' => $line['name'], 'amount' => $line['amount'], 'split_method' => $line['split_method'],
                 ]);
                 $eligible = $receipt->lines->filter(fn ($receiptLine) => ! $line['product_id'] || (int) $receiptLine->purchaseOrderLine->product_id === (int) $line['product_id']);
-                if ($eligible->isEmpty()) throw ValidationException::withMessages(['lines' => __('Each landed cost product must be present on the selected receipt.')]);
+                if ($eligible->isEmpty()) {
+                    throw ValidationException::withMessages(['lines' => __('Each landed cost product must be present on the selected receipt.')]);
+                }
                 $weights = $eligible->map(fn ($r) => match ($line['split_method']) {
                     'equally' => '1.0000',
                     'by_value' => self::multiplyDecimals((string) $r->quantity, (string) $r->purchaseOrderLine->unit_price),
@@ -589,6 +598,7 @@ class PurchaseService
             }
             app(AuditLogService::class)->record($company, 'purchase.landed_cost.created', $cost,
                 changes: ['after' => ['document_number' => $cost->document_number, 'receipt_id' => $receipt->id, 'total_amount' => $total]], actor: $actor);
+
             return $cost->load('lines', 'vendor', 'purchaseReceipt');
         });
     }
@@ -596,6 +606,7 @@ class PurchaseService
     public function createPurchaseReturn(User $actor, array $data, array $lines): PurchaseReturn
     {
         $company = app(CompanyContext::class)->requireActiveCompany();
+
         return DB::transaction(function () use ($company, $actor, $data, $lines): PurchaseReturn {
             $receipt = PurchaseReceipt::query()->lockForUpdate()->with('purchaseOrder', 'lines.purchaseOrderLine', 'lines.stockMove.lines')->findOrFail($data['purchase_receipt_id']);
             abort_unless((int) $receipt->company_id === (int) $company->id, 404);
@@ -613,9 +624,13 @@ class PurchaseService
             ]);
             foreach ($lines as $index => $input) {
                 $receiptLine = $receipt->lines->firstWhere('id', (int) $input['purchase_receipt_line_id']);
-                if (! $receiptLine || self::compareDecimals((string) $input['quantity'], '0') <= 0) throw ValidationException::withMessages(["lines.{$index}.quantity" => __('Select a received line and enter a positive quantity.')]);
+                if (! $receiptLine || self::compareDecimals((string) $input['quantity'], '0') <= 0) {
+                    throw ValidationException::withMessages(["lines.{$index}.quantity" => __('Select a received line and enter a positive quantity.')]);
+                }
                 $available = self::subtractDecimals((string) $receiptLine->quantity, (string) $receiptLine->returned_quantity);
-                if (self::compareDecimals((string) $input['quantity'], $available) > 0) throw ValidationException::withMessages(["lines.{$index}.quantity" => __('Return quantity exceeds the unreturned received quantity (:available).', ['available' => $available])]);
+                if (self::compareDecimals((string) $input['quantity'], $available) > 0) {
+                    throw ValidationException::withMessages(["lines.{$index}.quantity" => __('Return quantity exceeds the unreturned received quantity (:available).', ['available' => $available])]);
+                }
                 $move = app(InventoryStockService::class)->postMovement($company, $actor, [
                     'operation' => 'return', 'product_id' => $receiptLine->purchaseOrderLine->product_id,
                     'from_location_id' => $source->id, 'to_location_id' => $destination->id, 'quantity' => (string) $input['quantity'],
@@ -631,6 +646,7 @@ class PurchaseService
             }
             app(AuditLogService::class)->record($company, 'purchase.return.posted', $return,
                 changes: ['after' => ['document_number' => $return->document_number, 'receipt_id' => $receipt->id, 'line_count' => count($lines)]], actor: $actor);
+
             return $return->load('lines.purchaseReceiptLine', 'purchaseReceipt');
         });
     }
@@ -666,6 +682,7 @@ class PurchaseService
         );
         app(AuditLogService::class)->record($company, 'purchase.vendor.evaluation_refreshed', $evaluation,
             changes: ['after' => ['vendor_id' => $vendorId, 'year' => $year, 'month' => $month]], actor: $actor);
+
         return $evaluation->load('vendor');
     }
 
@@ -675,20 +692,27 @@ class PurchaseService
         $vendor = PurchaseVendor::query()->findOrFail($data['vendor_id']);
         $product = InventoryProduct::query()->findOrFail($data['product_id']);
         abort_unless((int) $vendor->company_id === (int) $company->id && (int) $product->company_id === (int) $company->id, 404);
-        if (! empty($data['valid_to']) && $data['valid_to'] < $data['valid_from']) throw ValidationException::withMessages(['valid_to' => __('End date must be on or after start date.')]);
+        if (! empty($data['valid_to']) && $data['valid_to'] < $data['valid_from']) {
+            throw ValidationException::withMessages(['valid_to' => __('End date must be on or after start date.')]);
+        }
         $price = PurchaseVendorPriceList::query()->updateOrCreate(
             ['company_id' => $company->id, 'vendor_id' => $vendor->id, 'product_id' => $product->id, 'min_quantity' => $data['min_quantity'], 'currency_code' => strtoupper($data['currency_code']), 'valid_from' => $data['valid_from']],
             ['price' => $data['price'], 'valid_to' => $data['valid_to'] ?: null],
         );
         app(AuditLogService::class)->record($company, 'purchase.vendor.price_list_saved', $price,
             changes: ['after' => $price->only(['vendor_id', 'product_id', 'min_quantity', 'price', 'currency_code', 'valid_from', 'valid_to'])], actor: $actor);
+
         return $price->load('vendor', 'product.unit');
     }
 
     private static function divideDecimal(string $numerator, string $denominator): string
     {
-        if (self::compareDecimals($denominator, '0') <= 0) return '0.0000';
-        $n = (float) $numerator; $d = (float) $denominator;
+        if (self::compareDecimals($denominator, '0') <= 0) {
+            return '0.0000';
+        }
+        $n = (float) $numerator;
+        $d = (float) $denominator;
+
         return number_format($n / $d, 4, '.', '');
     }
 
@@ -1082,7 +1106,8 @@ class PurchaseService
     /**
      * Submit a draft bill for approval via the approval workflow.
      */
-    public function submitBillForApproval(PurchaseBill $bill, User $actor): PurchaseBill {
+    public function submitBillForApproval(PurchaseBill $bill, User $actor): PurchaseBill
+    {
         $company = app(CompanyContext::class)->requireActiveCompany();
 
         return DB::transaction(function () use ($company, $bill, $actor): PurchaseBill {
@@ -1143,7 +1168,8 @@ class PurchaseService
     /**
      * Post an approved bill to accounting (creates journal entry).
      */
-    public function postBill(PurchaseBill $bill, User $actor): PurchaseBill {
+    public function postBill(PurchaseBill $bill, User $actor): PurchaseBill
+    {
         $company = app(CompanyContext::class)->requireActiveCompany();
 
         return DB::transaction(function () use ($company, $bill, $actor): PurchaseBill {
@@ -1357,6 +1383,22 @@ class PurchaseService
     /**
      * Post a payment to accounting.
      */
+    /**
+     * Separation of duties: the person who prepared a payment does not also
+     * release it, unless nobody else in the company holds the permission to
+     * (a one-person finance office would otherwise be stuck).
+     */
+    public static function mayRelease(Company $company, User $actor, int $preparedBy, string $permission): bool
+    {
+        if ($preparedBy === 0 || $preparedBy !== (int) $actor->id) {
+            return true;
+        }
+        $roles = app(ErpRoleService::class);
+
+        return ! $company->activeUsers()->whereKeyNot($actor->id)->get()
+            ->contains(fn (User $other): bool => $roles->allows($company, $other, $permission));
+    }
+
     public function postPayment(PurchasePayment $payment, User $actor): PurchasePayment
     {
         $company = app(CompanyContext::class)->requireActiveCompany();
@@ -1368,6 +1410,9 @@ class PurchaseService
             if ($payment->status !== 'draft') {
                 throw ValidationException::withMessages(['payment' => __('Only draft payments can be posted.')]);
             }
+            if (! self::mayRelease($company, $actor, (int) $payment->created_by, 'erp.purchase.bills')) {
+                throw ValidationException::withMessages(['payment' => __('You prepared this payment, so someone else must post it.')]);
+            }
 
             $journal = AccountingJournal::query()->findOrFail($payment->journal_id);
             $payableAccount = $this->resolvePayableAccountForVendor($payment->vendor, $company);
@@ -1378,7 +1423,7 @@ class PurchaseService
             // Debit: Accounts Payable (reduce liability)
             $entryLines[] = [
                 'account_id' => $payableAccount->id,
-                'description' => 'Payment: ' . $payment->document_number . ' - ' . $payment->vendor->name,
+                'description' => 'Payment: '.$payment->document_number.' - '.$payment->vendor->name,
                 'currency_debit' => (string) $payment->amount,
                 'currency_credit' => '0.0000',
                 'sort_order' => 1,
@@ -1387,7 +1432,7 @@ class PurchaseService
             // Credit: Bank/Cash account
             $entryLines[] = [
                 'account_id' => $bankAccount->id,
-                'description' => 'Payment: ' . $payment->document_number,
+                'description' => 'Payment: '.$payment->document_number,
                 'currency_debit' => '0.0000',
                 'currency_credit' => (string) $payment->amount,
                 'sort_order' => 2,
@@ -1400,7 +1445,7 @@ class PurchaseService
                     $gainLossAccount = $this->resolveExchangeGainLossAccount($company, $gainLoss);
                     $entryLines[] = [
                         'account_id' => $gainLossAccount->id,
-                        'description' => 'Exchange rate ' . ($gainLoss > 0 ? 'gain' : 'loss') . ' on payment ' . $payment->document_number,
+                        'description' => 'Exchange rate '.($gainLoss > 0 ? 'gain' : 'loss').' on payment '.$payment->document_number,
                         'currency_debit' => $gainLoss > 0 ? '0.0000' : (string) abs($gainLoss),
                         'currency_credit' => $gainLoss > 0 ? (string) $gainLoss : '0.0000',
                         'sort_order' => 3,
@@ -1412,7 +1457,7 @@ class PurchaseService
                 'journal_id' => $journal->id,
                 'entry_date' => $payment->payment_date,
                 'currency_code' => $payment->currency_code,
-                'description' => 'Vendor payment: ' . $payment->document_number,
+                'description' => 'Vendor payment: '.$payment->document_number,
                 'reference' => $payment->document_number,
             ], $entryLines);
 
@@ -1486,6 +1531,7 @@ class PurchaseService
     private function resolveExchangeGainLossAccount(Company $company, float $gainLoss): AccountingAccount
     {
         $code = $gainLoss > 0 ? '7%' : '6%'; // Revenue for gain, expense for loss
+
         return AccountingAccount::query()
             ->where('company_id', $company->id)
             ->where('code', 'LIKE', $code)
@@ -1499,8 +1545,9 @@ class PurchaseService
     {
         // Simple division by 100 for tax rate (e.g., 15% -> 0.15)
         [$whole, $fraction] = array_pad(explode('.', $value, 2), 2, '');
-        $digits = ltrim($whole . str_pad($fraction, 4, '0'), '0') ?: '0';
+        $digits = ltrim($whole.str_pad($fraction, 4, '0'), '0') ?: '0';
         $padded = str_pad($digits, 6, '0', STR_PAD_LEFT);
-        return substr($padded, 0, -2) . '.' . substr($padded, -2);
+
+        return substr($padded, 0, -2).'.'.substr($padded, -2);
     }
 }

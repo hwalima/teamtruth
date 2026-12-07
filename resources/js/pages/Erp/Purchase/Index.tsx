@@ -113,6 +113,7 @@ type Payment = {
     payment_date: string;
     vendor: { id: number; code: string; name: string };
     allocations: Array<{ amount: string; purchaseBill: { id: number; document_number: string } }>;
+    can_post: boolean;
 };
 type BlanketOrderLine = {
     id: number;
@@ -614,12 +615,15 @@ export default function PurchaseIndex(props: Props) {
                                 </ul>
                             </div>
                         )}
-                        {props.canBills && payment.status === 'draft' && (
+                        {props.canBills && payment.status === 'draft' && payment.can_post && (
                             <form action={route('erp.purchase.payments.post', payment.id)} method="POST">
                                 <button type="submit" className={secondaryButton}>
                                     Post to accounting
                                 </button>
                             </form>
+                        )}
+                        {props.canBills && payment.status === 'draft' && !payment.can_post && (
+                            <p className="text-muted-foreground text-sm">You prepared this payment, so someone else must post it.</p>
                         )}
                     </article>
                 ))}

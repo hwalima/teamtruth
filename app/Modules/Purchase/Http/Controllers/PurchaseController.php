@@ -7,25 +7,23 @@ use App\Models\Currency;
 use App\Modules\Accounting\Models\AccountingAccount;
 use App\Modules\Accounting\Models\AccountingJournal;
 use App\Modules\Core\Models\Company;
-use App\Modules\Core\Services\AuditLogService;
 use App\Modules\Core\Services\CompanyContext;
 use App\Modules\Core\Services\ErpRoleService;
 use App\Modules\Inventory\Models\InventoryProduct;
 use App\Modules\Inventory\Models\StockLocation;
 use App\Modules\Purchase\Models\PurchaseBill;
-use App\Modules\Purchase\Models\PurchaseBillLine;
 use App\Modules\Purchase\Models\PurchaseBlanketOrder;
 use App\Modules\Purchase\Models\PurchaseLandedCost;
-use App\Modules\Purchase\Models\PurchaseReturn;
-use App\Modules\Purchase\Models\PurchaseVendorEvaluation;
-use App\Modules\Purchase\Models\PurchaseVendorPriceList;
 use App\Modules\Purchase\Models\PurchaseOrder;
 use App\Modules\Purchase\Models\PurchaseOrderLine;
 use App\Modules\Purchase\Models\PurchasePayment;
 use App\Modules\Purchase\Models\PurchaseQuotation;
 use App\Modules\Purchase\Models\PurchaseReceipt;
+use App\Modules\Purchase\Models\PurchaseReturn;
 use App\Modules\Purchase\Models\PurchaseRFQ;
 use App\Modules\Purchase\Models\PurchaseVendor;
+use App\Modules\Purchase\Models\PurchaseVendorEvaluation;
+use App\Modules\Purchase\Models\PurchaseVendorPriceList;
 use App\Modules\Purchase\Services\PurchaseService;
 use App\Modules\Requisitions\Enums\RequisitionStatus;
 use App\Modules\Requisitions\Models\Requisition;
@@ -139,7 +137,10 @@ class PurchaseController extends Controller
                 ->where('company_id', $company->id)
                 ->latest()
                 ->limit(100)
-                ->get(),
+                ->get()
+                // Separation of duties: whoever prepared a payment does not post it (unless they are the only one who can).
+                ->each(fn (PurchasePayment $payment) => $payment->setAttribute('can_post', $payment->status === 'draft'
+                    && PurchaseService::mayRelease($company, $request->user(), (int) $payment->created_by, 'erp.purchase.bills'))),
             'blanketOrders' => PurchaseBlanketOrder::query()->with(['vendor:id,name,code', 'lines.product:id,sku,name,unit_id', 'lines.product.unit:id,abbreviation'])->latest()->limit(100)->get(),
             'landedCosts' => PurchaseLandedCost::query()->with(['vendor:id,name,code', 'purchaseReceipt:id,document_number', 'lines'])->latest()->limit(100)->get(),
             'returns' => PurchaseReturn::query()->with(['purchaseReceipt:id,document_number', 'lines.purchaseReceiptLine'])->latest()->limit(100)->get(),
@@ -442,7 +443,8 @@ class PurchaseController extends Controller
 
     public function storeBlanketOrder(Request $request, PurchaseService $service): RedirectResponse
     {
-        $company = app(CompanyContext::class)->requireActiveCompany(); $this->authorizeManagement($request, $company);
+        $company = app(CompanyContext::class)->requireActiveCompany();
+        $this->authorizeManagement($request, $company);
         $data = $request->validate([
             'vendor_id' => ['required', 'integer', Rule::exists('purchase_vendors', 'id')->where('company_id', $company->id)],
             'currency_code' => ['required', 'string', 'size:3', Rule::exists('currencies', 'code')],
@@ -453,12 +455,14 @@ class PurchaseController extends Controller
             'lines.*.quantity' => ['required', 'numeric', 'gt:0', 'decimal:0,4'], 'lines.*.unit_price' => ['required', 'numeric', 'min:0', 'decimal:0,4'],
         ]);
         $service->createBlanketOrder($request->user(), $data, $data['lines']);
+
         return back()->with('success', __('Blanket order created.'));
     }
 
     public function createOrderFromBlanket(Request $request, PurchaseBlanketOrder $blanketOrder, PurchaseService $service): RedirectResponse
     {
-        $company = app(CompanyContext::class)->requireActiveCompany(); $this->authorizeManagement($request, $company);
+        $company = app(CompanyContext::class)->requireActiveCompany();
+        $this->authorizeManagement($request, $company);
         abort_unless((int) $blanketOrder->company_id === (int) $company->id, 404);
         $data = $request->validate([
             'lines' => ['required', 'array', 'min:1', 'max:50'],
@@ -466,12 +470,14 @@ class PurchaseController extends Controller
             'lines.*.quantity' => ['required', 'numeric', 'gt:0', 'decimal:0,4'],
         ]);
         $service->createOrderFromBlanket($blanketOrder, $request->user(), $data['lines']);
+
         return back()->with('success', __('Purchase order submitted for approval.'));
     }
 
     public function storeLandedCost(Request $request, PurchaseService $service): RedirectResponse
     {
-        $company = app(CompanyContext::class)->requireActiveCompany(); $this->authorizeManagement($request, $company);
+        $company = app(CompanyContext::class)->requireActiveCompany();
+        $this->authorizeManagement($request, $company);
         $data = $request->validate([
             'purchase_receipt_id' => ['required', 'integer', Rule::exists('purchase_receipts', 'id')->where('company_id', $company->id)],
             'vendor_id' => ['nullable', 'integer', Rule::exists('purchase_vendors', 'id')->where('company_id', $company->id)],
@@ -483,12 +489,14 @@ class PurchaseController extends Controller
             'lines.*.split_method' => ['required', Rule::in(['by_quantity', 'by_value', 'equally'])],
         ]);
         $service->createLandedCost($request->user(), $data, $data['lines']);
+
         return back()->with('success', __('Landed costs allocated across receipt lines.'));
     }
 
     public function storeReturn(Request $request, PurchaseService $service): RedirectResponse
     {
-        $company = app(CompanyContext::class)->requireActiveCompany(); $this->authorizeManagement($request, $company);
+        $company = app(CompanyContext::class)->requireActiveCompany();
+        $this->authorizeManagement($request, $company);
         $request->merge(['lines' => collect($request->input('lines', []))->filter(fn ($line) => isset($line['quantity']) && $line['quantity'] !== '')->values()->all()]);
         $data = $request->validate([
             'purchase_receipt_id' => ['required', 'integer', Rule::exists('purchase_receipts', 'id')->where('company_id', $company->id)],
@@ -499,25 +507,31 @@ class PurchaseController extends Controller
             'lines.*.purchase_receipt_line_id' => ['required', 'integer', Rule::exists('purchase_receipt_lines', 'id')->where('company_id', $company->id)],
             'lines.*.quantity' => ['required', 'numeric', 'gt:0', 'decimal:0,4'],
         ]);
-        if (collect($data['lines'])->pluck('purchase_receipt_line_id')->unique()->count() !== count($data['lines'])) return back()->withErrors(['lines' => __('Each receipt line may appear only once.')]);
+        if (collect($data['lines'])->pluck('purchase_receipt_line_id')->unique()->count() !== count($data['lines'])) {
+            return back()->withErrors(['lines' => __('Each receipt line may appear only once.')]);
+        }
         $service->createPurchaseReturn($request->user(), $data, $data['lines']);
+
         return back()->with('success', __('Purchase return posted to inventory.'));
     }
 
     public function refreshVendorEvaluation(Request $request, PurchaseService $service): RedirectResponse
     {
-        $company = app(CompanyContext::class)->requireActiveCompany(); $this->authorizeManagement($request, $company);
+        $company = app(CompanyContext::class)->requireActiveCompany();
+        $this->authorizeManagement($request, $company);
         $data = $request->validate([
             'vendor_id' => ['required', 'integer', Rule::exists('purchase_vendors', 'id')->where('company_id', $company->id)],
             'year' => ['required', 'integer', 'min:2000', 'max:2100'], 'month' => ['required', 'integer', 'between:1,12'],
         ]);
         $service->refreshVendorEvaluation((int) $data['vendor_id'], (int) $data['year'], (int) $data['month'], $request->user());
+
         return back()->with('success', __('Vendor evaluation refreshed.'));
     }
 
     public function storeVendorPriceList(Request $request, PurchaseService $service): RedirectResponse
     {
-        $company = app(CompanyContext::class)->requireActiveCompany(); $this->authorizeManagement($request, $company);
+        $company = app(CompanyContext::class)->requireActiveCompany();
+        $this->authorizeManagement($request, $company);
         $data = $request->validate([
             'vendor_id' => ['required', 'integer', Rule::exists('purchase_vendors', 'id')->where('company_id', $company->id)],
             'product_id' => ['required', 'integer', Rule::exists('inventory_products', 'id')->where('company_id', $company->id)],
@@ -526,6 +540,7 @@ class PurchaseController extends Controller
             'valid_from' => ['required', 'date'], 'valid_to' => ['nullable', 'date', 'after_or_equal:valid_from'],
         ]);
         $service->saveVendorPriceList($request->user(), $data);
+
         return back()->with('success', __('Vendor price list saved.'));
     }
 

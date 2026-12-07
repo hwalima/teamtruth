@@ -3,16 +3,19 @@
 use App\Models\Currency;
 use App\Models\User;
 use App\Modules\Core\Enums\ApprovalActionType;
+use App\Modules\Core\Models\ApprovalDelegation;
 use App\Modules\Core\Models\ApprovalWorkflow;
 use App\Modules\Core\Models\ApprovalWorkflowStep;
 use App\Modules\Core\Models\Company;
 use App\Modules\Core\Models\CompanyErpRole;
 use App\Modules\Core\Notifications\ApprovalDigestNotification;
 use App\Modules\Core\Notifications\ApprovalNotification;
+use App\Modules\Core\Services\ApprovalWorkflowService;
 use App\Modules\Core\Services\CompanyContext;
 use App\Modules\Core\Services\ErpRoleService;
 use App\Modules\Requisitions\Enums\RequisitionStatus;
 use App\Modules\Requisitions\Models\Requisition;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 
@@ -179,4 +182,23 @@ test('an approval past its step target alerts the approvers and the owners once 
     $this->post(route('erp.approvals.act', $requisition->approvalRequests()->firstOrFail()), ['action' => ApprovalActionType::Approve->value])->assertRedirect();
     $this->travel(5)->days();
     $this->artisan('erp:approval-escalate')->expectsOutputToContain('Overdue approvals escalated: 0')->assertSuccessful();
+});
+
+test('whoever prepared a document cannot decide on it, even when someone else submitted it', function () {
+    ['company' => $company, 'requester' => $requester, 'finance' => $finance, 'director' => $director, 'requisition' => $requisition] = notifySetup();
+    // Finance raised the requisition; the owner sent it into approval.
+    $requisition->update(['requested_by' => $finance->id]);
+    $approvals = app(ApprovalWorkflowService::class);
+    $approval = $approvals->submit($requisition, $requester, '120.0000', 'USD');
+
+    expect($approvals->canAct($approval, $finance))->toBeFalse()
+        ->and($approvals->waitingOn($approval)->pluck('id')->all())->not->toContain($finance->id);
+    expect(fn () => $approvals->act($approval, $finance, ApprovalActionType::Approve))
+        ->toThrow(AuthorizationException::class, 'You prepared this document');
+
+    // Finance can still hand the step to someone else, who then decides.
+    ApprovalDelegation::create(['company_id' => $company->id, 'from_user_id' => $finance->id, 'to_user_id' => $director->id,
+        'starts_at' => now()->subHour(), 'ends_at' => now()->addDay(), 'created_by' => $finance->id]);
+    $approvals->act($approval, $director, ApprovalActionType::Approve);
+    expect($approval->fresh()->current_step)->toBe(2);
 });
