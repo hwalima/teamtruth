@@ -143,3 +143,40 @@ test('the morning summary lists what is still waiting, oldest first, with overdu
     Notification::assertNotSentTo($director, ApprovalDigestNotification::class);
     Notification::assertNotSentTo($requester, ApprovalDigestNotification::class);
 });
+
+test('an approval past its step target alerts the approvers and the owners once per step', function () {
+    ['company' => $company, 'requester' => $requester, 'finance' => $finance, 'director' => $director, 'requisition' => $requisition] = notifySetup(financeSlaHours: 24);
+    notifyAs($requester, $company);
+    $this->post(route('erp.requisitions.submit', $requisition))->assertRedirect();
+
+    // Inside the target: nothing happens.
+    $this->travel(20)->hours();
+    $this->artisan('erp:approval-escalate')->expectsOutputToContain('Overdue approvals escalated: 0')->assertSuccessful();
+    Notification::assertNotSentTo($finance, ApprovalNotification::class, fn (ApprovalNotification $n) => $n->event === 'overdue');
+
+    $this->travel(10)->hours();
+    $this->artisan('erp:approval-escalate')->expectsOutputToContain('Overdue approvals escalated: 1')->assertSuccessful();
+    Notification::assertSentTo($finance, ApprovalNotification::class, function (ApprovalNotification $n) use ($finance) {
+        $mail = $n->toMail($finance);
+
+        return $n->event === 'overdue'
+            && str_contains($mail->subject, 'Overdue')
+            && str_contains(implode(' ', $mail->introLines), 'longer than the target');
+    });
+    foreach ([$director, $requester] as $owner) {
+        Notification::assertSentTo($owner, ApprovalNotification::class, function (ApprovalNotification $n) use ($owner) {
+            return $n->event === 'escalated' && str_contains(implode(' ', $n->toMail($owner)->introLines), 'Sample Finance');
+        });
+    }
+
+    // The next hourly run does not repeat it.
+    $this->travel(1)->hours();
+    $this->artisan('erp:approval-escalate')->expectsOutputToContain('Overdue approvals escalated: 0')->assertSuccessful();
+    Notification::assertSentToTimes($finance, ApprovalNotification::class, 2);
+
+    // The director's step has no target, so once finance approves nothing more is escalated.
+    notifyAs($finance, $company);
+    $this->post(route('erp.approvals.act', $requisition->approvalRequests()->firstOrFail()), ['action' => ApprovalActionType::Approve->value])->assertRedirect();
+    $this->travel(5)->days();
+    $this->artisan('erp:approval-escalate')->expectsOutputToContain('Overdue approvals escalated: 0')->assertSuccessful();
+});

@@ -3,58 +3,54 @@
 namespace App\Notifications;
 
 use App\Modules\Invoicing\Models\Invoice;
+use Carbon\CarbonImmutable;
 use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
-class InvoicePaymentReminderNotification extends Notification implements ShouldQueue
+/**
+ * A first, second or final payment reminder for an overdue invoice, emailed
+ * to the customer. Sent straight away (the server has no queue worker yet).
+ */
+class InvoicePaymentReminderNotification extends Notification
 {
     use Queueable;
 
     public function __construct(
-        private Invoice $invoice,
-        private int $reminderLevel = 1,
+        public Invoice $invoice,
+        public int $reminderLevel = 1,
     ) {}
 
     public function via(object $notifiable): array
     {
-        return ['mail', 'database'];
+        return ['mail'];
     }
 
     public function toMail(object $notifiable): MailMessage
     {
-        $company = $this->invoice->company;
-        $customer = $this->invoice->customer;
-
-        $levelLabels = [
-            1 => 'First Reminder',
-            2 => 'Second Reminder',
-            3 => 'Final Reminder',
-        ];
-
-        $levelLabel = $levelLabels[$this->reminderLevel] ?? 'Reminder #' . $this->reminderLevel;
+        $invoice = $this->invoice->loadMissing(['company', 'customer']);
+        $company = $invoice->company;
+        $label = match ($this->reminderLevel) {
+            1 => 'First reminder',
+            2 => 'Second reminder',
+            default => 'Final reminder',
+        };
+        $due = CarbonImmutable::parse($invoice->due_date);
+        $days = (int) $due->startOfDay()->diffInDays(CarbonImmutable::today(), false);
 
         $mail = (new MailMessage)
-            ->subject("$levelLabel: Invoice {$this->invoice->document_number} from {$company->name}")
-            ->greeting("Dear {$customer->name},")
-            ->line("This is a {$levelLabel.toLowerCase()} for invoice {$this->invoice->document_number} dated {$this->invoice->invoice_date->format('Y-m-d')}, which was due on {$this->invoice->due_date->format('Y-m-d')}.")
-            ->line("Outstanding Amount: {$this->invoice->currency_code} " . number_format($this->invoice->balance_due, 2))
-            ->line("Days Overdue: " . \Carbon\CarbonImmutable::parse($this->invoice->due_date)->diffInDays(now()));
-
-        $paymentLink = $this->getPaymentLink();
-        if ($paymentLink) {
-            $mail->action('Pay Now', $paymentLink);
-        }
+            ->subject("{$label}: invoice {$invoice->document_number} from {$company?->name}")
+            ->greeting('Dear '.($invoice->customer?->name ?? 'customer').',')
+            ->line('This is a '.strtolower($label)." for invoice {$invoice->document_number} dated "
+                .CarbonImmutable::parse($invoice->invoice_date)->format('j F Y').", which was due on {$due->format('j F Y')} ({$days} days ago).")
+            ->line('Amount outstanding: '.$invoice->currency_code.' '.number_format((float) $invoice->balance_due, 2));
 
         if ($this->reminderLevel >= 3) {
-            $mail->line('This is a final reminder. Please settle this invoice immediately to avoid further action.');
+            $mail->line('Please settle this invoice now, or contact us to agree a payment date.');
         }
 
-        $mail->line('If you have already made payment, please disregard this notice.')
-            ->salutation('Regards,' . PHP_EOL . $company->name);
-
-        return $mail;
+        return $mail->line('If you have already paid, please ignore this message, and thank you.')
+            ->salutation('Regards,'.PHP_EOL.($company?->name ?? config('app.name')));
     }
 
     public function toArray(object $notifiable): array
@@ -62,16 +58,7 @@ class InvoicePaymentReminderNotification extends Notification implements ShouldQ
         return [
             'invoice_id' => $this->invoice->id,
             'document_number' => $this->invoice->document_number,
-            'balance_due' => $this->invoice->balance_due,
-            'currency_code' => $this->invoice->currency_code,
             'reminder_level' => $this->reminderLevel,
-            'days_overdue' => \Carbon\CarbonImmutable::parse($this->invoice->due_date)->diffInDays(now()),
-            'message' => "Payment reminder #{$this->reminderLevel} for invoice {$this->invoice->document_number}",
         ];
-    }
-
-    private function getPaymentLink(): ?string
-    {
-        return route('invoices.payment', ['token' => $this->invoice->getPaymentToken()], absolute: true);
     }
 }

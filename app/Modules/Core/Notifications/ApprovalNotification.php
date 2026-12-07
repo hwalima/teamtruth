@@ -11,17 +11,20 @@ use Illuminate\Support\Str;
 /**
  * Tells approvers when a document reaches them, and the person who raised it
  * when it is approved, returned or rejected. Saved in the app and emailed.
+ * "overdue" goes to approvers, and "escalated" to the company owner, once a
+ * document has sat at one office longer than that office's target hours.
  */
 class ApprovalNotification extends Notification
 {
     use Queueable;
 
-    /** @param 'waiting'|'approved'|'returned'|'rejected' $event */
+    /** @param 'waiting'|'approved'|'returned'|'rejected'|'overdue'|'escalated' $event */
     public function __construct(
         public ApprovalRequest $approval,
         public string $event,
         public string $actorName,
         public ?string $comment = null,
+        public ?string $waited = null,
     ) {}
 
     public function via(object $notifiable): array
@@ -39,11 +42,11 @@ class ApprovalNotification extends Notification
         foreach (self::facts($this->approval) as $label => $value) {
             $mail->line($label.': '.$value);
         }
-        if (filled($this->comment) && $this->event !== 'waiting') {
+        if (filled($this->comment) && ! in_array($this->event, ['waiting', 'overdue', 'escalated'], true)) {
             $mail->line('Comment from '.$this->actorName.': '.$this->comment);
         }
 
-        return $mail->action($this->event === 'waiting' ? 'Open and decide' : 'Open the document', $this->link(absolute: true))
+        return $mail->action(in_array($this->event, ['waiting', 'overdue'], true) ? 'Open and decide' : 'Open the document', $this->link(absolute: true))
             ->salutation('Regards,'.PHP_EOL.config('app.name'));
     }
 
@@ -117,6 +120,8 @@ class ApprovalNotification extends Notification
     {
         return match ($this->event) {
             'waiting' => 'Awaiting your approval',
+            'overdue' => 'Overdue: awaiting your approval',
+            'escalated' => 'Overdue approval',
             'approved' => 'Approved',
             'returned' => 'Returned to you',
             'rejected' => 'Rejected',
@@ -132,6 +137,8 @@ class ApprovalNotification extends Notification
             'approved' => "{$what} has been fully approved. The last approval was given by {$this->actorName}.",
             'returned' => "{$what} has been returned to you by {$this->actorName}. Make the changes asked for and submit it again.",
             'rejected' => "{$what} has been rejected by {$this->actorName}.",
+            'overdue' => "{$what} has been waiting for your approval for {$this->waited}, longer than the target for this step. Please decide on it or delegate it.",
+            'escalated' => "{$what} has been waiting at one approval step for {$this->waited}, longer than its target. Still waiting on: {$this->actorName}.",
         };
     }
 

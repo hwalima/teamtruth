@@ -673,6 +673,32 @@ class ApprovalWorkflowService
         return $result;
     }
 
+    /** When the document reached the office it sits at now (the last decision that moved it, or when it was raised). */
+    public function waitingSince(ApprovalRequest $request): CarbonInterface
+    {
+        $since = $request->actions
+            ->whereIn('action', [ApprovalActionType::Approve, ApprovalActionType::Forward, ApprovalActionType::Return])
+            ->max('acted_at') ?? $request->submitted_at ?? $request->created_at;
+
+        return $since instanceof CarbonInterface ? $since : now()->parse($since);
+    }
+
+    /** The target hours set on the office the document sits at, if any. */
+    public function targetHours(ApprovalRequest $request): ?int
+    {
+        $sla = $request->workflow?->steps->firstWhere('step_order', $request->current_step)?->sla_hours;
+
+        return $sla ? (int) $sla : null;
+    }
+
+    /** True once a document has sat at its current office longer than that office's target hours. */
+    public function isOverdue(ApprovalRequest $request): bool
+    {
+        $sla = $this->targetHours($request);
+
+        return $sla !== null && $this->waitingSince($request)->copy()->addHours($sla)->isPast();
+    }
+
     /**
      * The people who can decide the document where it sits now, and anyone
      * they have delegated to, leaving out whoever has already acted there.

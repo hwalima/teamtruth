@@ -415,11 +415,13 @@ class InvoicingService
     {
         $company = app(CompanyContext::class)->requireActiveCompany();
 
+        // One invoice per template per run; a template that fell behind catches up a period a day.
         $dueRecurring = RecurringInvoice::query()
             ->where('company_id', $company->id)
             ->where('status', 'active')
             ->whereDate('next_run_date', '<=', now())
-            ->get();
+            ->get()
+            ->filter(fn (RecurringInvoice $recurring): bool => $recurring->isDue());
 
         $generated = 0;
 
@@ -427,16 +429,19 @@ class InvoicingService
             try {
                 $template = $recurring->getTemplateInvoice();
                 $lines = $template['lines'] ?? [];
+                // Dated for the period it covers, raised as a draft by whoever set the template up.
+                $date = $recurring->next_run_date->toDateString();
+                $actor = User::query()->find($recurring->created_by) ?? new User;
 
                 $this->createInvoice(
-                    app(User::class), // system user
+                    $actor,
                     [
                         'customer_id' => $recurring->customer_id,
                         'currency_code' => $recurring->currency_code,
-                        'invoice_date' => now()->toDateString(),
+                        'invoice_date' => $date,
                         'due_date' => $recurring->paymentTerm
-                            ? $recurring->paymentTerm->calculateDueDate(now()->toDateString())
-                            : now()->toDateString(),
+                            ? $recurring->paymentTerm->calculateDueDate($date)
+                            : $date,
                         'status' => 'draft',
                         'notes' => $recurring->notes,
                         'terms' => $recurring->terms,

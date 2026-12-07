@@ -3,7 +3,6 @@
 namespace App\Console\Commands;
 
 use App\Models\User;
-use App\Modules\Core\Enums\ApprovalActionType;
 use App\Modules\Core\Models\ApprovalRequest;
 use App\Modules\Core\Models\Company;
 use App\Modules\Core\Notifications\ApprovalDigestNotification;
@@ -41,7 +40,7 @@ class SendApprovalDigest extends Command
                             continue;
                         }
                         foreach ($approvals->pendingFor($company, $user) as $approval) {
-                            $byUser[$user->id][] = $this->item($approval, $company);
+                            $byUser[$user->id][] = $this->item($approval, $company, $approvals);
                         }
                     } catch (Throwable $exception) {
                         report($exception);
@@ -72,14 +71,10 @@ class SendApprovalDigest extends Command
     }
 
     /** @return array{company: string, document: string, requester: ?string, amount: ?string, waiting: string, overdue: bool, since: int} */
-    private function item(ApprovalRequest $approval, Company $company): array
+    private function item(ApprovalRequest $approval, Company $company, ApprovalWorkflowService $approvals): array
     {
-        // It has been waiting at this office since the last decision moved it here.
-        $since = $approval->actions
-            ->whereIn('action', [ApprovalActionType::Approve, ApprovalActionType::Forward, ApprovalActionType::Return])
-            ->max('acted_at') ?? $approval->submitted_at ?? $approval->created_at;
-        $since = $since instanceof CarbonInterface ? $since : now()->parse($since);
-        $sla = $approval->workflow->steps->firstWhere('step_order', $approval->current_step)?->sla_hours;
+        $since = $approvals->waitingSince($approval);
+        $sla = $approvals->targetHours($approval);
 
         return [
             'company' => $company->name,
@@ -87,7 +82,7 @@ class SendApprovalDigest extends Command
             'requester' => $approval->requester?->name,
             'amount' => ApprovalNotification::amountOf($approval),
             'waiting' => $since->diffForHumans(now(), CarbonInterface::DIFF_ABSOLUTE).($sla ? " (target {$sla}h)" : ''),
-            'overdue' => $sla !== null && $since->copy()->addHours((int) $sla)->isPast(),
+            'overdue' => $approvals->isOverdue($approval),
             'since' => $since->getTimestamp(),
         ];
     }

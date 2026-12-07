@@ -517,7 +517,7 @@ For each subsidiary, collect before go-live:
 
 ## 14. Progress Tracker
 
-_Last reviewed: 7 December 2026. 378 automated tests pass._
+_Last reviewed: 7 December 2026. 382 automated tests pass._
 
 Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not started
 
@@ -532,7 +532,7 @@ Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not 
   - [x] Drawn approval maps (offices joined by approve, send-back and forward lines), CEO / Director role, Decision desk across companies, and `erp:workflow-import` for loading real offices and people on the server (1 Dec 2026)
   - [x] Requisition types per company (add, rename, hide, order) and an approval workflow per requisition type (1 Dec 2026)
   - [x] `DocumentRenderer` and shared branded report and document layouts
-  - [~] SLA escalation of overdue approvals (no scheduled job yet)
+  - [x] SLA escalation of overdue approvals: hourly job alerts the approvers once per step and tells the company owner(s) who it is waiting on (7 Dec 2026)
 - [x] **Phase 2: Requisitions & approvals.** Requisitions, budget checks, project link, PDF, reports, conversion to RFQ and store issue
 - [x] **Phase 3: Inventory + Purchase**
   - [x] Units, categories, products (CRUD, import and export), warehouses, locations
@@ -567,11 +567,8 @@ Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not 
   - [x] Banking SMS alerts in one formal, consistent format (2 Dec 2026)
   - [x] Approval emails when it is your turn, outcome emails to the requester, 07:00 weekday summary with overdue items (2 Dec 2026)
   - [x] Collapsible sidebar groups, tidy phone header, signatories page redesign (2 Dec 2026)
-  - [x] Biometric clock-in / clock-out attendance per company (ZKTeco push terminals, shifts, day board, report, HR fixes) replaces weekly timesheets (2 Dec 2026)
-  - [x] Payroll groundwork: monthly pay runs per currency, fixed or attendance pay, editable PAYE/NSSA/AIDS/ZIMDEF/NEC tables, approval, journal posting, PDF payslips (3 Dec 2026)
-  - [x] Automatic, unchangeable clock IDs per company for new and existing staff (3 Dec 2026)
   - [x] Media library visible to every active member of the company (3 Dec 2026)
-  - [x] "Make employee" from Company users; staff names and clock IDs sent to the clock terminals automatically (7 Dec 2026)
+  - [x] Scheduled jobs: recurring invoices raised daily as drafts, overdue payment reminders at 7, 14 and 30 days, hourly approval escalation to approvers and owners (7 Dec 2026)
   - [x] Sales: leads, opportunities, quotations with approval, sales orders, delivery from stock, invoice from what was delivered
     - [x] Quotations: list with search and status tabs, multi-line quotation form with live totals, quotation page, branded PDF, email to the customer
     - [x] Quotation actions: edit a draft, duplicate, cancel (withdraws a pending approval), delete (only quotations with no approval or order history), with buttons on the list and the quotation page
@@ -599,7 +596,11 @@ Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not 
   - [x] Document expiry and contract renewal alerts: daily scheduled job, in-app and email (1 Dec 2026)
   - [x] Timesheets under People & HR → Time & Attendance: weekly timesheet per employee (project/task or non-project activity, billable flag, approved leave and holidays shown), approval by the line manager or a timesheet approver, team list, hours report by person and by project (1 Dec 2026)
   - [x] Each company linked to its project workspace (Settings → Company details) so timesheets and requisitions list its projects (1 Dec 2026)
-- [ ] **Phase 6: Attendance (biometrics) + Payroll.** Attendance from ZKTeco push terminals and the payroll groundwork are built (Dec 2026); still needs the tax rates signed off by Finance and a first live pay run
+- [~] **Phase 6: Attendance (biometrics) + Payroll.** Still needs the tax rates signed off by Finance and a first live pay run
+  - [x] Biometric clock-in / clock-out attendance per company (ZKTeco push terminals, shifts, day board, report, HR fixes) replaces weekly timesheets (2 Dec 2026)
+  - [x] Payroll groundwork: monthly pay runs per currency, fixed or attendance pay, editable PAYE/NSSA/AIDS/ZIMDEF/NEC tables, approval, journal posting, PDF payslips (3 Dec 2026)
+  - [x] Automatic, unchangeable clock IDs per company for new and existing staff (3 Dec 2026)
+  - [x] "Make employee" from Company users; staff names and clock IDs sent to the clock terminals automatically (7 Dec 2026)
 - [ ] **Phase 7: Performance + ATS + E-learning (SCORM)**
 - [ ] **Phase 8: Fleet**
 - [ ] **Phase 9: POS (Talen Vision food court)**
@@ -622,7 +623,7 @@ These are ordered so each step builds on the one before it and finishes work tha
 5. ~~**Stock valuation.**~~ Done (30 Nov 2026): moving average cost per product, every stock move valued and posted (stock, goods received not invoiced, cost of goods sold), supplier bills clear goods received, and Inventory → Stock Valuation compares the stock with the books. Still open: true FIFO layers, and an opening journal for stock that moved before valuation began.
 6. ~~**Finish HRM core.**~~ Done (1 Dec 2026): Organization → Job Descriptions, Leave → Leave Calendar, and a daily 07:00 alert to HR about documents about to expire and contracts ending within 30 days. Still open from §7.8: conflict and minimum-staffing warnings on the calendar, and employees acknowledging their job description.
 7. **Project finance under Finance.** Timesheets moved to HR on 1 Dec 2026. Still to do, in order: (a) a project on ledger lines, vendor bills and fund requests so project costs are posted in the ERP books; (b) "Bill this project" in Receivables from approved billable hours, with the old project invoices kept read-only and the project payment gateways retired; (c) project budgets against actuals under Finance; (d) a project profitability report. The old workspace Time Tracking screens stay until users have moved over.
-8. **Phase 6 preparation (needs you).** Confirm the biometric device brand and model, and get the payroll rules (PAYE, AIDS levy, NSSA, ZIMDEF, NEC) signed off by Finance. Build starts once these are in hand.
+8. **Phase 6 sign-off (needs you).** The clock terminal is confirmed as a ZKTeco SpeedFace M4 (ADMS push), and attendance and the payroll groundwork are built. Still needed: the payroll rules (PAYE, AIDS levy, NSSA, ZIMDEF, NEC) signed off by Finance, then a first live pay run.
 
 ---
 
@@ -632,7 +633,7 @@ Found while reviewing the code on 22 November 2026, most valuable first.
 
 **Reliability and operations**
 - **Background jobs.** PDFs, imports and emails run while the user waits. Move them to a queue with a cron-driven worker (the database queue works on cPanel).
-- **Scheduler.** Started (1 Dec 2026): `routes/console.php` schedules the HR expiry alerts daily at 07:00 Zimbabwe time; the server cron entry running `php artisan schedule:run` every minute is in place. Still to schedule: recurring invoices, payment reminders, task reminders and approval escalation (the reminder commands exist but run only by hand).
+- **Scheduler.** Started (1 Dec 2026): `routes/console.php` schedules the HR expiry alerts daily at 07:00 Zimbabwe time; the server cron entry running `php artisan schedule:run` every minute is in place. Added 7 Dec 2026: recurring invoices daily at 06:00 (drafts only), payment reminders weekdays at 08:00, approval escalation hourly. Still to schedule: task due reminders.
 - **Automatic backups.** Nightly database and uploaded-files backup kept off the server, with a restore that has been tested once.
 - **Error monitoring.** Send production errors somewhere they are seen (email digest or a monitoring service) instead of only the log file.
 
@@ -658,7 +659,7 @@ Found while reviewing the code on 22 November 2026, most valuable first.
 
 1. ~~Frontend stack~~ **Decided:** Inertia + React + TypeScript, Tailwind.
 2. ~~Hosting~~ **Decided:** cPanel shared hosting with LiteSpeed and MySQL; deploy by `git pull` with the built assets committed. Cron jobs are available (confirmed 1 Dec 2026); a queue worker is still to confirm.
-3. **Biometric device brand/model** and network layout between sites and the server.
+3. ~~**Biometric device brand/model.**~~ Answered: ZKTeco SpeedFace M4, pushing to the server over ADMS. Still open: the network layout between sites and the server.
 4. **Currency policy**: USD and ZWG are in use. Still to confirm: the reporting currency and where exchange rates come from.
 5. **ZIMRA fiscalisation** requirements for invoicing and POS (devices/FDMS), confirmed with your accountant.
 6. **Payroll rules** supplied and signed off by Finance/HR (do not infer them).
@@ -671,6 +672,7 @@ Found while reviewing the code on 22 November 2026, most valuable first.
 
 ## 18. Change log
 
+- **7 Dec 2026 — Scheduled jobs: recurring invoices, payment reminders and approval escalation.** `invoicing:generate-recurring` runs daily at 06:00 Zimbabwe time and raises the invoices that active recurring templates are due for, in every active company, as **drafts** dated for the period, raised by whoever set the template up; nothing goes to a customer by itself. `invoicing:send-payment-reminders` (weekdays 08:00, `--dry-run` and `--company=` available) emails the customer a first reminder 7 days after the due date, a second at 14 and a final one at 30, each once (`inv_invoices.reminder_level`, `reminded_at`). A reminder only goes within 3 days of crossing its mark, so invoices that were already long overdue, such as Odoo imports, never set off a burst of emails. The reminder email was rewritten (it had a PHP error and linked to the old project invoice payment page) and is sent straight away, since the server has no queue worker. `erp:approval-escalate` runs hourly: a document that has waited at one step longer than the step's target hours (`sla_hours` on the approval map) gets one "Overdue: awaiting your approval" email and in-app alert to its approvers, and one "Overdue approval" alert to the company owner(s) naming who it is waiting on, or saying nobody can decide it. Each step of each round is escalated once (`approval_requests.escalated_key`). The weekday summary uses the same overdue rule. Run the two new migrations on the server.
 - **7 Dec 2026 — "Make employee" on the company users page; staff names and clock IDs are sent to the terminals.** On Company users, HR (permission `erp.hrm.employee.manage`) sees a **Make employee** link beside any active member who has no employee record (`POST erp/companies/members/{user}/employee`, `CompanyMemberController::makeEmployee`): the login name is split into first names and surname (last word), the login is linked, the start date is today, and the person gets the next staff number and clock ID through `EmployeeService::createEmployee`; HR lands on the edit page to check the rest. It is audited as `company.member.made_employee`; a second click opens the existing record. Members who are already employees show their staff number and clock ID with a link. New table `hrm_attendance_device_commands` (company, terminal, employee, command, status pending/sent/done/failed, attempts, return code) is a queue of ADMS commands: `GET /iclock/getrequest` hands a terminal up to 20 waiting commands as `C:<id>:DATA UPDATE USERINFO PIN=<clock id>\tName=<name>` (name in plain ASCII, at most 24 characters; only number and name are sent, so faces, fingers, cards and admin rights already on the terminal are kept), and `POST /iclock/devicecmd` files the terminal's answers (`Return` 0 or more is done, negative is refused). A command with no answer is offered again after 10 minutes, up to three times, then marked failed. New starters and name changes are queued for every switched-on terminal of the company by themselves (`Employee` created/updated hooks); Clock Setup has a **Send staff to terminal** button per terminal (`erp.hrm.attendance.devices.push-staff`, timesheet-manage permission) that queues every current member of staff, and shows how many were done, are waiting, or were refused. Leavers are never sent. Nothing is ever deleted from a terminal.
 
 - **3 Dec 2026 — Clock IDs are locked; the media library is shared across each company.** A clock ID, once handed out, can no longer be changed by anyone: Clock Setup shows it read-only (HR only sets the shift), the staff endpoint ignores it, and the `Employee` model keeps the original if code tries to change it. Punches under numbers nobody has are listed so HR can re-enrol that person on the terminal under their own number; they are not counted. The media library now also shows every file and folder uploaded by anyone who is an active member of the same ERP company as the viewer (`MediaLibraryScope::colleagueIds`), on top of the shared workspaces; locked files and folders stay locked, and changing or deleting still belongs to the uploader and the workspace owner.
