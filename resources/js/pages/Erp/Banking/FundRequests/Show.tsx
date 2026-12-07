@@ -91,6 +91,7 @@ export default function FundRequestShow({
 
                     <Card title="Purpose">
                         <p className="text-sm leading-6 whitespace-pre-line">{request.purpose}</p>
+                        {request.project && <p className="text-muted-foreground text-sm">Project: {request.project}</p>}
                         {request.decision_note && (
                             <div className="bg-muted/40 rounded-xl border p-3 text-sm">
                                 <div className="text-muted-foreground mb-1 text-xs font-medium tracking-wide uppercase">

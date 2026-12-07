@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Currency;
 use App\Modules\Accounting\Models\AccountingAccount;
 use App\Modules\Accounting\Models\AccountingJournal;
+use App\Modules\Accounting\Services\ProjectFinanceService;
 use App\Modules\Core\Models\Company;
 use App\Modules\Core\Services\CompanyContext;
 use App\Modules\Core\Services\ErpRoleService;
@@ -384,6 +385,8 @@ class PurchaseController extends Controller
                 ->where('is_active', true)
                 ->where('is_group', false)
                 ->get(['id', 'code', 'name', 'currency_code']),
+            'projects' => app(ProjectFinanceService::class)->options($company),
+            'defaultProjectId' => $order->source_requisition_id ? Requisition::query()->whereKey($order->source_requisition_id)->value('project_id') : null,
         ]);
     }
 
@@ -409,6 +412,7 @@ class PurchaseController extends Controller
             'lines.*.product_id' => ['nullable', 'integer', Rule::exists('inventory_products', 'id')->where('company_id', $company->id)],
             'lines.*.name' => ['required', 'string', 'max:500'],
             'lines.*.account_code' => ['nullable', 'string', 'max:40'],
+            'lines.*.project_id' => ['nullable', 'integer'],
             'lines.*.quantity' => ['required', 'numeric', 'gt:0', 'decimal:0,4', 'max:9999999999999999'],
             'lines.*.unit_price' => ['required', 'numeric', 'min:0', 'decimal:0,4', 'max:9999999999999999'],
             'lines.*.tax_rate' => ['nullable', 'numeric', 'min:0', 'max:100', 'decimal:0,2'],

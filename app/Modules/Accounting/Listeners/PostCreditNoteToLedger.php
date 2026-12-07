@@ -55,6 +55,7 @@ class PostCreditNoteToLedger
                 'description' => 'Credit note '.$creditNote->document_number.': '.$line->name,
                 'debit' => '0.0000',
                 'credit' => '0.0000',
+                'project_id' => $creditNote->originalInvoice?->project_id,
             ];
             $revenueByAccount[$account->id]['debit'] = bcadd($revenueByAccount[$account->id]['debit'], $net, 4);
 

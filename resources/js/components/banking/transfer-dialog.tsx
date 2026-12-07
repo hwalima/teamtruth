@@ -5,7 +5,14 @@ import { ArrowLeftRight, CalendarDays, FileText, Hash, Landmark, ShieldCheck } f
 import type { FormEvent } from 'react';
 import { route } from 'ziggy-js';
 
-export type TransferAccount = { id: number; label: string; company: string; company_id: number; currency?: string };
+export type TransferAccount = {
+    id: number;
+    label: string;
+    company: string;
+    company_id: number;
+    currency?: string;
+    projects?: { id: number; title: string }[];
+};
 
 /**
  * Moves money between accounts. Within one company the transfer is made at
@@ -33,6 +40,7 @@ export function TransferDialog({
         description: '',
         reference: '',
         purpose: '',
+        project_id: '',
         signature: null as string | null,
     });
     const all = fromAccount ? [fromAccount, ...accounts.filter((a) => a.id !== fromAccount.id)] : accounts;
@@ -55,6 +63,7 @@ export function TransferDialog({
                 to_account_id: data.to_account_id,
                 amount: data.amount,
                 purpose: data.purpose,
+                project_id: data.project_id || null,
                 signature: data.signature,
             }));
             form.post(route('erp.banking.fund-requests.store'), { onSuccess: close });
@@ -158,6 +167,18 @@ export function TransferDialog({
                             className={fancyInput}
                         />
                     </FancyField>
+                    {(to?.projects?.length ?? 0) > 0 && (
+                        <FancyField label={`Project at ${to?.company} (optional)`} error={errors.project_id} style={rise(3)}>
+                            <select value={form.data.project_id} onChange={(e) => form.setData('project_id', e.target.value)} className={fancyInput}>
+                                <option value="">No project</option>
+                                {to?.projects?.map((p) => (
+                                    <option key={p.id} value={p.id}>
+                                        {p.title}
+                                    </option>
+                                ))}
+                            </select>
+                        </FancyField>
+                    )}
                     <div className="grid gap-1.5" style={rise(4)}>
                         <span className="text-muted-foreground text-xs font-medium tracking-wide uppercase">Your signature</span>
                         <SignaturePad

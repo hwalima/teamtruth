@@ -6,6 +6,7 @@ export type FundRequestRow = {
     amount: number;
     currency: string;
     purpose: string;
+    project?: string | null;
     status: 'pending' | 'approved' | 'rejected' | 'transferred' | 'cancelled';
     from: { company: string; company_id: number; account: string; account_id: number };
     to: { company: string; company_id: number; account: string; account_id: number };

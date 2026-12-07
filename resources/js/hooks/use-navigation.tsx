@@ -483,6 +483,8 @@ export function useNavigation() {
                         { title: t('Profit & Loss'), href: `${accounting}#profit-loss` },
                         { title: t('Trial Balance'), href: `${accounting}#trial-balance` },
                         { title: t('Balance Sheet'), href: `${reports}?report=balance-sheet` },
+                        { title: t('Cash Flow'), href: `${reports}?report=cash-flow` },
+                        { title: t('Project Profitability'), href: route('erp.accounting.projects.index') },
                         { title: t('Aged Receivables'), href: `${reports}?report=aged-receivables` },
                         { title: t('Aged Payables'), href: `${reports}?report=aged-payables` },
                         { title: t('Stock Valuation'), href: route('erp.inventory.valuation') },

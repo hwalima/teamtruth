@@ -72,6 +72,9 @@
                 <td colspan="2">
                     <div class="label">Purpose</div>
                     <p class="purpose">{!! nl2br(e($fundRequest->purpose)) !!}</p>
+                    @if ($fundRequest->project)
+                        <p class="purpose">Project: {{ $fundRequest->project->title }}</p>
+                    @endif
                 </td>
             </tr>
         </table>

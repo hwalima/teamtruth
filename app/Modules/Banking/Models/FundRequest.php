@@ -2,6 +2,7 @@
 
 namespace App\Modules\Banking\Models;
 
+use App\Models\Project;
 use App\Models\User;
 use App\Modules\Core\Models\Company;
 use Illuminate\Database\Eloquent\Model;
@@ -32,7 +33,7 @@ class FundRequest extends Model
         'reference', 'from_account_id', 'to_account_id', 'from_company_id', 'to_company_id', 'amount', 'currency', 'purpose', 'status',
         'requested_by', 'requested_at', 'requester_name', 'requester_title', 'requester_signature_path',
         'decided_by', 'decided_at', 'approver_name', 'approver_title', 'approver_signature_path', 'decision_note',
-        'transfer_id', 'transferred_by', 'transferred_at', 'cancelled_at',
+        'transfer_id', 'transferred_by', 'transferred_at', 'cancelled_at', 'project_id',
     ];
 
     protected function casts(): array
@@ -44,6 +45,11 @@ class FundRequest extends Model
             'transferred_at' => 'datetime',
             'cancelled_at' => 'datetime',
         ];
+    }
+
+    public function project(): BelongsTo
+    {
+        return $this->belongsTo(Project::class);
     }
 
     public function fromAccount(): BelongsTo

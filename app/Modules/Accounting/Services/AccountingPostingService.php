@@ -5,11 +5,11 @@ namespace App\Modules\Accounting\Services;
 use App\Models\Currency;
 use App\Models\User;
 use App\Modules\Accounting\Models\AccountingAccount;
-use App\Modules\Core\Models\Company;
 use App\Modules\Accounting\Models\AccountingJournal;
 use App\Modules\Accounting\Models\FiscalPeriod;
 use App\Modules\Accounting\Models\JournalEntry;
 use App\Modules\Accounting\Models\JournalEntryLine;
+use App\Modules\Core\Models\Company;
 use App\Modules\Core\Services\AuditLogService;
 use App\Modules\Core\Services\CompanyContext;
 use App\Modules\Core\Services\ExchangeRateService;
@@ -76,6 +76,7 @@ class AccountingPostingService
                     'currency_credit' => $line->currency_debit,
                     'debit' => $line->credit,
                     'credit' => $line->debit,
+                    'project_id' => $line->project_id,
                     'sort_order' => $line->sort_order,
                 ],
             )->all());
@@ -183,6 +184,8 @@ class AccountingPostingService
                 throw ValidationException::withMessages(['lines' => __('Choose active posting accounts in this company.')]);
             }
 
+            app(ProjectFinanceService::class)->assertProjects($company, collect($lines)->pluck('project_id')->filter()->all());
+
             $debitTotal = '0.0000';
             $creditTotal = '0.0000';
             $postedLines = [];
@@ -206,6 +209,7 @@ class AccountingPostingService
                     'currency_credit' => $credit,
                     'debit' => $baseDebit,
                     'credit' => $baseCredit,
+                    'project_id' => isset($line['project_id']) && $line['project_id'] ? (int) $line['project_id'] : null,
                     'sort_order' => $index + 1,
                 ];
             }

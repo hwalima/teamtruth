@@ -38,7 +38,7 @@ class FundRequestController extends Controller
         $query = $this->filtered($user, $filters);
         $summary = (clone $query)->reorder()->selectRaw('status, currency, count(*) as n, sum(amount) as total')->groupBy('status', 'currency')->get();
 
-        $page = $query->with(['fromAccount:id,account_number', 'toAccount:id,account_number', 'fromCompany:id,code,name', 'toCompany:id,code,name'])
+        $page = $query->with(['fromAccount:id,account_number', 'toAccount:id,account_number', 'fromCompany:id,code,name', 'toCompany:id,code,name', 'project:id,title'])
             ->latest('requested_at')->latest('id')
             ->paginate(25)->withQueryString()
             ->through(fn (FundRequest $fr) => $this->row($user, $fr));
@@ -88,6 +88,7 @@ class FundRequestController extends Controller
             'to_account_id' => ['required', 'integer', 'exists:banking_accounts,id', 'different:from_account_id'],
             'amount' => ['required', 'numeric', 'gt:0', 'max:9999999999999'],
             'purpose' => ['required', 'string', 'max:2000'],
+            'project_id' => ['nullable', 'integer'],
             'signature' => ['nullable', 'string', 'max:1500000'],
         ]);
         $fundRequest = $this->requests->request($request->user(), $data);
@@ -251,6 +252,7 @@ class FundRequestController extends Controller
             'amount' => Money::cents($fr->amount),
             'currency' => $fr->currency,
             'purpose' => $fr->purpose,
+            'project' => $fr->project?->title,
             'status' => $fr->status,
             'from' => ['company' => $fr->fromCompany->name, 'company_id' => $fr->from_company_id, 'account' => $fr->fromAccount->account_number, 'account_id' => $fr->from_account_id],
             'to' => ['company' => $fr->toCompany->name, 'company_id' => $fr->to_company_id, 'account' => $fr->toAccount->account_number, 'account_id' => $fr->to_account_id],

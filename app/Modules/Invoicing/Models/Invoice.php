@@ -6,14 +6,17 @@ use App\Models\Currency;
 use App\Modules\Accounting\Models\AccountingJournal;
 use App\Modules\Accounting\Models\FiscalPeriod;
 use App\Modules\Accounting\Models\JournalEntry;
-use App\Modules\Core\Models\Concerns\BelongsToCompany;
 use App\Modules\Core\Models\Company;
+use App\Modules\Core\Models\Concerns\BelongsToCompany;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\Relations\MorphOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Notifications\DatabaseNotification;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class Invoice extends Model
@@ -21,6 +24,23 @@ class Invoice extends Model
     use BelongsToCompany, SoftDeletes;
 
     protected $table = 'inv_invoices';
+
+    protected static function booted(): void
+    {
+        // Timesheet hours billed on an invoice that is cancelled or deleted can be billed again.
+        static::updated(function (Invoice $invoice): void {
+            if ($invoice->wasChanged('status') && $invoice->status === 'cancelled') {
+                $invoice->releaseBilledHours();
+            }
+        });
+        static::deleted(fn (Invoice $invoice) => $invoice->releaseBilledHours());
+    }
+
+    public function releaseBilledHours(): void
+    {
+        DB::table('hrm_timesheet_rows')->where('invoice_id', $this->id)->update(['invoice_id' => null]);
+        DB::table('timesheet_entries')->where('invoice_id', $this->id)->update(['invoice_id' => null]);
+    }
 
     protected $fillable = [
         'company_id',
@@ -40,6 +60,7 @@ class Invoice extends Model
         'balance_due',
         'journal_id',
         'fiscal_period_id',
+        'project_id',
         'notes',
         'terms',
         'footer_notes',
@@ -109,7 +130,7 @@ class Invoice extends Model
 
     public function notifications(): MorphMany
     {
-        return $this->morphMany(\Illuminate\Notifications\DatabaseNotification::class, 'notifiable');
+        return $this->morphMany(DatabaseNotification::class, 'notifiable');
     }
 
     /**
@@ -158,7 +179,7 @@ class Invoice extends Model
 
         return $this->status !== 'paid'
             && $this->status !== 'cancelled'
-            && \Carbon\CarbonImmutable::parse($this->due_date)->isPast();
+            && CarbonImmutable::parse($this->due_date)->isPast();
     }
 
     public function getStatusColor(): string

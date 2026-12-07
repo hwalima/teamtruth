@@ -64,6 +64,7 @@ type Entry = {
         debit: string;
         credit: string;
         account: { id: number; code: string; name: string };
+        project: { id: number; title: string } | null;
     }>;
 };
 type TrialBalance = {
@@ -122,6 +123,7 @@ type Props = {
     journals: Journal[];
     fiscalYears: FiscalYear[];
     entries: Entry[];
+    projects: Array<{ id: number; title: string }>;
 };
 type AccountInput = {
     code: string;
@@ -132,10 +134,10 @@ type AccountInput = {
     allow_reconciliation: boolean;
 };
 type JournalInput = { code: string; name: string; journal_type: string };
-type EntryLineInput = { account_id: string; description: string; debit: string; credit: string };
+type EntryLineInput = { account_id: string; description: string; debit: string; credit: string; project_id: string };
 const accountTypes = ['asset', 'liability', 'equity', 'income', 'expense'];
 const journalTypes = ['general', 'sales', 'purchase', 'bank', 'cash', 'stock', 'payroll'];
-const emptyLine = (): EntryLineInput => ({ account_id: '', description: '', debit: '0', credit: '0' });
+const emptyLine = (): EntryLineInput => ({ account_id: '', description: '', debit: '0', credit: '0', project_id: '' });
 
 export default function AccountingIndex({
     company,
@@ -147,6 +149,7 @@ export default function AccountingIndex({
     journals,
     fiscalYears,
     entries,
+    projects,
 }: Props) {
     const [asOf, setAsOf] = useState(trialBalance.asOf);
     const [ledgerFrom, setLedgerFrom] = useState(generalLedger.from);
@@ -429,7 +432,11 @@ export default function AccountingIndex({
                                 {entryForm.data.lines.map((line, index) => (
                                     <div
                                         key={index}
-                                        className="border-border/70 bg-background/35 grid gap-2.5 rounded-xl border p-3 sm:grid-cols-2 xl:grid-cols-[1.5fr_1fr_1fr_1fr_auto]"
+                                        className={
+                                            projects.length > 0
+                                                ? 'border-border/70 bg-background/35 grid gap-2.5 rounded-xl border p-3 sm:grid-cols-2 xl:grid-cols-[1.5fr_1fr_1fr_1fr_1fr_auto]'
+                                                : 'border-border/70 bg-background/35 grid gap-2.5 rounded-xl border p-3 sm:grid-cols-2 xl:grid-cols-[1.5fr_1fr_1fr_1fr_auto]'
+                                        }
                                     >
                                         <SelectField
                                             label="Account"
@@ -478,6 +485,22 @@ export default function AccountingIndex({
                                             }
                                             error={entryErrors[`lines.${index}.description`]}
                                         />
+                                        {projects.length > 0 && (
+                                            <SelectField
+                                                label="Project (optional)"
+                                                value={line.project_id}
+                                                options={[
+                                                    { value: '', label: 'No project' },
+                                                    ...projects.map((project) => ({ value: project.id.toString(), label: project.title })),
+                                                ]}
+                                                onChange={(value) =>
+                                                    updateLine(entryForm.data.lines, index, 'project_id', value, (lines) =>
+                                                        entryForm.setData('lines', lines),
+                                                    )
+                                                }
+                                                error={entryErrors[`lines.${index}.project_id`]}
+                                            />
+                                        )}
                                         <button
                                             type="button"
                                             disabled={entryForm.data.lines.length <= 2}
@@ -872,7 +895,12 @@ export default function AccountingIndex({
                                                 <td className="px-3 py-2.5">
                                                     {line.account.code} — {line.account.name}
                                                 </td>
-                                                <td className="px-3 py-2.5">{line.description}</td>
+                                                <td className="px-3 py-2.5">
+                                                    {line.description}
+                                                    {line.project && (
+                                                        <span className="text-muted-foreground block text-xs">Project: {line.project.title}</span>
+                                                    )}
+                                                </td>
                                                 <td className="px-3 py-2.5 text-right tabular-nums">{line.debit}</td>
                                                 <td className="px-3 py-2.5 text-right tabular-nums">{line.credit}</td>
                                             </tr>

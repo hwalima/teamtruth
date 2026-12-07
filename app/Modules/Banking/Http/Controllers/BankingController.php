@@ -3,6 +3,7 @@
 namespace App\Modules\Banking\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Accounting\Services\ProjectFinanceService;
 use App\Modules\Banking\Models\Bank;
 use App\Modules\Banking\Models\BankAccount;
 use App\Modules\Banking\Models\BankTransaction;
@@ -285,14 +286,21 @@ class BankingController extends Controller
 
     private function transferAccounts($user, ?BankAccount $except = null): array
     {
+        $projects = [];
+
         return BankAccount::query()
-            ->with('company:id,name')
+            ->with('company:id,name,workspace_id')
             ->whereIn('company_id', $this->access->companyIds($user, 'erp.banking.manage'))
             ->where('status', 'active')
             ->when($except, fn ($q) => $q->whereKeyNot($except->id))
             ->orderBy('account_number')
             ->get()
-            ->map(fn (BankAccount $a) => ['id' => $a->id, 'label' => $a->account_number.' · '.$a->account_name, 'company' => $a->company->name, 'company_id' => $a->company_id, 'currency' => $a->currency])
+            ->map(function (BankAccount $a) use (&$projects): array {
+                // A fund request can name a project of the company receiving the money.
+                $projects[$a->company_id] ??= app(ProjectFinanceService::class)->options($a->company);
+
+                return ['id' => $a->id, 'label' => $a->account_number.' · '.$a->account_name, 'company' => $a->company->name, 'company_id' => $a->company_id, 'currency' => $a->currency, 'projects' => $projects[$a->company_id]];
+            })
             ->all();
     }
 }

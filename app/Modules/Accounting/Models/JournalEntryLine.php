@@ -2,6 +2,7 @@
 
 namespace App\Modules\Accounting\Models;
 
+use App\Models\Project;
 use App\Modules\Core\Models\Concerns\BelongsToCompany;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -28,6 +29,7 @@ class JournalEntryLine extends Model
         'currency_credit',
         'debit',
         'credit',
+        'project_id',
         'sort_order',
     ];
 
@@ -45,6 +47,11 @@ class JournalEntryLine extends Model
     public function journalEntry(): BelongsTo
     {
         return $this->belongsTo(JournalEntry::class, 'journal_entry_id');
+    }
+
+    public function project(): BelongsTo
+    {
+        return $this->belongsTo(Project::class);
     }
 
     public function account(): BelongsTo

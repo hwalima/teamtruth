@@ -3,6 +3,7 @@
 namespace App\Modules\Banking\Services;
 
 use App\Models\User;
+use App\Modules\Accounting\Services\ProjectFinanceService;
 use App\Modules\Banking\Models\BankAccount;
 use App\Modules\Banking\Models\FundRequest;
 use App\Modules\Banking\Models\Money;
@@ -33,7 +34,7 @@ class FundRequestService
         private BankingSmsService $alerts,
     ) {}
 
-    /** @param array{from_account_id:int|string, to_account_id:int|string, amount:mixed, purpose:string, signature?:?string} $data */
+    /** @param array{from_account_id:int|string, to_account_id:int|string, amount:mixed, purpose:string, project_id?:int|string|null, signature?:?string} $data */
     public function request(User $user, array $data): FundRequest
     {
         $from = BankAccount::query()->with('company')->findOrFail($data['from_account_id']);
@@ -56,6 +57,7 @@ class FundRequestService
         if ($amount <= 0) {
             throw ValidationException::withMessages(['amount' => 'Enter an amount above zero.']);
         }
+        app(ProjectFinanceService::class)->assertProjects($to->company, [$data['project_id'] ?? null], 'project_id');
         $approvers = $this->approvers($from->company, $user);
         if ($approvers->isEmpty()) {
             throw ValidationException::withMessages(['from_account_id' => 'Nobody at '.$from->company->name.' can approve this yet. Add their manager to '.$from->company->name.' with the Manager role first.']);
@@ -70,6 +72,7 @@ class FundRequestService
                 'amount' => Money::decimal($amount),
                 'currency' => $from->currency,
                 'purpose' => trim($data['purpose']),
+                'project_id' => ($data['project_id'] ?? null) ? (int) $data['project_id'] : null,
                 'status' => FundRequest::PENDING,
                 'requested_by' => $user->id,
                 'requested_at' => now(),

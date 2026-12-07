@@ -3,6 +3,7 @@
 namespace App\Modules\Purchase\Models;
 
 use App\Modules\Core\Models\Concerns\BelongsToCompany;
+use App\Modules\Inventory\Models\InventoryProduct;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -17,6 +18,7 @@ class PurchaseBillLine extends Model
         'product_id',
         'name',
         'account_code',
+        'project_id',
         'quantity',
         'unit_price',
         'tax_rate',
@@ -48,6 +50,6 @@ class PurchaseBillLine extends Model
 
     public function product(): BelongsTo
     {
-        return $this->belongsTo(\App\Modules\Inventory\Models\InventoryProduct::class, 'product_id');
+        return $this->belongsTo(InventoryProduct::class, 'product_id');
     }
 }

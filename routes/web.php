@@ -111,6 +111,7 @@ use App\Http\Middleware\VerifyCsrfToken;
 use App\Modules\Accounting\Http\Controllers\AccountingController;
 use App\Modules\Accounting\Http\Controllers\AccountingReportExportController;
 use App\Modules\Accounting\Http\Controllers\FinancialReportController;
+use App\Modules\Accounting\Http\Controllers\ProjectFinanceController;
 use App\Modules\Banking\Http\Controllers\BankingController;
 use App\Modules\Banking\Http\Controllers\BankingDashboardController;
 use App\Modules\Banking\Http\Controllers\BankingSmsController;
@@ -527,6 +528,18 @@ Route::middleware(['auth', 'verified'])->prefix('erp')->name('erp.')->group(func
             ->whereIn('report', ['balance-sheet', 'cash-flow', 'aged-receivables', 'aged-payables'])
             ->whereIn('format', ['csv', 'pdf'])
             ->name('accounting.financial-reports.export');
+        Route::get('accounting/projects', [ProjectFinanceController::class, 'index'])
+            ->middleware('erp.permission:erp.accounting.view')
+            ->name('accounting.projects.index');
+        Route::get('accounting/projects/{project}', [ProjectFinanceController::class, 'show'])
+            ->middleware('erp.permission:erp.accounting.view')
+            ->name('accounting.projects.show');
+        Route::put('accounting/projects/{project}/budget', [ProjectFinanceController::class, 'saveBudget'])
+            ->middleware('erp.permission:erp.accounting.manage')
+            ->name('accounting.projects.budget');
+        Route::post('accounting/projects/{project}/bill', [ProjectFinanceController::class, 'bill'])
+            ->middleware('erp.permission:erp.invoicing.manage')
+            ->name('accounting.projects.bill');
         Route::get('accounting/reports/{report}/{format}', AccountingReportExportController::class)
             ->middleware('erp.permission:erp.accounting.view')
             ->name('accounting.reports.export');

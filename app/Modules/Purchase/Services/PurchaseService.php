@@ -8,6 +8,7 @@ use App\Modules\Accounting\Models\AccountingAccount;
 use App\Modules\Accounting\Models\AccountingJournal;
 use App\Modules\Accounting\Services\AccountingPostingService;
 use App\Modules\Accounting\Services\LedgerAccountResolver;
+use App\Modules\Accounting\Services\ProjectFinanceService;
 use App\Modules\Core\Models\ApprovalWorkflow;
 use App\Modules\Core\Models\Company;
 use App\Modules\Core\Services\ApprovalWorkflowService;
@@ -941,6 +942,10 @@ class PurchaseService
                 ]);
             }
 
+            // Bill lines are charged to the project the purchase was requested for, unless chosen otherwise.
+            $defaultProject = $order->source_requisition_id ? Requisition::query()->whereKey($order->source_requisition_id)->value('project_id') : null;
+            app(ProjectFinanceService::class)->assertProjects($company, array_column($lines, 'project_id'));
+
             // Calculate totals
             $untaxedTotal = '0.0000';
             $taxTotal = '0.0000';
@@ -963,6 +968,7 @@ class PurchaseService
                     'product_id' => $line['product_id'] ?? null,
                     'name' => $line['name'],
                     'account_code' => $line['account_code'] ?? null,
+                    'project_id' => array_key_exists('project_id', $line) ? ($line['project_id'] ?: null) : $defaultProject,
                     'quantity' => $quantity,
                     'unit_price' => $unitPrice,
                     'tax_rate' => $taxRate,
@@ -1197,7 +1203,7 @@ class PurchaseService
                 'debit' => '0.0000',
                 'credit' => (string) $bill->total_amount,
             ]];
-            $debit = function (AccountingAccount $account, string $amount, string $description) use (&$entryLines): void {
+            $debit = function (AccountingAccount $account, string $amount, string $description, ?int $projectId = null) use (&$entryLines): void {
                 $cmp = bccomp($amount, '0', 4);
                 if ($cmp === 0) {
                     return;
@@ -1207,6 +1213,7 @@ class PurchaseService
                     'description' => mb_substr($description, 0, 255),
                     'debit' => $cmp > 0 ? $amount : '0.0000',
                     'credit' => $cmp > 0 ? '0.0000' : bcmul($amount, '-1', 4),
+                    'project_id' => $projectId,
                 ];
             };
 
@@ -1221,10 +1228,10 @@ class PurchaseService
                     // The receipt credited goods received at the order price; clear
                     // that, and send any price difference to cost of sales.
                     $received = bcmul((string) $line->quantity, (string) $orderLine->unit_price, 4);
-                    $debit($goodsReceived, $received, $line->name.' (received)');
+                    $debit($goodsReceived, $received, $line->name.' (received)', $line->project_id);
                     $difference = bcsub($net, $received, 4);
                     if (bccomp($difference, '0', 4) !== 0) {
-                        $debit($resolver->costOfSalesAccount($company) ?? $goodsReceived, $difference, $line->name.' (price difference)');
+                        $debit($resolver->costOfSalesAccount($company) ?? $goodsReceived, $difference, $line->name.' (price difference)', $line->project_id);
                     }
 
                     continue;
@@ -1236,7 +1243,7 @@ class PurchaseService
                         'account' => __('No expense account configured for bill line: :name', ['name' => $line->name]),
                     ]);
                 }
-                $debit($expenseAccount, $net, $line->name);
+                $debit($expenseAccount, $net, $line->name, $line->project_id);
             }
 
             if (bccomp($tax, '0', 4) !== 0) {

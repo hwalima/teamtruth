@@ -44,9 +44,11 @@ type Props = {
     currencies: Currency[];
     journals: Journal[];
     accounts: Account[];
+    projects: { id: number; title: string }[];
+    defaultProjectId: number | null;
 };
 
-export default function CreateBill({ company, order, receipt, currencies, journals, accounts }: Props) {
+export default function CreateBill({ company, order, receipt, currencies, journals, accounts, projects, defaultProjectId }: Props) {
     const form = useForm({
         currency_code: order.currency_code,
         vendor_reference: '',
@@ -59,6 +61,7 @@ export default function CreateBill({ company, order, receipt, currencies, journa
             product_id: rl.purchaseOrderLine.product_id.toString(),
             name: rl.purchaseOrderLine.product.name,
             account_code: '',
+            project_id: defaultProjectId ? defaultProjectId.toString() : '',
             quantity: rl.quantity,
             unit_price: rl.purchaseOrderLine.unit_price,
             tax_rate: '0',
@@ -145,6 +148,7 @@ export default function CreateBill({ company, order, receipt, currencies, journa
                                     <th className="py-2">Bill Price</th>
                                     <th className="py-2">Tax %</th>
                                     <th className="py-2">Account</th>
+                                    {projects.length > 0 && <th className="py-2">Project</th>}
                                     <th className="py-2">Line total</th>
                                 </tr>
                             </thead>
@@ -216,6 +220,26 @@ export default function CreateBill({ company, order, receipt, currencies, journa
                                                     <ErrorText>{errors[`lines.${index}.account_code`]}</ErrorText>
                                                 )}
                                             </td>
+                                            {projects.length > 0 && (
+                                                <td className="py-2">
+                                                    <select
+                                                        name={`lines.${index}.project_id`}
+                                                        value={line.project_id}
+                                                        onChange={(e) => updateLine(index, 'project_id', e.target.value)}
+                                                        className="bg-background w-40 rounded-md border px-2 py-1"
+                                                    >
+                                                        <option value="">No project</option>
+                                                        {projects.map((p) => (
+                                                            <option key={p.id} value={p.id}>
+                                                                {p.title}
+                                                            </option>
+                                                        ))}
+                                                    </select>
+                                                    {errors[`lines.${index}.project_id`] && (
+                                                        <ErrorText>{errors[`lines.${index}.project_id`]}</ErrorText>
+                                                    )}
+                                                </td>
+                                            )}
                                             <td className="py-2 font-medium">{calculateLineTotal(line.quantity, line.unit_price, line.tax_rate)}</td>
                                         </tr>
                                     );
@@ -223,7 +247,7 @@ export default function CreateBill({ company, order, receipt, currencies, journa
                             </tbody>
                             <tfoot>
                                 <tr className="border-t font-semibold">
-                                    <td colSpan={8} className="py-2 text-right">
+                                    <td colSpan={projects.length > 0 ? 9 : 8} className="py-2 text-right">
                                         Total
                                     </td>
                                     <td className="py-2">{calculateGrandTotal()}</td>

@@ -12,6 +12,7 @@ use App\Modules\Accounting\Models\JournalEntry;
 use App\Modules\Accounting\Services\AccountingPostingService;
 use App\Modules\Accounting\Services\AccountingReportService;
 use App\Modules\Accounting\Services\FiscalCalendarService;
+use App\Modules\Accounting\Services\ProjectFinanceService;
 use App\Modules\Core\Models\Company;
 use App\Modules\Core\Services\AuditLogService;
 use App\Modules\Core\Services\CompanyContext;
@@ -38,7 +39,7 @@ class AccountingController extends Controller
                 'integer',
                 Rule::exists(AccountingAccount::class, 'id')->where(function ($query) use ($company) {
                     $query->where('company_id', $company->id)
-                          ->where('is_group', false);
+                        ->where('is_group', false);
                 }),
             ],
             'profit_from' => ['nullable', 'date_format:Y-m-d', 'required_with:profit_to'],
@@ -66,11 +67,12 @@ class AccountingController extends Controller
             'journals' => AccountingJournal::query()->orderBy('code')->get(),
             'fiscalYears' => FiscalYear::query()->with('periods')->orderByDesc('starts_on')->limit(20)->get(),
             'entries' => JournalEntry::query()
-                ->with(['journal:id,code,name', 'creator:id,name', 'lines.account:id,code,name', 'reversal:id,reversal_of_id,document_number'])
+                ->with(['journal:id,code,name', 'creator:id,name', 'lines.account:id,code,name', 'lines.project:id,title', 'reversal:id,reversal_of_id,document_number'])
                 ->latest('entry_date')
                 ->latest('id')
                 ->limit(100)
                 ->get(),
+            'projects' => app(ProjectFinanceService::class)->options($company),
         ]);
     }
 
@@ -173,11 +175,12 @@ class AccountingController extends Controller
                 'integer',
                 Rule::exists(AccountingAccount::class, 'id')->where(function ($query) use ($company) {
                     $query->where('company_id', $company->id)
-                          ->where('is_group', false)
-                          ->where('is_active', true);
+                        ->where('is_group', false)
+                        ->where('is_active', true);
                 }),
             ],
             'lines.*.description' => ['nullable', 'string', 'max:255'],
+            'lines.*.project_id' => ['nullable', 'integer'],
             'lines.*.debit' => ['required', 'numeric', 'min:0', 'regex:/^\d{1,16}(?:\.\d{1,4})?$/'],
             'lines.*.credit' => ['required', 'numeric', 'min:0', 'regex:/^\d{1,16}(?:\.\d{1,4})?$/'],
         ]);

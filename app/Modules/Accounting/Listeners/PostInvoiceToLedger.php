@@ -53,6 +53,7 @@ class PostInvoiceToLedger
                 'description' => 'Revenue from '.$invoice->document_number,
                 'debit' => '0.0000',
                 'credit' => '0.0000',
+                'project_id' => $invoice->project_id,
             ];
             $revenueByAccount[$account->id]['credit'] = bcadd($revenueByAccount[$account->id]['credit'], $net, 4);
 

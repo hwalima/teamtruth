@@ -43,6 +43,7 @@ class TimesheetRow extends Model
         'sat',
         'sun',
         'total_hours',
+        'invoice_id',
         'sort_order',
     ];
 
