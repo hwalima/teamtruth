@@ -524,7 +524,7 @@ Route::middleware(['auth', 'verified'])->prefix('erp')->name('erp.')->group(func
             ->name('accounting.financial-reports.index');
         Route::get('accounting/financial-reports/{report}/{format}', [FinancialReportController::class, 'export'])
             ->middleware('erp.permission:erp.accounting.view')
-            ->whereIn('report', ['balance-sheet', 'aged-receivables', 'aged-payables'])
+            ->whereIn('report', ['balance-sheet', 'cash-flow', 'aged-receivables', 'aged-payables'])
             ->whereIn('format', ['csv', 'pdf'])
             ->name('accounting.financial-reports.export');
         Route::get('accounting/reports/{report}/{format}', AccountingReportExportController::class)

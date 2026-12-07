@@ -100,6 +100,148 @@ class FinancialStatementService
         ];
     }
 
+    /** Asset accounts with these words in their name count as cash (with codes 1000 and 1010). */
+    private const CASH_WORDS = ['cash', 'bank', 'petty'];
+
+    /** Asset accounts that are long-term property: money spent on them is investing. */
+    private const INVESTING_WORDS = ['fixed asset', 'equipment', 'vehicle', 'motor', 'machinery', 'plant', 'property', 'building', 'land', 'furniture', 'fitting', 'computer', 'depreciation', 'investment', 'intangible'];
+
+    /** Liability accounts that are borrowing: money from or to them is financing. */
+    private const FINANCING_WORDS = ['loan', 'borrow', 'mortgage', 'debenture', 'overdraft', 'lease', 'director', 'shareholder', 'dividend'];
+
+    /**
+     * The cash flow statement for a period, worked out directly from the
+     * ledger: every posted entry that touches a cash or bank account moves
+     * cash, and that movement is shown against the other accounts in the
+     * entry. Each of those accounts is put under operating, investing or
+     * financing activities by its type and name. Transfers between cash
+     * accounts cancel out.
+     *
+     * @return array{
+     *     from: string,
+     *     to: string,
+     *     cashAccounts: list<array{code: string, name: string}>,
+     *     sections: list<array{key: string, label: string, lines: list<array{accountId: int, code: string, name: string, amount: string}>, total: string}>,
+     *     netChange: string,
+     *     openingCash: string,
+     *     closingCash: string,
+     *     difference: string
+     * }
+     */
+    public function cashFlow(Company $company, string $from, string $to): array
+    {
+        $cash = $this->cashAccounts($company);
+        $cashIds = $cash->pluck('id')->all();
+
+        $sections = [
+            'operating' => ['Operating activities', []],
+            'investing' => ['Investing activities', []],
+            'financing' => ['Financing activities', []],
+        ];
+        $netChange = '0.0000';
+
+        if ($cashIds !== []) {
+            // Entries in the period that moved cash.
+            $entryIds = $this->postedLines($company)
+                ->whereBetween('entries.entry_date', [$from, $to])
+                ->whereIn('lines.account_id', $cashIds)
+                ->distinct()
+                ->pluck('entries.id');
+
+            // In a balanced entry the other lines' credits less debits equal the cash that came in.
+            $counterparts = $entryIds->isEmpty() ? collect() : $this->postedLines($company)
+                ->whereIn('entries.id', $entryIds)
+                ->whereNotIn('lines.account_id', $cashIds)
+                ->groupBy('accounts.id', 'accounts.code', 'accounts.name', 'accounts.account_type')
+                ->orderBy('accounts.code')
+                ->select(['accounts.id', 'accounts.code', 'accounts.name', 'accounts.account_type'])
+                ->selectRaw('COALESCE(SUM(lines.credit), 0) - COALESCE(SUM(lines.debit), 0) as cash_in')
+                ->get();
+
+            foreach ($counterparts as $row) {
+                $amount = self::dec($row->cash_in);
+                if (bccomp($amount, '0', self::SCALE) === 0) {
+                    continue;
+                }
+                $sections[self::activityFor($row->account_type, $row->name)][1][] = [
+                    'accountId' => (int) $row->id, 'code' => $row->code, 'name' => $row->name, 'amount' => $amount,
+                ];
+                $netChange = bcadd($netChange, $amount, self::SCALE);
+            }
+        }
+
+        $opening = $this->cashBalance($company, $cashIds, CarbonImmutable::parse($from)->subDay()->toDateString());
+        $closing = $this->cashBalance($company, $cashIds, $to);
+
+        return [
+            'from' => $from,
+            'to' => $to,
+            'cashAccounts' => $cash->map(fn ($account) => ['code' => $account->code, 'name' => $account->name])->values()->all(),
+            'sections' => array_map(fn (string $key) => [
+                'key' => $key,
+                'label' => $sections[$key][0],
+                'lines' => $sections[$key][1],
+                'total' => self::sum(array_column($sections[$key][1], 'amount')),
+            ], array_keys($sections)),
+            'netChange' => $netChange,
+            'openingCash' => $opening,
+            'closingCash' => $closing,
+            // Opening + movement should equal closing; anything else is an unbalanced entry.
+            'difference' => bcsub(bcadd($opening, $netChange, self::SCALE), $closing, self::SCALE),
+        ];
+    }
+
+    /** The first day of the financial year that contains the date. */
+    public function financialYearStart(Company $company, string $date): string
+    {
+        return $this->yearStart($company, $date);
+    }
+
+    /** Which activity cash against this account belongs to. */
+    public static function activityFor(string $accountType, string $name): string
+    {
+        $name = mb_strtolower($name);
+        $has = fn (array $words): bool => collect($words)->contains(fn (string $word) => str_contains($name, $word));
+
+        return match (true) {
+            $accountType === 'equity' => 'financing',
+            $accountType === 'liability' && $has(self::FINANCING_WORDS) => 'financing',
+            $accountType === 'asset' && $has(self::INVESTING_WORDS) => 'investing',
+            default => 'operating',
+        };
+    }
+
+    private function cashAccounts(Company $company)
+    {
+        return DB::table('accounting_accounts')
+            ->where('company_id', $company->id)
+            ->where('account_type', 'asset')
+            ->where('is_group', false)
+            ->where(function ($query): void {
+                $query->whereIn('code', ['1000', '1010']);
+                foreach (self::CASH_WORDS as $word) {
+                    $query->orWhereRaw('LOWER(name) LIKE ?', ['%'.$word.'%']);
+                }
+            })
+            ->orderBy('code')
+            ->get(['id', 'code', 'name']);
+    }
+
+    /** @param  list<int>  $cashIds */
+    private function cashBalance(Company $company, array $cashIds, string $asOf): string
+    {
+        if ($cashIds === []) {
+            return '0.0000';
+        }
+        $row = $this->postedLines($company)
+            ->whereIn('lines.account_id', $cashIds)
+            ->where('entries.entry_date', '<=', $asOf)
+            ->selectRaw('COALESCE(SUM(lines.debit), 0) - COALESCE(SUM(lines.credit), 0) as balance')
+            ->first();
+
+        return self::dec($row?->balance);
+    }
+
     /** What customers owed on the given date, by how long it has been overdue. */
     public function agedReceivables(Company $company, string $asOf): array
     {

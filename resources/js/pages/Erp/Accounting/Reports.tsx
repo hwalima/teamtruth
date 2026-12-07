@@ -3,7 +3,7 @@ import { AlertTriangle, ChevronDown, ChevronRight, FileSpreadsheet, FileText } f
 import { Fragment, useState } from 'react';
 import { route } from 'ziggy-js';
 
-type ReportKey = 'balance-sheet' | 'aged-receivables' | 'aged-payables';
+type ReportKey = 'balance-sheet' | 'cash-flow' | 'aged-receivables' | 'aged-payables';
 type Line = { accountId: number | null; code: string; name: string; amount: string };
 type BalanceSheet = {
     asOf: string;
@@ -15,6 +15,17 @@ type BalanceSheet = {
     totalLiabilities: string;
     totalEquity: string;
     totalLiabilitiesAndEquity: string;
+    difference: string;
+};
+type CashFlowLine = { accountId: number; code: string; name: string; amount: string };
+type CashFlow = {
+    from: string;
+    to: string;
+    cashAccounts: { code: string; name: string }[];
+    sections: { key: string; label: string; lines: CashFlowLine[]; total: string }[];
+    netChange: string;
+    openingCash: string;
+    closingCash: string;
     difference: string;
 };
 type BucketKey = 'current' | 'days_1_30' | 'days_31_60' | 'days_61_90' | 'over_90';
@@ -34,11 +45,13 @@ type Props = {
     company: { id: number; code: string; name: string; default_currency: string };
     report: ReportKey;
     asOf: string;
-    data: BalanceSheet | Aged;
+    from: string;
+    data: BalanceSheet | CashFlow | Aged;
 };
 
 const tabs: { key: ReportKey; label: string; hint: string }[] = [
     { key: 'balance-sheet', label: 'Balance sheet', hint: 'What the company owns and owes on a date, from the posted ledger.' },
+    { key: 'cash-flow', label: 'Cash flow', hint: 'Where cash came from and went in a period, from posted entries on the cash and bank accounts.' },
     { key: 'aged-receivables', label: 'Aged receivables', hint: 'What customers owed on a date, grouped by how long it has been overdue.' },
     { key: 'aged-payables', label: 'Aged payables', hint: 'What was owed to vendors on a date, grouped by how long it has been overdue.' },
 ];
@@ -59,9 +72,14 @@ function longDate(value: string) {
     return new Date(`${value}T00:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
-export default function FinancialReports({ company, report, asOf, data }: Props) {
-    const go = (params: { report?: ReportKey; as_of?: string }) =>
-        router.get(route('erp.accounting.financial-reports.index'), { report, as_of: asOf, ...params }, { preserveState: true, preserveScroll: true, replace: true });
+export default function FinancialReports({ company, report, asOf, from, data }: Props) {
+    const isCashFlow = report === 'cash-flow';
+    const go = (params: { report?: ReportKey; as_of?: string; from?: string }) =>
+        router.get(
+            route('erp.accounting.financial-reports.index'),
+            { report, as_of: asOf, ...(isCashFlow ? { from } : {}), ...params },
+            { preserveState: true, preserveScroll: true, replace: true },
+        );
 
     const today = new Date();
     const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -89,7 +107,7 @@ export default function FinancialReports({ company, report, asOf, data }: Props)
                     {(['pdf', 'csv'] as const).map((format) => (
                         <a
                             key={format}
-                            href={route('erp.accounting.financial-reports.export', { report, format, as_of: asOf })}
+                            href={route('erp.accounting.financial-reports.export', { report, format, as_of: asOf, ...(isCashFlow ? { from } : {}) })}
                             className="border-border/70 bg-background/40 hover:bg-primary/10 inline-flex min-h-10 items-center gap-2 rounded-xl border px-4 text-sm font-medium transition-colors"
                         >
                             {format === 'pdf' ? <FileText className="size-4" /> : <FileSpreadsheet className="size-4" />}
@@ -117,10 +135,31 @@ export default function FinancialReports({ company, report, asOf, data }: Props)
                     ))}
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
+                    {isCashFlow && (
+                        <>
+                            <label className="text-muted-foreground text-sm" htmlFor="from">
+                                From
+                            </label>
+                            <input
+                                id="from"
+                                type="date"
+                                value={from}
+                                max={asOf}
+                                onChange={(e) => e.target.value && go({ from: e.target.value })}
+                                className={inputClass}
+                            />
+                        </>
+                    )}
                     <label className="text-muted-foreground text-sm" htmlFor="as-of">
-                        As at
+                        {isCashFlow ? 'To' : 'As at'}
                     </label>
-                    <input id="as-of" type="date" value={asOf} onChange={(e) => e.target.value && go({ as_of: e.target.value })} className={inputClass} />
+                    <input
+                        id="as-of"
+                        type="date"
+                        value={asOf}
+                        onChange={(e) => e.target.value && go({ as_of: e.target.value })}
+                        className={inputClass}
+                    />
                     {quickDates.map((quick) => (
                         <button
                             key={quick.label}
@@ -138,6 +177,8 @@ export default function FinancialReports({ company, report, asOf, data }: Props)
 
             {report === 'balance-sheet' ? (
                 <BalanceSheetView data={data as BalanceSheet} currency={company.default_currency} />
+            ) : isCashFlow ? (
+                <CashFlowView data={data as CashFlow} currency={company.default_currency} />
             ) : (
                 <AgedView data={data as Aged} kind={report === 'aged-payables' ? 'vendor' : 'customer'} />
             )}
@@ -147,7 +188,9 @@ export default function FinancialReports({ company, report, asOf, data }: Props)
 
 function Stat({ label, value, tone = 'default' }: { label: string; value: string; tone?: 'default' | 'warn' }) {
     return (
-        <div className={`rounded-xl border p-4 ${tone === 'warn' ? 'border-amber-300/60 bg-amber-50 dark:border-amber-500/30 dark:bg-amber-500/10' : 'bg-card/70'}`}>
+        <div
+            className={`rounded-xl border p-4 ${tone === 'warn' ? 'border-amber-300/60 bg-amber-50 dark:border-amber-500/30 dark:bg-amber-500/10' : 'bg-card/70'}`}
+        >
             <p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">{label}</p>
             <p className="mt-1 text-xl font-semibold tabular-nums">{value}</p>
         </div>
@@ -173,7 +216,8 @@ function BalanceSheetView({ data, currency }: { data: BalanceSheet; currency: st
             {!balanced && (
                 <div className="flex items-start gap-2 rounded-xl border border-amber-300/60 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
                     <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-                    Assets and liabilities plus equity differ by {currency} {money(data.difference)}. This usually means opening balances have not been entered yet.
+                    Assets and liabilities plus equity differ by {currency} {money(data.difference)}. This usually means opening balances have not
+                    been entered yet.
                 </div>
             )}
 
@@ -219,8 +263,93 @@ function BalanceSheetView({ data, currency }: { data: BalanceSheet; currency: st
                 </div>
             </section>
             <p className="text-muted-foreground text-xs">
-                In {currency}, from posted journal entries up to {longDate(data.asOf)}. Profit since {longDate(data.yearStart)} is shown under equity until the year
-                is closed.
+                In {currency}, from posted journal entries up to {longDate(data.asOf)}. Profit since {longDate(data.yearStart)} is shown under equity
+                until the year is closed.
+            </p>
+        </>
+    );
+}
+
+function CashFlowView({ data, currency }: { data: CashFlow; currency: string }) {
+    const balanced = Number(data.difference) === 0;
+
+    return (
+        <>
+            <section className="grid gap-3 sm:grid-cols-3">
+                <Stat label={`Cash at the start (${currency})`} value={money(data.openingCash)} />
+                <Stat label={`Net change (${currency})`} value={money(data.netChange)} tone={Number(data.netChange) < 0 ? 'warn' : 'default'} />
+                <Stat label={`Cash at the end (${currency})`} value={money(data.closingCash)} />
+            </section>
+
+            {data.cashAccounts.length === 0 && (
+                <div className="flex items-start gap-2 rounded-xl border border-amber-300/60 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+                    <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+                    No cash or bank account was found. Name the asset accounts that hold money with “cash” or “bank” in the chart of accounts.
+                </div>
+            )}
+            {!balanced && (
+                <div className="flex items-start gap-2 rounded-xl border border-amber-300/60 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+                    <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+                    Cash at the start plus the movement differs from cash at the end by {currency} {money(data.difference)}. Check for unbalanced
+                    journal entries.
+                </div>
+            )}
+
+            <section className={card}>
+                <div className="overflow-x-auto">
+                    <table className="w-full min-w-[520px] text-sm">
+                        <tbody>
+                            {data.sections.map((section) => (
+                                <Fragment key={section.key}>
+                                    <tr className="bg-muted/40">
+                                        <th colSpan={3} className="px-4 py-2.5 text-left text-xs font-semibold tracking-wide uppercase">
+                                            {section.label}
+                                        </th>
+                                    </tr>
+                                    {section.lines.length === 0 && (
+                                        <tr>
+                                            <td colSpan={3} className="text-muted-foreground px-4 py-3">
+                                                No cash movement.
+                                            </td>
+                                        </tr>
+                                    )}
+                                    {section.lines.map((line) => (
+                                        <tr key={line.accountId} className="border-t">
+                                            <td className="text-muted-foreground w-28 px-4 py-2 tabular-nums">{line.code}</td>
+                                            <td className="px-4 py-2">{line.name}</td>
+                                            <td className="px-4 py-2 text-right tabular-nums">{money(line.amount)}</td>
+                                        </tr>
+                                    ))}
+                                    <tr className="border-t font-semibold">
+                                        <td />
+                                        <td className="px-4 py-2">Net cash from {section.label.toLowerCase()}</td>
+                                        <td className="px-4 py-2 text-right tabular-nums">{money(section.total)}</td>
+                                    </tr>
+                                </Fragment>
+                            ))}
+                            <tr className="border-t-2 font-semibold">
+                                <td />
+                                <td className="px-4 py-2.5">Net change in cash</td>
+                                <td className="px-4 py-2.5 text-right tabular-nums">{money(data.netChange)}</td>
+                            </tr>
+                            <tr className="border-t">
+                                <td />
+                                <td className="px-4 py-2">Cash at the start of the period</td>
+                                <td className="px-4 py-2 text-right tabular-nums">{money(data.openingCash)}</td>
+                            </tr>
+                            <tr className="border-foreground/70 border-t-2 border-b-4 border-double text-base font-semibold">
+                                <td />
+                                <td className="px-4 py-3">Cash at the end of the period</td>
+                                <td className="px-4 py-3 text-right tabular-nums">{money(data.closingCash)}</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+            <p className="text-muted-foreground text-xs">
+                In {currency}, {longDate(data.from)} to {longDate(data.to)}. Each line is the cash that moved against that account in posted journal
+                entries (money in, or out in brackets); transfers between cash accounts cancel out. Cash and bank accounts counted:{' '}
+                {data.cashAccounts.map((account) => `${account.code} ${account.name}`).join(', ') || 'none'}.
             </p>
         </>
     );
@@ -282,7 +411,11 @@ function AgedView({ data, kind }: { data: Aged; kind: 'customer' | 'vendor' }) {
                                                         disabled={partner.documents.length === 0}
                                                     >
                                                         {partner.documents.length > 0 &&
-                                                            (expanded ? <ChevronDown className="size-4 shrink-0" /> : <ChevronRight className="size-4 shrink-0" />)}
+                                                            (expanded ? (
+                                                                <ChevronDown className="size-4 shrink-0" />
+                                                            ) : (
+                                                                <ChevronRight className="size-4 shrink-0" />
+                                                            ))}
                                                         {partner.partner}
                                                     </button>
                                                     <div className="text-muted-foreground pl-5.5 text-xs">
@@ -293,13 +426,17 @@ function AgedView({ data, kind }: { data: Aged; kind: 'customer' | 'vendor' }) {
                                                     <td
                                                         key={bucket}
                                                         className={`px-3 py-2.5 text-right tabular-nums ${
-                                                            bucket !== 'current' && Number(partner[bucket]) > 0 ? 'text-red-600 dark:text-red-400' : ''
+                                                            bucket !== 'current' && Number(partner[bucket]) > 0
+                                                                ? 'text-red-600 dark:text-red-400'
+                                                                : ''
                                                         }`}
                                                     >
                                                         {money(partner[bucket], true)}
                                                     </td>
                                                 ))}
-                                                {showCredits && <td className="px-3 py-2.5 text-right tabular-nums">{money(partner.credits, true)}</td>}
+                                                {showCredits && (
+                                                    <td className="px-3 py-2.5 text-right tabular-nums">{money(partner.credits, true)}</td>
+                                                )}
                                                 <td className="px-4 py-2.5 text-right font-semibold tabular-nums">{money(partner.total)}</td>
                                             </tr>
                                             {expanded &&
@@ -307,7 +444,10 @@ function AgedView({ data, kind }: { data: Aged; kind: 'customer' | 'vendor' }) {
                                                     <tr key={document.id} className="bg-muted/20 text-xs">
                                                         <td className="py-2 pr-4 pl-10">
                                                             {kind === 'customer' ? (
-                                                                <Link href={route('erp.invoicing.show', document.id)} className="font-medium hover:underline">
+                                                                <Link
+                                                                    href={route('erp.invoicing.show', document.id)}
+                                                                    className="font-medium hover:underline"
+                                                                >
                                                                     {document.number}
                                                                 </Link>
                                                             ) : (

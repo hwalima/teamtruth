@@ -517,7 +517,7 @@ For each subsidiary, collect before go-live:
 
 ## 14. Progress Tracker
 
-_Last reviewed: 7 December 2026. 385 automated tests pass._
+_Last reviewed: 7 December 2026. 394 automated tests pass._
 
 Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not started
 
@@ -570,6 +570,7 @@ Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not 
   - [x] Media library visible to every active member of the company (3 Dec 2026)
   - [x] Scheduled jobs: recurring invoices raised daily as drafts, overdue payment reminders at 7, 14 and 30 days, hourly approval escalation to approvers and owners (7 Dec 2026)
   - [x] Separation of duties: whoever prepared a document never decides on it in approval (requisitions, bills, payments, pay runs, purchase documents), and does not post their own vendor payment unless no one else can (7 Dec 2026)
+  - [x] Cash flow statement on Financial Reports: cash in and out by operating, investing and financing activity for any date range, with CSV and PDF (7 Dec 2026)
   - [x] Sales: leads, opportunities, quotations with approval, sales orders, delivery from stock, invoice from what was delivered
     - [x] Quotations: list with search and status tabs, multi-line quotation form with live totals, quotation page, branded PDF, email to the customer
     - [x] Quotation actions: edit a draft, duplicate, cancel (withdraws a pending approval), delete (only quotations with no approval or order history), with buttons on the list and the quotation page
@@ -582,7 +583,7 @@ Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not 
     - [x] Returns from the customer: goods go back into a chosen store, the order counts them as not delivered and reopens for delivery
     - [x] A credit note against an order invoice gives back the credited quantities: goods only as far as they came back, services in full; price allowances change nothing (7 Dec 2026)
   - [x] Balance sheet, aged receivables and aged payables (Financial Reports page, CSV and branded PDF)
-  - [ ] Cash flow statement
+  - [x] Cash flow statement (7 Dec 2026)
   - [ ] Bank reconciliation (built 22 Nov 2026, removed from banking 30 Nov 2026 at the owner's request; its tables remain)
   - [ ] Tax table with effective dates, and a VAT report (confirm ZIMRA rules first)
   - [ ] Fixed assets and depreciation
@@ -613,7 +614,7 @@ Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not 
 
 These are ordered so each step builds on the one before it and finishes work that is already half there.
 
-1. ~~**Close Phase 4 accounting reports.**~~ Balance sheet, aged receivables and aged payables are done (22 Nov 2026). Cash flow is still to do.
+1. ~~**Close Phase 4 accounting reports.**~~ Balance sheet, aged receivables and aged payables are done (22 Nov 2026); the cash flow statement followed on 7 Dec 2026.
 2. **Bank reconciliation.** Removed from banking on 30 Nov 2026 at the owner's request (tables kept). It was built on 22 Nov 2026: Banking → Reconcile suggests the recorded payment for each statement line, matches several payments to one line, explains bank charges and interest, and auto-matches the certain ones. Next step for it: link each bank account to its ledger account so the books balance can be compared with the statement balance.
 3. **Sales screen rebuild.** Bring Sales up to the standard of Invoicing and Purchase: list pages with search, multi-line quotations, a quotation PDF, send to customer, and order → delivery → invoice.
    - ~~Part 1: quotations.~~ Done (22 Nov 2026): Sales → Quotations lists every quotation with search and status tabs; New quotation takes any number of lines (product, description, quantity, price, discount, tax) with live totals, notes and terms; each quotation has its own page with Submit for approval, Create sales order, View PDF and Email to customer.
@@ -673,6 +674,7 @@ Found while reviewing the code on 22 November 2026, most valuable first.
 
 ## 18. Change log
 
+- **7 Dec 2026 — Cash flow statement.** A new "Cash flow" tab on Accounting → Financial reports shows cash coming in and going out between two dates (From defaults to the start of the financial year), with CSV and PDF exports. Cash accounts are the asset accounts coded 1000 or 1010 or named with "cash", "bank" or "petty"; the report lists which ones it counted. Every posted entry in the period that touched cash is traced to its other accounts (direct method), so a transfer between two cash accounts nets to nothing. Each other account is placed by type and name (`FinancialStatementService::activityFor`): equity, and liabilities named as loans, borrowings, overdrafts, leases, directors' or shareholders' accounts or dividends, are financing; assets named as equipment, vehicles, machinery, property, land, buildings, furniture, computers, investments or intangibles are investing; everything else is operating. Cash at the start plus the net change is checked against cash at the end, and any difference is shown as a warning.
 - **7 Dec 2026 — Separation of duties.** The approval engine already left out the person who submitted a document; it now also leaves out whoever prepared it, read from the document's `requested_by`, `prepared_by` or `created_by` (so a pay run's preparer, or a clerk whose requisition the owner submitted, cannot approve it). They no longer see it in their approvals, are not emailed or escalated about it, and approving, rejecting or returning it is refused (`ApprovalWorkflowService::preparedBy`). They can still comment, and can delegate their step to someone else if they are its only approver. Vendor payments: the person who prepared a draft payment cannot post it while another active member holds `erp.purchase.bills`; a one-person finance office is not blocked (`PurchaseService::mayRelease`). The Purchase page shows "You prepared this payment, so someone else must post it" instead of the Post button. Leave, timesheets and fund requests already blocked self-approval. Manual journal entries are still posted at once by one person.
 - **7 Dec 2026 — Credit notes give quantities back to the sales order.** When a credit note is issued against an invoice raised from a sales order, the order lines' invoiced quantities go down (listener `ReleaseCreditedQuantities` on `CreditNoteIssued`, audited as `sales.order.invoice_credited`). Each credit line is matched to the invoice line it reverses (its `invoice_line_id`, else by product and name, else by product), and from there to the order line. Only a credit for quantity counts: the credit line must carry the invoice line's unit price, so a price allowance changes nothing. Goods are given back only as far as they came back from the customer (invoiced above delivered, which a return creates), so goods still with the customer can never be invoiced twice; services are given back in full. Re-delivered goods and given-back services can then go on a new invoice from the order.
 - **7 Dec 2026 — Scheduled jobs: recurring invoices, payment reminders and approval escalation.** `invoicing:generate-recurring` runs daily at 06:00 Zimbabwe time and raises the invoices that active recurring templates are due for, in every active company, as **drafts** dated for the period, raised by whoever set the template up; nothing goes to a customer by itself. `invoicing:send-payment-reminders` (weekdays 08:00, `--dry-run` and `--company=` available) emails the customer a first reminder 7 days after the due date, a second at 14 and a final one at 30, each once (`inv_invoices.reminder_level`, `reminded_at`). A reminder only goes within 3 days of crossing its mark, so invoices that were already long overdue, such as Odoo imports, never set off a burst of emails. The reminder email was rewritten (it had a PHP error and linked to the old project invoice payment page) and is sent straight away, since the server has no queue worker. `erp:approval-escalate` runs hourly: a document that has waited at one step longer than the step's target hours (`sla_hours` on the approval map) gets one "Overdue: awaiting your approval" email and in-app alert to its approvers, and one "Overdue approval" alert to the company owner(s) naming who it is waiting on, or saying nobody can decide it. Each step of each round is escalated once (`approval_requests.escalated_key`). The weekday summary uses the same overdue rule. Run the two new migrations on the server.
