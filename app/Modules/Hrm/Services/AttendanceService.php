@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Modules\Core\Models\Company;
 use App\Modules\Hrm\Enums\EmployeeStatus;
 use App\Modules\Hrm\Models\AttendanceDevice;
+use App\Modules\Hrm\Models\AttendanceDeviceCommand;
 use App\Modules\Hrm\Models\AttendancePunch;
 use App\Modules\Hrm\Models\Employee;
 use App\Modules\Hrm\Models\LeaveRequest;
@@ -14,6 +15,7 @@ use App\Modules\Hrm\Models\WorkSchedule;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /**
  * Clock-in / clock-out attendance.
@@ -160,10 +162,142 @@ class AttendanceService
             ->get()
             ->each(function (Employee $employee) use (&$count) {
                 $employee->forceFill(['clock_id' => Employee::nextClockId((int) $employee->company_id)])->saveQuietly();
+                $this->queueStaff([$employee]);
                 $count++;
             });
 
         return $count;
+    }
+
+    /** Commands handed to a terminal per request. */
+    public const COMMAND_BATCH = 20;
+
+    /** A handed-over command with no answer is offered again after this many minutes, up to three times. */
+    public const COMMAND_RETRY_MINUTES = 10;
+
+    /**
+     * Queue each person's name and clock ID for their company's terminals
+     * (or one terminal). Leavers and people without a clock ID are skipped;
+     * an older waiting command for the same person is replaced.
+     *
+     * @param  iterable<Employee>  $employees
+     */
+    public function queueStaff(iterable $employees, ?AttendanceDevice $device = null): int
+    {
+        $count = 0;
+        $devicesByCompany = [];
+        foreach ($employees as $employee) {
+            if (blank($employee->clock_id) || $employee->status === EmployeeStatus::Terminated) {
+                continue;
+            }
+            $companyId = (int) $employee->company_id;
+            $devices = $device
+                ? ((int) $device->company_id === $companyId && $device->is_active ? [$device] : [])
+                : ($devicesByCompany[$companyId] ??= AttendanceDevice::withoutGlobalScopes()
+                    ->where('company_id', $companyId)->where('is_active', true)->get()->all());
+
+            foreach ($devices as $terminal) {
+                AttendanceDeviceCommand::withoutGlobalScopes()
+                    ->where('device_id', $terminal->id)
+                    ->where('employee_id', $employee->id)
+                    ->where('status', AttendanceDeviceCommand::PENDING)
+                    ->delete();
+                AttendanceDeviceCommand::withoutGlobalScopes()->create([
+                    'company_id' => $companyId,
+                    'device_id' => $terminal->id,
+                    'employee_id' => $employee->id,
+                    'command' => self::userInfoCommand($employee),
+                    'status' => AttendanceDeviceCommand::PENDING,
+                ]);
+                $count++;
+            }
+        }
+
+        return $count;
+    }
+
+    /** Every current member of staff with a clock ID, for one terminal. */
+    public function queueAllStaff(AttendanceDevice $device): int
+    {
+        $employees = Employee::withoutGlobalScopes()
+            ->where('company_id', $device->company_id)
+            ->whereNull('deleted_at')
+            ->whereNotNull('clock_id')
+            ->where('status', '!=', EmployeeStatus::Terminated->value)
+            ->orderBy('id')
+            ->get();
+
+        return $this->queueStaff($employees, $device);
+    }
+
+    /**
+     * The ADMS line that adds a person to the terminal, or renames them, under
+     * their clock ID. Only the number and name are sent, so a fingerprint,
+     * face, card or admin rights already on the terminal are left alone.
+     */
+    public static function userInfoCommand(Employee $employee): string
+    {
+        $name = trim(implode(' ', array_filter([$employee->first_name, $employee->last_name])));
+        $name = preg_replace('/[^\x20-\x7E]/', '', Str::ascii($name)) ?? '';
+        $name = trim(substr(preg_replace('/\s+/', ' ', $name) ?? '', 0, 24));
+
+        return "DATA UPDATE USERINFO PIN={$employee->clock_id}\tName={$name}";
+    }
+
+    /** The waiting commands for a terminal that asks for work, as ADMS lines ("OK" when there are none). */
+    public function nextCommands(AttendanceDevice $device): string
+    {
+        $commands = AttendanceDeviceCommand::withoutGlobalScopes()
+            ->where('device_id', $device->id)
+            ->where(fn ($q) => $q->where('status', AttendanceDeviceCommand::PENDING)
+                ->orWhere(fn ($q) => $q->where('status', AttendanceDeviceCommand::SENT)
+                    ->where('sent_at', '<', now()->subMinutes(self::COMMAND_RETRY_MINUTES))))
+            ->orderBy('id')
+            ->limit(self::COMMAND_BATCH)
+            ->get();
+
+        $lines = [];
+        foreach ($commands as $command) {
+            if ($command->attempts >= 3) {
+                $command->forceFill(['status' => AttendanceDeviceCommand::FAILED, 'completed_at' => now()])->saveQuietly();
+
+                continue;
+            }
+            $command->forceFill([
+                'status' => AttendanceDeviceCommand::SENT,
+                'sent_at' => now(),
+                'attempts' => $command->attempts + 1,
+            ])->saveQuietly();
+            $lines[] = "C:{$command->id}:{$command->command}";
+        }
+
+        return $lines === [] ? 'OK' : implode("\n", $lines);
+    }
+
+    /** Files the terminal's answers ("ID=12&Return=0&CMD=DATA", one per line). Returns how many were matched. */
+    public function commandResults(AttendanceDevice $device, string $body): int
+    {
+        $matched = 0;
+        foreach (preg_split('/\r\n|\n|\r/', trim($body)) ?: [] as $line) {
+            parse_str(trim($line), $reply);
+            $id = (int) ($reply['ID'] ?? 0);
+            if ($id <= 0 || ! isset($reply['Return'])) {
+                continue;
+            }
+            $command = AttendanceDeviceCommand::withoutGlobalScopes()->where('device_id', $device->id)->find($id);
+            if (! $command) {
+                continue;
+            }
+            $code = (int) $reply['Return'];
+            $command->forceFill([
+                'status' => $code >= 0 ? AttendanceDeviceCommand::DONE : AttendanceDeviceCommand::FAILED,
+                'return_code' => $code,
+                'completed_at' => now(),
+            ])->saveQuietly();
+            $matched++;
+        }
+
+        return $matched;
     }
 
     public function addPunch(User $actor, Employee $employee, CarbonImmutable $at, string $reason): AttendancePunch

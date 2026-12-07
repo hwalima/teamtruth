@@ -196,6 +196,9 @@ Route::middleware(['auth', 'verified'])->prefix('erp')->name('erp.')->group(func
         Route::patch('companies/members/{user}/role', [CompanyMemberController::class, 'updateRole'])
             ->middleware('erp.permission:erp.members.manage')
             ->name('companies.members.role.update');
+        Route::post('companies/members/{user}/employee', [CompanyMemberController::class, 'makeEmployee'])
+            ->middleware('erp.permission:erp.hrm.employee.manage')
+            ->name('companies.members.employee');
         Route::delete('companies/members/{user}', [CompanyMemberController::class, 'deactivate'])
             ->middleware('erp.permission:erp.members.manage')
             ->name('companies.members.deactivate');
@@ -872,6 +875,7 @@ Route::middleware(['auth', 'verified'])->prefix('erp')->name('erp.')->group(func
                 Route::post('devices', [AttendanceController::class, 'storeDevice'])->name('devices.store');
                 Route::put('devices/{device}', [AttendanceController::class, 'updateDevice'])->name('devices.update');
                 Route::delete('devices/{device}', [AttendanceController::class, 'destroyDevice'])->name('devices.destroy');
+                Route::post('devices/{device}/push-staff', [AttendanceController::class, 'pushStaff'])->name('devices.push-staff');
                 Route::post('shifts', [AttendanceController::class, 'storeSchedule'])->name('shifts.store');
                 Route::put('shifts/{schedule}', [AttendanceController::class, 'updateSchedule'])->name('shifts.update');
                 Route::delete('shifts/{schedule}', [AttendanceController::class, 'destroySchedule'])->name('shifts.destroy');

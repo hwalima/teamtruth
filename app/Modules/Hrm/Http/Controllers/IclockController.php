@@ -18,8 +18,8 @@ use Illuminate\Support\Facades\Cache;
  *
  *   GET  /iclock/cdata?SN=...&options=all     to fetch its settings
  *   POST /iclock/cdata?SN=...&table=ATTLOG    with clock punches, one per line
- *   GET  /iclock/getrequest?SN=...            to ask for commands (none sent)
- *   POST /iclock/devicecmd?SN=...             to report on commands
+ *   GET  /iclock/getrequest?SN=...            to ask for commands (staff names and clock IDs to add)
+ *   POST /iclock/devicecmd?SN=...             to report on those commands
  *
  * Only terminals registered under Clock setup (by serial number) are heard;
  * others are noted so HR can see them knocking and register them.
@@ -66,6 +66,14 @@ class IclockController extends Controller
             }
 
             return $this->text('OK: '.$read);
+        }
+
+        if ($endpoint === 'getrequest') {
+            return $this->text($attendance->nextCommands($device));
+        }
+
+        if ($endpoint === 'devicecmd' && $request->isMethod('POST')) {
+            $attendance->commandResults($device, $request->getContent());
         }
 
         return $this->text('OK');

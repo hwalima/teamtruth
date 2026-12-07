@@ -517,7 +517,7 @@ For each subsidiary, collect before go-live:
 
 ## 14. Progress Tracker
 
-_Last reviewed: 3 December 2026. 373 automated tests pass._
+_Last reviewed: 7 December 2026. 378 automated tests pass._
 
 Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not started
 
@@ -571,6 +571,7 @@ Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not 
   - [x] Payroll groundwork: monthly pay runs per currency, fixed or attendance pay, editable PAYE/NSSA/AIDS/ZIMDEF/NEC tables, approval, journal posting, PDF payslips (3 Dec 2026)
   - [x] Automatic, unchangeable clock IDs per company for new and existing staff (3 Dec 2026)
   - [x] Media library visible to every active member of the company (3 Dec 2026)
+  - [x] "Make employee" from Company users; staff names and clock IDs sent to the clock terminals automatically (7 Dec 2026)
   - [x] Sales: leads, opportunities, quotations with approval, sales orders, delivery from stock, invoice from what was delivered
     - [x] Quotations: list with search and status tabs, multi-line quotation form with live totals, quotation page, branded PDF, email to the customer
     - [x] Quotation actions: edit a draft, duplicate, cancel (withdraws a pending approval), delete (only quotations with no approval or order history), with buttons on the list and the quotation page
@@ -598,7 +599,7 @@ Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not 
   - [x] Document expiry and contract renewal alerts: daily scheduled job, in-app and email (1 Dec 2026)
   - [x] Timesheets under People & HR → Time & Attendance: weekly timesheet per employee (project/task or non-project activity, billable flag, approved leave and holidays shown), approval by the line manager or a timesheet approver, team list, hours report by person and by project (1 Dec 2026)
   - [x] Each company linked to its project workspace (Settings → Company details) so timesheets and requisitions list its projects (1 Dec 2026)
-- [ ] **Phase 6: Attendance (biometrics) + Payroll.** Needs the device model and the signed-off payroll rules first
+- [ ] **Phase 6: Attendance (biometrics) + Payroll.** Attendance from ZKTeco push terminals and the payroll groundwork are built (Dec 2026); still needs the tax rates signed off by Finance and a first live pay run
 - [ ] **Phase 7: Performance + ATS + E-learning (SCORM)**
 - [ ] **Phase 8: Fleet**
 - [ ] **Phase 9: POS (Talen Vision food court)**
@@ -669,6 +670,8 @@ Found while reviewing the code on 22 November 2026, most valuable first.
 ---
 
 ## 18. Change log
+
+- **7 Dec 2026 — "Make employee" on the company users page; staff names and clock IDs are sent to the terminals.** On Company users, HR (permission `erp.hrm.employee.manage`) sees a **Make employee** link beside any active member who has no employee record (`POST erp/companies/members/{user}/employee`, `CompanyMemberController::makeEmployee`): the login name is split into first names and surname (last word), the login is linked, the start date is today, and the person gets the next staff number and clock ID through `EmployeeService::createEmployee`; HR lands on the edit page to check the rest. It is audited as `company.member.made_employee`; a second click opens the existing record. Members who are already employees show their staff number and clock ID with a link. New table `hrm_attendance_device_commands` (company, terminal, employee, command, status pending/sent/done/failed, attempts, return code) is a queue of ADMS commands: `GET /iclock/getrequest` hands a terminal up to 20 waiting commands as `C:<id>:DATA UPDATE USERINFO PIN=<clock id>\tName=<name>` (name in plain ASCII, at most 24 characters; only number and name are sent, so faces, fingers, cards and admin rights already on the terminal are kept), and `POST /iclock/devicecmd` files the terminal's answers (`Return` 0 or more is done, negative is refused). A command with no answer is offered again after 10 minutes, up to three times, then marked failed. New starters and name changes are queued for every switched-on terminal of the company by themselves (`Employee` created/updated hooks); Clock Setup has a **Send staff to terminal** button per terminal (`erp.hrm.attendance.devices.push-staff`, timesheet-manage permission) that queues every current member of staff, and shows how many were done, are waiting, or were refused. Leavers are never sent. Nothing is ever deleted from a terminal.
 
 - **3 Dec 2026 — Clock IDs are locked; the media library is shared across each company.** A clock ID, once handed out, can no longer be changed by anyone: Clock Setup shows it read-only (HR only sets the shift), the staff endpoint ignores it, and the `Employee` model keeps the original if code tries to change it. Punches under numbers nobody has are listed so HR can re-enrol that person on the terminal under their own number; they are not counted. The media library now also shows every file and folder uploaded by anyone who is an active member of the same ERP company as the viewer (`MediaLibraryScope::colleagueIds`), on top of the shared workspaces; locked files and folders stay locked, and changing or deleting still belongs to the uploader and the workspace owner.
 

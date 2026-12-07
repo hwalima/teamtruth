@@ -1,18 +1,26 @@
-import { router, useForm } from '@inertiajs/react';
+import { Link, router, useForm } from '@inertiajs/react';
 import type { FormEvent } from 'react';
 import { route } from 'ziggy-js';
 
 type UserOption = { id: number; name: string; email: string };
 type ErpRole = { id: number; name: string; slug: string };
-type Member = UserOption & { role: string; erp_role_id: number | null; erp_role_name: string | null; is_active: boolean };
+type LinkedEmployee = { id: number; employee_number: string; clock_id: string | null; terminated: boolean };
+type Member = UserOption & {
+    role: string;
+    erp_role_id: number | null;
+    erp_role_name: string | null;
+    is_active: boolean;
+    employee: LinkedEmployee | null;
+};
 type Props = {
     company: { id: number; code: string; name: string };
     members: Member[];
     eligibleUsers: UserOption[];
     roles: ErpRole[];
+    canMakeEmployees: boolean;
 };
 
-export default function Members({ company, members, eligibleUsers, roles }: Props) {
+export default function Members({ company, members, eligibleUsers, roles, canMakeEmployees }: Props) {
     const form = useForm({
         user_id: eligibleUsers[0]?.id.toString() ?? '',
         role_id: (roles.find((role) => role.slug === 'member') ?? roles.find((role) => role.slug !== 'owner'))?.id.toString() ?? '',
@@ -95,6 +103,35 @@ export default function Members({ company, members, eligibleUsers, roles }: Prop
                                 <span className="text-muted-foreground ml-2 text-sm">{member.email}</span>
                                 <span className="ml-2 rounded border px-2 py-0.5 text-xs">{member.erp_role_name ?? member.role}</span>
                                 {!member.is_active && <span className="text-destructive ml-2 text-xs">Inactive</span>}
+                                {member.employee ? (
+                                    <Link
+                                        href={route('erp.hrm.employees.show', member.employee.id)}
+                                        className="text-muted-foreground ml-2 text-xs underline"
+                                    >
+                                        Employee {member.employee.employee_number}
+                                        {member.employee.clock_id && ` · clock ID ${member.employee.clock_id}`}
+                                        {member.employee.terminated && ' · left'}
+                                    </Link>
+                                ) : (
+                                    canMakeEmployees &&
+                                    member.is_active && (
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                if (
+                                                    window.confirm(
+                                                        `Make ${member.name} an employee? They get the next staff number and clock ID, start today, and their login is linked. You can then check their details.`,
+                                                    )
+                                                ) {
+                                                    router.post(route('erp.companies.members.employee', member.id));
+                                                }
+                                            }}
+                                            className="text-primary ml-2 text-xs font-medium underline"
+                                        >
+                                            Make employee
+                                        </button>
+                                    )
+                                )}
                             </span>
                             {member.role !== 'owner' && (
                                 <div className="flex flex-wrap items-center gap-2">

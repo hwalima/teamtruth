@@ -40,4 +40,9 @@ class AttendanceDevice extends Model
     {
         return $this->hasMany(AttendancePunch::class, 'device_id');
     }
+
+    public function commands(): HasMany
+    {
+        return $this->hasMany(AttendanceDeviceCommand::class, 'device_id');
+    }
 }

@@ -2,7 +2,7 @@ import { type AttendancePerson } from '@/components/hrm/attendance';
 import { Card, Checkbox, Empty, Field, Page, Select, TextInput, dangerButton, personName, primaryButton, secondaryButton } from '@/components/hrm/ui';
 import { useLiveSearch } from '@/hooks/use-live-search';
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import { CircleAlert, Fingerprint, Pencil, Trash2, Wifi, WifiOff } from 'lucide-react';
+import { CircleAlert, Fingerprint, Pencil, Send, Trash2, Wifi, WifiOff } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { route } from 'ziggy-js';
 
@@ -16,6 +16,9 @@ type Device = {
     last_ip: string | null;
     last_punch_at: string | null;
     punches_count: number;
+    commands_waiting: number;
+    commands_done: number;
+    commands_failed: number;
 };
 
 type Schedule = {
@@ -101,6 +104,11 @@ function Devices({ devices, unknownDevices, host, endpoint }: Props) {
         if (editing) form.put(route('erp.hrm.attendance.devices.update', editing), options);
         else form.post(route('erp.hrm.attendance.devices.store'), options);
     };
+    const pushStaff = (device: Device) => {
+        if (confirm(`Send every current member of staff's name and clock ID to ${device.name}? Faces and fingers already enrolled are kept.`)) {
+            router.post(route('erp.hrm.attendance.devices.push-staff', device.id), {}, { preserveScroll: true });
+        }
+    };
     const remove = (device: Device) => {
         if (confirm(`Remove ${device.name}? Punches it already sent are kept.`)) {
             router.delete(route('erp.hrm.attendance.devices.destroy', device.id), { preserveScroll: true });
@@ -119,7 +127,11 @@ function Devices({ devices, unknownDevices, host, endpoint }: Props) {
                         off).
                     </li>
                     <li>Check the terminal&apos;s date, time and time zone (GMT+2) are right.</li>
-                    <li>Enrol each person on the terminal under a number, then enter that number as their clock ID below.</li>
+                    <li>
+                        Press <strong className="text-foreground">Send staff to terminal</strong>. Everyone&apos;s name and clock ID go across the
+                        next time it checks in, and new starters follow by themselves. Then enrol each person&apos;s face or finger under their
+                        number.
+                    </li>
                     <li>
                         Within a minute the terminal shows as online here. It sends punches to <code className="text-foreground">{endpoint}</code> as
                         they happen.
@@ -180,7 +192,21 @@ function Devices({ devices, unknownDevices, host, endpoint }: Props) {
                                 <div className="text-muted-foreground mt-3 text-xs">
                                     Last contact {ago(device.last_seen_at)} · last punch {ago(device.last_punch_at)} · {device.punches_count} punches
                                 </div>
-                                <div className="mt-3 flex gap-2">
+                                {device.commands_waiting + device.commands_done + device.commands_failed > 0 && (
+                                    <div className="text-muted-foreground mt-1 text-xs">
+                                        Staff sent: {device.commands_done} done
+                                        {device.commands_waiting > 0 && ` · ${device.commands_waiting} waiting for the terminal`}
+                                        {device.commands_failed > 0 && (
+                                            <span className="text-destructive"> · {device.commands_failed} refused (send again)</span>
+                                        )}
+                                    </div>
+                                )}
+                                <div className="mt-3 flex flex-wrap gap-2">
+                                    {device.is_active && (
+                                        <button type="button" onClick={() => pushStaff(device)} className={secondaryButton}>
+                                            <Send className="size-3.5" /> Send staff to terminal
+                                        </button>
+                                    )}
                                     <button type="button" onClick={() => edit(device)} className={secondaryButton}>
                                         <Pencil className="size-3.5" /> Edit
                                     </button>
@@ -382,8 +408,8 @@ function StaffIds({ staff, schedules, unmatched, search }: { staff: Staff[]; sch
     return (
         <Card title="Staff clock IDs">
             <p className="text-muted-foreground text-sm">
-                The system gives everyone the next free clock ID when they are added, and the number never changes. Enrol each person on the terminal
-                under the number shown here.
+                The system gives everyone the next free clock ID when they are added, and the number never changes. Names and numbers are sent to the
+                terminals for you; enrol each person&apos;s face or finger under the number shown here.
             </p>
             {missing > 0 && (
                 <div className="flex flex-wrap items-center gap-3 text-sm">

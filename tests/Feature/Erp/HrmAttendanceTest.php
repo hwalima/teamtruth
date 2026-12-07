@@ -6,6 +6,7 @@ use App\Modules\Core\Services\CompanyContext;
 use App\Modules\Core\Services\ErpRoleService;
 use App\Modules\Hrm\Http\Controllers\IclockController;
 use App\Modules\Hrm\Models\AttendanceDevice;
+use App\Modules\Hrm\Models\AttendanceDeviceCommand;
 use App\Modules\Hrm\Models\AttendancePunch;
 use App\Modules\Hrm\Models\Employee;
 use App\Modules\Hrm\Models\LeaveRequest;
@@ -230,4 +231,62 @@ test('the deploy step fills in missing clock ids in staff-number order', functio
     expect($b->fresh()->clock_id)->toBe('103')
         ->and($this->pat->fresh()->clock_id)->toBe('104')
         ->and($a->fresh()->clock_id)->toBe('106');
+});
+
+test('HR sends staff names and clock ids to a terminal; it fetches them once and reports back', function () {
+    $this->pat->forceFill(['status' => 'terminated'])->saveQuietly();
+
+    atActing($this, $this->samUser)->post(route('erp.hrm.attendance.devices.push-staff', $this->device))->assertForbidden();
+    atActing($this, $this->owner)->post(route('erp.hrm.attendance.devices.push-staff', $this->device))->assertSessionHas('success');
+    atActing($this, $this->owner)->post(route('erp.hrm.attendance.devices.push-staff', $this->device));
+
+    $commands = AttendanceDeviceCommand::query()->orderBy('id')->get();
+    expect($commands)->toHaveCount(2)
+        ->and($commands->pluck('status')->unique()->all())->toBe(['pending']);
+
+    $first = $this->get('/iclock/getrequest?SN=SAMPLE0001')->assertOk()->getContent();
+    expect($first)->toContain("C:{$commands[0]->id}:DATA UPDATE USERINFO PIN=101\tName=Mo Sample")
+        ->and($first)->toContain("PIN=102\tName=Sam Sample")
+        ->and($first)->not->toContain('PIN=103');
+    $this->get('/iclock/getrequest?SN=SAMPLE0001')->assertOk()->assertSee('OK', false);
+
+    $this->call('POST', '/iclock/devicecmd?SN=SAMPLE0001', [], [], [], ['CONTENT_TYPE' => 'text/plain'],
+        "ID={$commands[0]->id}&Return=0&CMD=DATA\nID={$commands[1]->id}&Return=-1&CMD=DATA\n")->assertOk();
+
+    expect($commands[0]->fresh()->status)->toBe('done')
+        ->and($commands[1]->fresh()->status)->toBe('failed')
+        ->and($commands[1]->fresh()->return_code)->toBe(-1);
+
+    atActing($this, $this->owner)->get(route('erp.hrm.attendance.setup'))
+        ->assertInertia(fn (Assert $page) => $page->where('devices.0.commands_done', 1)->where('devices.0.commands_failed', 1));
+});
+
+test('new starters and name changes go to the terminals by themselves; unanswered commands are retried, then given up', function () {
+    $off = AttendanceDevice::create(['name' => 'Old gate', 'serial_number' => 'SAMPLE0009', 'is_active' => false]);
+    $ana = atEmployee('E4', 'Ana', null, null, null);
+
+    $waiting = AttendanceDeviceCommand::query()->where('employee_id', $ana->id)->get();
+    expect($waiting)->toHaveCount(1)
+        ->and($waiting[0]->device_id)->toBe($this->device->id)
+        ->and($waiting[0]->command)->toBe("DATA UPDATE USERINFO PIN=104\tName=Ana Sample");
+
+    $ana->update(['last_name' => 'Zoë-Marié Sample-Longsurname']);
+    $waiting = AttendanceDeviceCommand::query()->where('employee_id', $ana->id)->get();
+    expect($waiting)->toHaveCount(1)
+        ->and($waiting[0]->command)->toBe("DATA UPDATE USERINFO PIN=104\tName=Ana Zoe-Marie Sample-Lon");
+
+    $ana->update(['personal_phone' => '+263000000000']);
+    expect(AttendanceDeviceCommand::query()->count())->toBe(1)
+        ->and(AttendanceDeviceCommand::query()->where('device_id', $off->id)->exists())->toBeFalse();
+
+    $this->get('/iclock/getrequest?SN=SAMPLE0001')->assertSee('PIN=104', false);
+    $this->get('/iclock/getrequest?SN=SAMPLE0001')->assertSee('OK', false);
+    foreach ([2, 3] as $attempt) {
+        $this->travel(11)->minutes();
+        $this->get('/iclock/getrequest?SN=SAMPLE0001')->assertSee('PIN=104', false);
+        expect(AttendanceDeviceCommand::withoutGlobalScopes()->find($waiting[0]->id)->attempts)->toBe($attempt);
+    }
+    $this->travel(11)->minutes();
+    $this->get('/iclock/getrequest?SN=SAMPLE0001')->assertSee('OK', false);
+    expect(AttendanceDeviceCommand::withoutGlobalScopes()->find($waiting[0]->id)->status)->toBe('failed');
 });

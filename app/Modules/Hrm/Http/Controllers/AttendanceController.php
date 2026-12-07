@@ -3,6 +3,7 @@
 namespace App\Modules\Hrm\Http\Controllers;
 
 use App\Modules\Hrm\Models\AttendanceDevice;
+use App\Modules\Hrm\Models\AttendanceDeviceCommand;
 use App\Modules\Hrm\Models\AttendancePunch;
 use App\Modules\Hrm\Models\Department;
 use App\Modules\Hrm\Models\Employee;
@@ -175,7 +176,12 @@ class AttendanceController extends HrmController
 
         return Inertia::render('Erp/Hrm/Attendance/Setup', [
             'company' => $this->company(),
-            'devices' => AttendanceDevice::query()->withCount('punches')->orderBy('name')->get(),
+            'devices' => AttendanceDevice::query()->withCount([
+                'punches',
+                'commands as commands_waiting' => fn ($q) => $q->whereIn('status', [AttendanceDeviceCommand::PENDING, AttendanceDeviceCommand::SENT]),
+                'commands as commands_done' => fn ($q) => $q->where('status', AttendanceDeviceCommand::DONE),
+                'commands as commands_failed' => fn ($q) => $q->where('status', AttendanceDeviceCommand::FAILED),
+            ])->orderBy('name')->get(),
             'unknownDevices' => $unknown,
             'schedules' => $schedules->map(fn (WorkSchedule $s) => [
                 ...$s->only(['id', 'name', 'break_minutes', 'grace_minutes', 'is_default', 'employees_count']),
@@ -208,6 +214,19 @@ class AttendanceController extends HrmController
         $device->update($this->validateDevice($request, $device));
 
         return back()->with('success', 'Terminal updated.');
+    }
+
+    /** Put every current member of staff's name and clock ID on a terminal. */
+    public function pushStaff(AttendanceDevice $device): RedirectResponse
+    {
+        if (! $device->is_active) {
+            return back()->withErrors(['device' => 'Switch the terminal on here first.']);
+        }
+        $count = $this->attendance->queueAllStaff($device);
+
+        return back()->with('success', $count > 0
+            ? "{$count} ".($count === 1 ? 'person is' : 'people are')." queued for {$device->name}. They go across the next time it checks in (usually within a minute); then enrol each face or finger under their number."
+            : 'Nobody has a clock ID yet, so there is nothing to send.');
     }
 
     public function destroyDevice(AttendanceDevice $device): RedirectResponse

@@ -7,6 +7,7 @@ use App\Modules\Core\Models\Company;
 use App\Modules\Core\Models\Concerns\BelongsToCompany;
 use App\Modules\Hrm\Enums\ContractStatus;
 use App\Modules\Hrm\Enums\EmployeeStatus;
+use App\Modules\Hrm\Services\AttendanceService;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -98,6 +99,17 @@ class Employee extends Model
         static::updating(function (Employee $employee): void {
             if ($employee->isDirty('clock_id') && filled($employee->getOriginal('clock_id'))) {
                 $employee->clock_id = $employee->getOriginal('clock_id');
+            }
+        });
+        // New starters, and name changes, go to the company's terminals by themselves.
+        static::created(function (Employee $employee): void {
+            if (filled($employee->clock_id)) {
+                app(AttendanceService::class)->queueStaff([$employee]);
+            }
+        });
+        static::updated(function (Employee $employee): void {
+            if (filled($employee->clock_id) && $employee->wasChanged(['first_name', 'last_name', 'clock_id'])) {
+                app(AttendanceService::class)->queueStaff([$employee]);
             }
         });
     }
