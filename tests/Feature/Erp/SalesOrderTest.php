@@ -10,8 +10,11 @@ use App\Modules\Inventory\Models\InventoryUnit;
 use App\Modules\Inventory\Models\InventoryWarehouse;
 use App\Modules\Inventory\Models\StockLocation;
 use App\Modules\Inventory\Services\InventoryStockService;
+use App\Modules\Invoicing\Events\CreditNoteIssued;
 use App\Modules\Invoicing\Models\Customer;
 use App\Modules\Invoicing\Models\Invoice;
+use App\Modules\Invoicing\Services\InvoicingService;
+use App\Modules\Sales\Listeners\ReleaseCreditedQuantities;
 use App\Modules\Sales\Models\Delivery;
 use App\Modules\Sales\Models\SalesOrder;
 
@@ -287,4 +290,46 @@ test('goods come back from the customer into stock and the order reopens for del
         ->assertInertia(fn ($page) => $page->where('order.can_deliver', true)->where('order.can_return', true)
             ->where('order.deliveries', fn ($deliveries) => collect($deliveries)->pluck('kind')->sort()->values()->all() === ['delivery', 'return']));
     $this->get(route('erp.sales.orders.deliveries.pdf', [$order, $return]))->assertOk();
+});
+
+test('a credit note against an order invoice gives back what came back, not price allowances', function () {
+    $order = approvedOrder();
+    [$goods, $service] = [$order->lines[0], $order->lines[1]];
+    $this->post(route('erp.sales.orders.deliver', $order), ['lines' => [
+        ['sales_order_line_id' => $goods->id, 'quantity' => '10', 'location_id' => $this->store->id],
+    ]]);
+    $this->post(route('erp.sales.orders.invoice', $order))->assertSessionHasNoErrors();
+    $invoice = Invoice::query()->sole();
+    $this->post(route('erp.sales.orders.returns.store', $order), ['reason' => 'Three bits arrived cracked.', 'lines' => [
+        ['sales_order_line_id' => $goods->id, 'quantity' => '3', 'location_id' => $this->store->id],
+    ]])->assertSessionHasNoErrors();
+
+    $issue = function (array $lines) use ($invoice): void {
+        $creditNote = app(InvoicingService::class)->createCreditNote($this->user, [
+            'customer_id' => $this->customer->id, 'original_invoice_id' => $invoice->id,
+            'credit_note_date' => now()->toDateString(), 'currency_code' => 'USD', 'reason' => 'Sample credit',
+        ], $lines);
+        (new ReleaseCreditedQuantities)->handle(new CreditNoteIssued($creditNote, $this->user));
+    };
+
+    // A price allowance on the bits moves nothing.
+    $issue([['product_id' => $this->product->id, 'name' => 'Drill bit', 'quantity' => '10', 'unit_price' => '5']]);
+    expect($goods->fresh()->invoiced_quantity)->toBe('10.0000');
+
+    // Crediting 5 bits gives back only the 3 that came back; the installation is given back in full.
+    $issue([
+        ['product_id' => $this->product->id, 'name' => 'Drill bit', 'quantity' => '5', 'unit_price' => '80'],
+        ['name' => 'Installation', 'quantity' => '1', 'unit_price' => '200'],
+    ]);
+    expect($goods->fresh()->invoiced_quantity)->toBe('7.0000')
+        ->and($service->fresh()->invoiced_quantity)->toBe('0.0000')
+        ->and(AuditEvent::query()->where('event', 'sales.order.invoice_credited')->count())->toBe(1);
+
+    // Re-delivering the three bits makes them invoiceable again, with the installation.
+    $this->post(route('erp.sales.orders.deliver', $order), ['lines' => [
+        ['sales_order_line_id' => $goods->id, 'quantity' => '3', 'location_id' => $this->store->id],
+    ]])->assertSessionHasNoErrors();
+    $this->post(route('erp.sales.orders.invoice', $order))->assertSessionHasNoErrors();
+    expect(Invoice::query()->whereKeyNot($invoice->id)->sole()->total_amount)->toBe('440.0000')
+        ->and(collect(app('events')->getListeners(CreditNoteIssued::class))->count())->toBeGreaterThanOrEqual(2);
 });
