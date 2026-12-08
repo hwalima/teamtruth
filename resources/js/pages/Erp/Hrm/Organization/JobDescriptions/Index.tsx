@@ -20,6 +20,7 @@ type JobDescription = {
     updated_at: string;
     position: { id: number; code: string | null; name: string; department: { name: string } | null } | null;
     creator: { name: string } | null;
+    acknowledgement: { staff: number; confirmed: number; waiting: string[] } | null;
 };
 
 type Props = {
@@ -111,6 +112,24 @@ export default function JobDescriptionsIndex(props: Props) {
                 { label: 'Status', render: (d) => <StatusBadge value={statusTone[d.status]} label={props.statusOptions[d.status] ?? d.status} /> },
                 { label: 'Duties', render: (d) => (d.key_duties?.length ? `${d.key_duties.length}` : '—') },
                 {
+                    label: 'Read by staff',
+                    render: (d) =>
+                        d.acknowledgement ? (
+                            d.acknowledgement.staff === 0 ? (
+                                <span className="text-muted-foreground">Nobody in this position</span>
+                            ) : (
+                                <span title={d.acknowledgement.waiting.length ? `Not yet confirmed: ${d.acknowledgement.waiting.join(', ')}` : 'Everyone has confirmed'}>
+                                    {d.acknowledgement.confirmed} of {d.acknowledgement.staff}
+                                    {d.acknowledgement.waiting.length > 0 && (
+                                        <span className="text-muted-foreground block max-w-56 truncate text-xs">Waiting: {d.acknowledgement.waiting.join(', ')}</span>
+                                    )}
+                                </span>
+                            )
+                        ) : (
+                            <span className="text-muted-foreground">—</span>
+                        ),
+                },
+                {
                     label: 'Published',
                     render: (d) => (d.published_at ? formatDate(d.published_at) : <span className="text-muted-foreground">Not yet</span>),
                 },
@@ -149,7 +168,8 @@ export default function JobDescriptionsIndex(props: Props) {
                 </div>
                 <p className="text-muted-foreground text-xs">
                     Write a draft, then publish it to make it the position's job description. To change a published one, start a new version: the
-                    old one is archived when the new one is published.
+                    old one is archived when the new one is published. Staff in the position read and confirm the published description under Self
+                    Service; each new version needs a new confirmation.
                 </p>
             </Card>
         </CrudList>

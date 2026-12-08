@@ -43,6 +43,7 @@ class DepartmentController extends OrganizationUnitController
             'parent_id' => ['nullable', 'integer', $this->existsInCompany('hrm_departments')],
             'cost_center_id' => ['nullable', 'integer', $this->existsInCompany('hrm_cost_centers')],
             'head_id' => ['nullable', 'integer', $this->existsInCompany('hrm_employees')],
+            'min_staff' => ['nullable', 'integer', 'min:0', 'max:10000'],
         ];
     }
 

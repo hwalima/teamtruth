@@ -39,7 +39,10 @@ type Props = {
     typeOptions: Options;
     canManage: boolean;
     hasEmployeeRecord: boolean;
-    myRecords: { employee: Person; contractsToSign: { id: number; contract_type: string; start_date: string }[]; openCases: number } | null;
+    myRecords: { employee: Person; contractsToSign: { id: number; contract_type: string; start_date: string }[];
+        openCases: number;
+        jobDescription: { id: number; position: string | null; version: number; acknowledged_at: string | null } | null;
+    } | null;
 };
 
 const quickRequests: [string, string][] = [
@@ -126,6 +129,20 @@ export default function SelfServiceIndex(props: Props) {
                 </Card>
             )}
 
+            {props.myRecords?.jobDescription && !props.myRecords.jobDescription.acknowledged_at && (
+                <Card title="Please read your job description">
+                    <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
+                        <span>
+                            HR has published the job description for {props.myRecords.jobDescription.position ?? 'your position'} (version{' '}
+                            {props.myRecords.jobDescription.version}). Read it and confirm you have understood it.
+                        </span>
+                        <a href={route('erp.hrm.self-service.job-description')} className={primaryButton}>
+                            Read and confirm
+                        </a>
+                    </div>
+                </Card>
+            )}
+
             {props.myRecords && props.myRecords.openCases > 0 && (
                 <a
                     href={route('erp.hrm.disciplinary.index')}
@@ -143,6 +160,11 @@ export default function SelfServiceIndex(props: Props) {
                     <a href={route('erp.hrm.leave.balances.index')} className="text-primary underline">
                         My leave balances
                     </a>
+                    {props.myRecords.jobDescription && (
+                        <a href={route('erp.hrm.self-service.job-description')} className="text-primary underline">
+                            My job description
+                        </a>
+                    )}
                 </div>
             )}
 

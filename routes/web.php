@@ -1245,6 +1245,15 @@ Route::middleware(['auth', 'verified'])->prefix('erp')->name('erp.')->group(func
             Route::post('/', [SelfServiceController::class, 'store'])
                 ->middleware('erp.permission:erp.hrm.self_service.request')
                 ->name('store');
+            Route::get('job-description', [SelfServiceController::class, 'jobDescription'])
+                ->middleware('erp.permission:erp.hrm.self_service.view')
+                ->name('job-description');
+            Route::get('job-description/pdf', [SelfServiceController::class, 'jobDescriptionPdf'])
+                ->middleware('erp.permission:erp.hrm.self_service.view')
+                ->name('job-description.pdf');
+            Route::post('job-description/{jobDescription}/acknowledge', [SelfServiceController::class, 'acknowledgeJobDescription'])
+                ->middleware('erp.permission:erp.hrm.self_service.view')
+                ->name('job-description.acknowledge');
             Route::get('{selfServiceRequest}', [SelfServiceController::class, 'show'])
                 ->name('show');
             Route::put('{selfServiceRequest}', [SelfServiceController::class, 'update'])

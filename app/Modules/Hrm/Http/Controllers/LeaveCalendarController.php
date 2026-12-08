@@ -8,6 +8,7 @@ use App\Modules\Hrm\Models\Department;
 use App\Modules\Hrm\Models\Employee;
 use App\Modules\Hrm\Models\LeaveRequest;
 use App\Modules\Hrm\Models\PublicHoliday;
+use App\Modules\Hrm\Services\LeaveCoverService;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Http\Request;
@@ -131,6 +132,12 @@ class LeaveCalendarController extends HrmController
             'scopeLabel' => ! $seesAll && $own?->department_id ? Department::query()->whereKey($own->department_id)->value('name') : null,
             'awayToday' => $entries->filter(fn ($e) => $e['status'] === 'approved' && $e['start'] <= $today && $e['end'] >= $today)->pluck('employee')->unique()->values(),
             'canRequest' => $this->allowsErpPermission('erp.hrm.leave.request') && $own !== null,
+            // Clashes and short staffing, for the departments this person can see.
+            'warnings' => match (true) {
+                $seesAll => app(LeaveCoverService::class)->warnings($start, $end, $departmentId ? [$departmentId] : null),
+                $own?->department_id !== null => app(LeaveCoverService::class)->warnings($start, $end, [(int) $own->department_id]),
+                default => collect(),
+            },
         ];
     }
 

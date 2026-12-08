@@ -2,16 +2,20 @@
 
 namespace App\Modules\Hrm\Http\Controllers;
 
+use App\Modules\Core\Services\DocumentRenderer;
 use App\Modules\Hrm\Enums\DisciplinaryStatus;
 use App\Modules\Hrm\Enums\SelfServiceRequestStatus;
 use App\Modules\Hrm\Enums\SelfServiceRequestType;
 use App\Modules\Hrm\Models\Contract;
 use App\Modules\Hrm\Models\DisciplinaryCase;
 use App\Modules\Hrm\Models\Employee;
+use App\Modules\Hrm\Models\JobDescription;
+use App\Modules\Hrm\Models\JobDescriptionAcknowledgement;
 use App\Modules\Hrm\Models\SelfServiceRequest;
 use App\Modules\Hrm\Services\SelfServiceService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -172,6 +176,59 @@ class SelfServiceController extends HrmController
         return $request->validate($rules, ['attachments.required' => 'Attach the document you want to give HR.']);
     }
 
+    /** The employee's own current job description, to read and confirm. */
+    public function jobDescription(Request $request): Response
+    {
+        $employee = $this->ownEmployee($request);
+        $current = $employee ? $this->currentJobDescription($employee) : null;
+        $current?->load(['position.department:id,name', 'position.grade:id,name', 'position.reportsTo:id,name']);
+
+        return Inertia::render('Erp/Hrm/SelfService/JobDescription', [
+            'company' => $this->company(),
+            'hasEmployeeRecord' => $employee !== null,
+            'jobDescription' => $current,
+            'acknowledgedAt' => $current && $employee ? $this->acknowledgement($current, $employee)?->acknowledged_at : null,
+        ]);
+    }
+
+    /** The employee's own current job description as a PDF, without needing HR's position permission. */
+    public function jobDescriptionPdf(Request $request, DocumentRenderer $renderer): HttpResponse
+    {
+        $employee = $this->ownEmployee($request);
+        $current = ($employee ? $this->currentJobDescription($employee) : null) ?? abort(404);
+
+        return app(JobDescriptionController::class)->pdf($current, $renderer);
+    }
+
+    /** The employee confirms they have read and understood their current job description. */
+    public function acknowledgeJobDescription(Request $request, JobDescription $jobDescription): RedirectResponse
+    {
+        $employee = $this->ownEmployee($request);
+        $current = $employee ? $this->currentJobDescription($employee) : null;
+        if (! $current || $current->id !== $jobDescription->id) {
+            throw ValidationException::withMessages(['record' => 'This is not your current job description, so it cannot be confirmed.']);
+        }
+
+        JobDescriptionAcknowledgement::query()->firstOrCreate(
+            ['job_description_id' => $jobDescription->id, 'employee_id' => $employee->id],
+            ['user_id' => $request->user()->id, 'acknowledged_at' => now(), 'ip_address' => $request->ip()],
+        );
+
+        return back()->with('success', 'Thank you. HR can see that you have read your job description.');
+    }
+
+    private function currentJobDescription(Employee $employee): ?JobDescription
+    {
+        return $employee->position_id
+            ? JobDescription::query()->with('position:id,name')->where('position_id', $employee->position_id)->where('status', 'published')->latest('version')->first()
+            : null;
+    }
+
+    private function acknowledgement(JobDescription $description, Employee $employee): ?JobDescriptionAcknowledgement
+    {
+        return JobDescriptionAcknowledgement::query()->where('job_description_id', $description->id)->where('employee_id', $employee->id)->first();
+    }
+
     private function ownEmployee(Request $request): ?Employee
     {
         return Employee::query()->where('user_id', $request->user()->id)->first();
@@ -186,6 +243,12 @@ class SelfServiceController extends HrmController
                 ->whereNull('signed_by_employee_at')->get(['id', 'contract_type', 'start_date']),
             'openCases' => DisciplinaryCase::query()->where('employee_id', $employee->id)
                 ->where('status', '!=', DisciplinaryStatus::Closed)->count(),
+            'jobDescription' => ($current = $this->currentJobDescription($employee)) ? [
+                'id' => $current->id,
+                'position' => $current->position?->name,
+                'version' => $current->version,
+                'acknowledged_at' => $this->acknowledgement($current, $employee)?->acknowledged_at,
+            ] : null,
         ];
     }
 }

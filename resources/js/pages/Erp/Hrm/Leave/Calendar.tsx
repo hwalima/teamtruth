@@ -1,6 +1,6 @@
 import { Card, Empty, Page, Select, StatusBadge, primaryButton, secondaryButton } from '@/components/hrm/ui';
 import { Link, router } from '@inertiajs/react';
-import { ChevronLeft, ChevronRight, FileDown, Plus } from 'lucide-react';
+import { AlertTriangle, ChevronLeft, ChevronRight, FileDown, Plus, UsersRound } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { route } from 'ziggy-js';
 
@@ -18,6 +18,17 @@ type Entry = {
     href: string | null;
 };
 
+type Warning = {
+    date: string;
+    kind: 'short' | 'clash';
+    department_id: number;
+    department: string;
+    away: { employee_id: number; name: string; pending: boolean }[];
+    staff: number;
+    left: number;
+    minimum: number | null;
+};
+
 type Props = {
     company: { name: string };
     view: 'month' | 'week';
@@ -31,10 +42,33 @@ type Props = {
     scopeLabel: string | null;
     awayToday: string[];
     canRequest: boolean;
+    warnings: Warning[];
 };
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const MONTH_CELL_LIMIT = 3;
+const WARNING_LIST_LIMIT = 8;
+
+const warningText = (w: Warning) =>
+    w.kind === 'short'
+        ? `${w.department}: ${w.left} of ${w.staff} left at work, minimum ${w.minimum}`
+        : `${w.department}: ${w.away.length} people away at once`;
+
+/** A warning keeps its icon and words, so it never relies on colour alone. */
+function WarningMark({ warnings }: { warnings: Warning[] }) {
+    if (warnings.length === 0) return null;
+    const short = warnings.some((w) => w.kind === 'short');
+    const Icon = short ? AlertTriangle : UsersRound;
+    return (
+        <span
+            className={`inline-flex items-center gap-0.5 rounded px-1 text-[11px] font-semibold ${short ? 'bg-red-100 text-red-800 dark:bg-red-950/60 dark:text-red-200' : 'bg-amber-100 text-amber-900 dark:bg-amber-950/60 dark:text-amber-200'}`}
+            title={warnings.map(warningText).join('\n')}
+        >
+            <Icon className="size-3" aria-hidden />
+            {short ? 'Short' : 'Clash'}
+        </span>
+    );
+}
 
 /** Dates are handled as plain YYYY-MM-DD strings in UTC so no time zone can shift a day. */
 const toDate = (value: string) => new Date(`${value}T00:00:00Z`);
@@ -66,6 +100,9 @@ export default function LeaveCalendar(props: Props) {
 
     const holidayOn = useMemo(() => new Map(props.holidays.map((h) => [h.date, h.name])), [props.holidays]);
     const entriesOn = (day: string) => props.entries.filter((e) => e.start <= day && e.end >= day);
+    const warningsOn = (day: string) => props.warnings.filter((w) => w.date === day);
+    const shortDays = new Set(props.warnings.filter((w) => w.kind === 'short').map((w) => w.date)).size;
+    const clashDays = new Set(props.warnings.filter((w) => w.kind === 'clash').map((w) => w.date)).size;
     const anchorMonth = props.anchor.slice(0, 7);
     const types = useMemo(() => {
         const seen = new Map<string, string>();
@@ -212,6 +249,40 @@ export default function LeaveCalendar(props: Props) {
                         )}
                     </div>
 
+                    {props.warnings.length > 0 && (
+                        <Card>
+                            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm font-medium">
+                                {shortDays > 0 && (
+                                    <span className="inline-flex items-center gap-1.5 text-red-800 dark:text-red-300">
+                                        <AlertTriangle className="size-4" aria-hidden />
+                                        Short-staffed on {shortDays} working {shortDays === 1 ? 'day' : 'days'}
+                                    </span>
+                                )}
+                                {clashDays > 0 && (
+                                    <span className="inline-flex items-center gap-1.5 text-amber-900 dark:text-amber-300">
+                                        <UsersRound className="size-4" aria-hidden />
+                                        Leave clashes on {clashDays} working {clashDays === 1 ? 'day' : 'days'}
+                                    </span>
+                                )}
+                            </div>
+                            <ul className="text-muted-foreground space-y-0.5 text-sm">
+                                {props.warnings.slice(0, WARNING_LIST_LIMIT).map((w) => (
+                                    <li key={`${w.date}-${w.department_id}`}>
+                                        <button type="button" onClick={() => setSelected(w.date)} className="hover:text-foreground text-left hover:underline">
+                                            <span className="text-foreground font-medium">{format(w.date, { weekday: 'short', day: 'numeric', month: 'short' })}</span> ·{' '}
+                                            {warningText(w)} ({w.away.map((a) => a.name).join(', ')})
+                                        </button>
+                                    </li>
+                                ))}
+                                {props.warnings.length > WARNING_LIST_LIMIT && <li>and {props.warnings.length - WARNING_LIST_LIMIT} more; click a day to see its warnings.</li>}
+                            </ul>
+                            <p className="text-muted-foreground text-xs">
+                                Counts approved and pending leave on working days. A clash is two or more people from one department away on the same day;
+                                short-staffed means fewer people at work than the department's minimum (set it on Organization → Departments).
+                            </p>
+                        </Card>
+                    )}
+
                     {/* Grid: tablets and up */}
                     <div className="hidden overflow-hidden rounded-2xl border sm:block">
                         <div className="bg-muted/40 grid grid-cols-7 text-xs font-medium">
@@ -246,6 +317,7 @@ export default function LeaveCalendar(props: Props) {
                                                 {toDate(day).getUTCDate()}
                                             </span>
                                             {holiday && <span className="truncate text-[11px] font-medium text-amber-800 dark:text-amber-300">{holiday}</span>}
+                                            <WarningMark warnings={warningsOn(day)} />
                                         </span>
                                         <span className="block space-y-1">{list.slice(0, limit).map((e) => chip(e, props.view === 'month'))}</span>
                                         {list.length > limit && <span className="text-muted-foreground text-xs">+{list.length - limit} more</span>}
@@ -258,12 +330,17 @@ export default function LeaveCalendar(props: Props) {
                     {/* List: phones */}
                     <div className="space-y-2 sm:hidden">
                         {days
-                            .filter((day) => (props.view === 'week' || day.slice(0, 7) === anchorMonth) && (entriesOn(day).length > 0 || holidayOn.has(day)))
+                            .filter(
+                                (day) =>
+                                    (props.view === 'week' || day.slice(0, 7) === anchorMonth) &&
+                                    (entriesOn(day).length > 0 || holidayOn.has(day) || warningsOn(day).length > 0),
+                            )
                             .map((day) => (
                                 <Card key={day} className="!space-y-2 !p-3">
                                     <div className="flex items-center justify-between text-sm font-semibold">
                                         {format(day, { weekday: 'short', day: 'numeric', month: 'short' })}
                                         {holidayOn.get(day) && <span className="text-xs text-amber-800 dark:text-amber-300">{holidayOn.get(day)}</span>}
+                                        <WarningMark warnings={warningsOn(day)} />
                                     </div>
                                     <div className="space-y-1">{entriesOn(day).map((e) => chip(e, false))}</div>
                                 </Card>
@@ -274,6 +351,17 @@ export default function LeaveCalendar(props: Props) {
                     {selected && (
                         <Card title={format(selected, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}>
                             {holidayOn.get(selected) && <p className="text-sm text-amber-800 dark:text-amber-300">Public holiday: {holidayOn.get(selected)}</p>}
+                            {warningsOn(selected).map((w) => (
+                                <p
+                                    key={w.department_id}
+                                    className={`inline-flex w-full items-start gap-1.5 text-sm ${w.kind === 'short' ? 'text-red-800 dark:text-red-300' : 'text-amber-900 dark:text-amber-300'}`}
+                                >
+                                    {w.kind === 'short' ? <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden /> : <UsersRound className="mt-0.5 size-4 shrink-0" aria-hidden />}
+                                    <span>
+                                        {w.kind === 'short' ? 'Short-staffed' : 'Leave clash'} · {warningText(w)}
+                                    </span>
+                                </p>
+                            ))}
                             {selectedEntries.length === 0 ? (
                                 <p className="text-muted-foreground text-sm">Nobody is away on this day.</p>
                             ) : (

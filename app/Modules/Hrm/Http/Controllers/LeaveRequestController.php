@@ -6,6 +6,7 @@ use App\Modules\Hrm\Enums\LeaveRequestStatus;
 use App\Modules\Hrm\Models\Employee;
 use App\Modules\Hrm\Models\LeaveRequest;
 use App\Modules\Hrm\Models\LeaveType;
+use App\Modules\Hrm\Services\LeaveCoverService;
 use App\Modules\Hrm\Services\LeaveService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -119,6 +120,7 @@ class LeaveRequestController extends HrmController
             'leaveRequest' => $leaveRequest,
             'balance' => $balance,
             'canApprove' => $open && $this->allows('approve', $leaveRequest),
+            'cover' => $open && $this->allows('approve', $leaveRequest) ? app(LeaveCoverService::class)->forRequest($leaveRequest) : null,
             'canCancel' => in_array($leaveRequest->status, LeaveService::OPEN_STATUSES, true) && $this->allows('cancel', $leaveRequest),
         ]);
     }

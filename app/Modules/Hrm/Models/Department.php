@@ -2,10 +2,9 @@
 
 namespace App\Modules\Hrm\Models;
 
+use App\Models\User;
 use App\Modules\Core\Models\Company;
 use App\Modules\Core\Models\Concerns\BelongsToCompany;
-use App\Modules\Hrm\Models\Employee;
-use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -25,6 +24,7 @@ class Department extends Model
         'description',
         'cost_center_id',
         'head_id',
+        'min_staff',
         'is_active',
         'created_by',
         'updated_by',
@@ -34,6 +34,7 @@ class Department extends Model
     {
         return [
             'is_active' => 'boolean',
+            'min_staff' => 'integer',
         ];
     }
 

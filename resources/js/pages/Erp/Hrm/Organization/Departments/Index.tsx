@@ -11,6 +11,7 @@ type Department = {
     parent_id: number | null;
     cost_center_id: number | null;
     head_id: number | null;
+    min_staff: number | null;
     is_active: boolean;
     parent: Ref;
     cost_center: Ref;
@@ -41,13 +42,19 @@ export default function DepartmentsIndex(props: Props) {
                 update: (id) => route('erp.hrm.organization.departments.update', id),
                 destroy: (id) => route('erp.hrm.organization.departments.destroy', id),
             }}
-            defaults={{ code: '', name: '', description: '', parent_id: '', cost_center_id: '', head_id: '', is_active: true }}
+            defaults={{ code: '', name: '', description: '', parent_id: '', cost_center_id: '', head_id: '', min_staff: '', is_active: true }}
             fields={[
                 { name: 'code', label: 'Code *' },
                 { name: 'name', label: 'Name *' },
                 { name: 'parent_id', label: 'Parent department', type: 'select', options: props.parentOptions },
                 { name: 'cost_center_id', label: 'Cost center', type: 'select', options: props.costCenterOptions },
                 { name: 'head_id', label: 'Head of department', type: 'select', options: props.employeeOptions },
+                {
+                    name: 'min_staff',
+                    label: 'Minimum staff at work',
+                    type: 'number',
+                    hint: 'The leave calendar warns when leave would leave fewer people than this. Leave blank for no minimum.',
+                },
                 { name: 'is_active', label: 'Active', type: 'checkbox' },
                 { name: 'description', label: 'Description', type: 'textarea', wide: true },
             ]}
@@ -57,6 +64,7 @@ export default function DepartmentsIndex(props: Props) {
                 { label: 'Parent', render: (d) => d.parent?.name ?? '—' },
                 { label: 'Head', render: (d) => (d.head ? personName(d.head) : '—') },
                 { label: 'Cost center', render: (d) => d.cost_center?.name ?? '—' },
+                { label: 'Min. at work', render: (d) => d.min_staff ?? '—' },
                 { label: 'Status', render: (d) => <StatusBadge value={d.is_active ? 'active' : 'inactive'} /> },
             ]}
         />

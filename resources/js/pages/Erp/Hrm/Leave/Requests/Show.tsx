@@ -26,9 +26,15 @@ type Props = {
     balance: { available: number; total_entitlement: number; taken: string } | null;
     canApprove: boolean;
     canCancel: boolean;
+    cover: {
+        short: { date: string; left: number; minimum: number | null; staff: number }[];
+        overlaps: { name: string; pending: boolean; days: number }[];
+        department: string | null;
+        minimum: number | null;
+    } | null;
 };
 
-export default function LeaveRequestShow({ leaveRequest, balance, canApprove, canCancel }: Props) {
+export default function LeaveRequestShow({ leaveRequest, balance, canApprove, canCancel, cover }: Props) {
     const approveForm = useForm({});
     const rejectForm = useForm({ reason: '' });
     const cancelForm = useForm({ reason: '' });
@@ -85,6 +91,34 @@ export default function LeaveRequestShow({ leaveRequest, balance, canApprove, ca
                     )}
                 </Card>
             </div>
+
+            {cover && (cover.short.length > 0 || cover.overlaps.length > 0) && (
+                <div
+                    role="status"
+                    className={`space-y-1.5 rounded-xl border px-4 py-3 text-sm ${cover.short.length > 0 ? 'border-red-300 bg-red-50 text-red-900 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200' : 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200'}`}
+                >
+                    <p className="font-semibold">Check cover before approving</p>
+                    {cover.short.length > 0 && (
+                        <p>
+                            {cover.department ?? 'The department'} would be short-staffed on {cover.short.length} working day(s) (
+                            {cover.short.slice(0, 5).map((d) => formatDate(d.date)).join(', ')}
+                            {cover.short.length > 5 ? ', …' : ''}): {Math.min(...cover.short.map((d) => d.left))} of {cover.short[0].staff} left at work against a
+                            minimum of {cover.minimum}.
+                        </p>
+                    )}
+                    {cover.overlaps.length > 0 && (
+                        <p>
+                            Also away from {cover.department ?? 'the department'} at the same time:{' '}
+                            {cover.overlaps.map((o) => `${o.name} (${o.days} day${o.days === 1 ? '' : 's'}${o.pending ? ', not yet approved' : ''})`).join('; ')}.
+                        </p>
+                    )}
+                    <p>
+                        <a href={route('erp.hrm.leave.calendar', { date: leaveRequest.start_date.slice(0, 10) })} className="underline">
+                            Open the leave calendar
+                        </a>
+                    </p>
+                </div>
+            )}
 
             {(canApprove || canCancel) && (
                 <div className="grid gap-6 lg:grid-cols-3">

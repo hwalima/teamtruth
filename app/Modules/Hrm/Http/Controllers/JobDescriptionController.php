@@ -3,11 +3,15 @@
 namespace App\Modules\Hrm\Http\Controllers;
 
 use App\Modules\Core\Services\DocumentRenderer;
+use App\Modules\Hrm\Enums\EmployeeStatus;
+use App\Modules\Hrm\Models\Employee;
 use App\Modules\Hrm\Models\JobDescription;
+use App\Modules\Hrm\Models\JobDescriptionAcknowledgement;
 use App\Modules\Hrm\Models\Position;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -38,6 +42,7 @@ class JobDescriptionController extends HrmController
             ->orderBy('position_id')->orderByDesc('version')
             ->paginate(30)
             ->withQueryString();
+        $this->attachAcknowledgements($descriptions->getCollection());
 
         return Inertia::render('Erp/Hrm/Organization/JobDescriptions/Index', [
             'company' => $this->company(),
@@ -139,6 +144,47 @@ class JobDescriptionController extends HrmController
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => 'inline; filename="'.$filename.'"',
         ]);
+    }
+
+    /**
+     * For each published version: how many people in the position have confirmed
+     * reading it, and who has not yet.
+     *
+     * @param  Collection<int, JobDescription>  $descriptions
+     */
+    private function attachAcknowledgements($descriptions): void
+    {
+        $published = $descriptions->where('status', 'published');
+        if ($published->isEmpty()) {
+            return;
+        }
+
+        $staff = Employee::query()
+            ->whereIn('position_id', $published->pluck('position_id')->unique())
+            ->whereIn('status', [EmployeeStatus::Active->value, EmployeeStatus::Probation->value, EmployeeStatus::OnLeave->value])
+            ->orderBy('first_name')
+            ->get(['id', 'position_id', 'first_name', 'middle_name', 'last_name'])
+            ->groupBy('position_id');
+        $confirmed = JobDescriptionAcknowledgement::query()
+            ->whereIn('job_description_id', $published->pluck('id'))
+            ->get(['job_description_id', 'employee_id'])
+            ->groupBy('job_description_id')
+            ->map(fn ($rows) => $rows->pluck('employee_id')->map(fn ($id) => (int) $id)->all());
+
+        $descriptions->each(function (JobDescription $description) use ($staff, $confirmed): void {
+            if ($description->status !== 'published') {
+                $description->setAttribute('acknowledgement', null);
+
+                return;
+            }
+            $people = $staff->get($description->position_id, collect());
+            $done = $confirmed->get($description->id, []);
+            $description->setAttribute('acknowledgement', [
+                'staff' => $people->count(),
+                'confirmed' => $people->whereIn('id', $done)->count(),
+                'waiting' => $people->whereNotIn('id', $done)->map(fn (Employee $e) => $e->full_name)->values()->all(),
+            ]);
+        });
     }
 
     /** @return array<string, mixed> */
