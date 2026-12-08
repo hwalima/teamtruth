@@ -34,6 +34,7 @@ type Props = {
     accounts: Account[];
     journals: Journal[];
     currencies: Currency[];
+    projects: { id: number; title: string }[];
 };
 
 type LineInput = {
@@ -73,6 +74,7 @@ export default function InvoicingCreate(props: Props) {
         due_date: '',
         currency_code: props.company.default_currency,
         journal_id: '',
+        project_id: '',
         notes: '',
         terms: '',
         footer_notes: '',
@@ -206,6 +208,27 @@ export default function InvoicingCreate(props: Props) {
                                 {errors.journal_id && <span className="text-destructive text-sm">{errors.journal_id}</span>}
                             </label>
                         </div>
+                        {props.projects.length > 0 && (
+                            <div>
+                                <label className="grid gap-1.5 text-sm">
+                                    <span className="text-foreground/85 font-medium">Project (optional)</span>
+                                    <select
+                                        value={form.data.project_id}
+                                        onChange={(e) => form.setData('project_id', e.target.value)}
+                                        className="border-input bg-background/70 text-foreground focus:border-primary/60 focus:ring-primary/10 w-full rounded-xl border px-3 py-2.5 shadow-sm transition outline-none focus:ring-4"
+                                    >
+                                        <option value="">No project</option>
+                                        {props.projects.map((project) => (
+                                            <option key={project.id} value={project.id.toString()}>
+                                                {project.title}
+                                            </option>
+                                        ))}
+                                    </select>
+                                    <span className="text-muted-foreground text-xs">The revenue counts towards this project's profitability.</span>
+                                    {errors.project_id && <span className="text-destructive text-sm">{errors.project_id}</span>}
+                                </label>
+                            </div>
+                        )}
                         <div className="sm:col-span-2">
                             <label className="grid gap-1.5 text-sm">
                                 <span className="text-foreground/85 font-medium">Notes (internal)</span>

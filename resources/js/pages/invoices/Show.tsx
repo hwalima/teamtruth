@@ -238,56 +238,10 @@ export default function InvoiceShow() {
         }
     ];
 
-    if (invoice.status === 'draft' && ['owner', 'manager'].includes(userWorkspaceRole)) {
-        pageActions.push(
-            {
-                label: t('Edit'),
-                icon: <Edit className="h-4 w-4 mr-2" />,
-                variant: 'outline',
-                onClick: () => handleAction('edit')
-            },
-            {
-                label: t('Copy Payment Link'),
-                icon: <Link className="h-4 w-4 mr-2" />,
-                variant: 'outline',
-                onClick: () => handleAction('copy-payment-link')
-            }
-        );
-
-        if (emailNotificationsEnabled) {
-            pageActions.push(
-                {
-                    label: t('Send'),
-                    icon: <Send className="h-4 w-4 mr-2" />,
-                    variant: 'default',
-                    onClick: () => handleAction('send')
-                }
-            );
-        }
-    }
-
     if (invoice.status !== 'paid' && invoice.status !== 'cancelled') {
-        if (userWorkspaceRole === 'client') {
-            pageActions.push(
-                {
-                    label: t('Pay Now'),
-                    icon: <CreditCard className="h-4 w-4 mr-2" />,
-                    variant: 'default',
-                    onClick: () => handleAction('pay')
-                }
-            );
-        } else {
-            // Only add Copy Payment Link if not already added in draft section
-            if (invoice.status !== 'draft') {
-                pageActions.push(
-                    {
-                        label: t('Copy Payment Link'),
-                        icon: <Link className="h-4 w-4 mr-2" />,
-                        variant: 'outline',
-                        onClick: () => handleAction('copy-payment-link')
-                    }
-                );
-            }
+        // Project invoices are read-only: no online payment or payment link. Staff can
+        // still record money already received so an old invoice can be closed.
+        if (userWorkspaceRole !== 'client') {
             pageActions.push(
                 {
                     label: t('Mark as Paid'),
@@ -318,7 +272,8 @@ export default function InvoiceShow() {
         return formatCurrency(amount);
     };
 
-    const showQr = invoiceSettings?.invoice_qr_display === 'true' || invoiceSettings?.invoice_qr_display === true;
+    // The QR code opened the online payment page, which is switched off for project invoices.
+    const showQr = false;
     const footerTitle = invoiceSettings?.invoice_footer_title || '';
     const footerNotes = invoiceSettings?.invoice_footer_notes || '';
     const templateName = invoiceSettings?.invoice_template || 'london';
@@ -341,7 +296,7 @@ export default function InvoiceShow() {
             <div className="print:hidden">
                 <PageTemplate
                     title={`${t('Invoice')} #${invoice.invoice_number}`}
-                    description={t('View the details of this invoice and manage its payment status.')}
+                    description={t('Project invoices are read-only now. Raise new invoices in Finance → Receivables.')}
                     url={`/invoices/${invoice.id}`}
                     actions={pageActions}
                     breadcrumbs={breadcrumbs}

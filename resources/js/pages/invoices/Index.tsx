@@ -276,48 +276,7 @@ export default function InvoiceIndex() {
             action: 'view',
             className: 'text-gray-500 hover:text-gray-700'
         },
-        {
-            label: t('Edit'),
-            icon: 'Edit',
-            action: 'edit',
-            className: 'text-gray-500 hover:text-gray-700',
-            condition: (row: Invoice) => ['owner', 'manager'].includes(userWorkspaceRole) && row.status === 'draft'
-        },
-        {
-            label: t('Send'),
-            icon: 'Send',
-            action: 'send',
-            className: 'text-gray-500 hover:text-gray-700',
-            condition: (row: Invoice) => ['owner', 'manager'].includes(userWorkspaceRole) && row.status === 'draft' && emailNotificationsEnabled
-        },
-        {
-            label: t('Copy Payment Link'),
-            icon: 'Link',
-            action: 'copy-payment-link',
-            className: 'text-gray-500 hover:text-gray-700',
-            condition: (row: Invoice) => userWorkspaceRole !== 'client' && row.status !== 'paid'
-        },
-        // {
-        //     label: t('Mark as Paid'),
-        //     icon: 'DollarSign',
-        //     action: 'mark-paid',
-        //     className: 'text-green-500 hover:text-green-700',
-        //     condition: (row: Invoice) => userWorkspaceRole !== 'client' && (row.status === 'sent' || row.status === 'viewed' || row.status === 'overdue')
-        // },
-        {
-            label: t('Pay Now'),
-            icon: 'CreditCard',
-            action: 'pay',
-            className: 'text-gray-500 hover:text-gray-700',
-            condition: (row: Invoice) => userWorkspaceRole === 'client' && row.status !== 'paid' && row.status !== 'cancelled'
-        },
-        {
-            label: t('Delete'),
-            icon: 'Trash2',
-            action: 'delete',
-            className: 'text-gray-500 hover:text-gray-700',
-            condition: (row: Invoice) => ['owner', 'manager'].includes(userWorkspaceRole) && row.status === 'draft'
-        }
+        // Project invoices are read-only now: no edit, send, payment link, pay or delete.
     ];
 
     const getStatusColor = (status: string) => {
@@ -421,14 +380,6 @@ export default function InvoiceIndex() {
         });
     }
     
-    if (['owner', 'manager','member'].includes(userWorkspaceRole)) {
-        pageActions.push({
-            label: t('Create Invoice'),
-            icon: <Plus className="h-4 w-4 mr-2" />,
-            variant: 'default',
-            onClick: () => router.get(route('invoices.create'))
-        });
-    }
 
     const breadcrumbs = [
         { title: t('Dashboard'), href: route('dashboard') },
@@ -438,7 +389,7 @@ export default function InvoiceIndex() {
     return (
         <PageTemplate 
             title={t('Invoices')}
-            description={t('Create, manage and track client invoices and their payment status.')} 
+            description={t('Past project invoices, kept to look at. They can no longer be changed or paid online; raise new invoices in Finance → Receivables.')}
             url="/invoices"
             actions={pageActions}
             breadcrumbs={breadcrumbs}

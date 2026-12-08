@@ -7,6 +7,7 @@ use App\Models\Currency;
 use App\Models\User;
 use App\Modules\Accounting\Models\AccountingAccount;
 use App\Modules\Accounting\Models\AccountingJournal;
+use App\Modules\Accounting\Services\ProjectFinanceService;
 use App\Modules\Core\Services\CompanyContext;
 use App\Modules\Core\Services\DocumentRenderer;
 use App\Modules\Inventory\Models\InventoryProduct;
@@ -159,6 +160,7 @@ class InvoicingController extends Controller
             'company' => $company,
             'customers' => $customers,
             'paymentTerms' => $paymentTerms,
+            'projects' => app(ProjectFinanceService::class)->options($company),
             'products' => $products,
             'accounts' => $accounts,
             'journals' => $journals,
@@ -177,6 +179,7 @@ class InvoicingController extends Controller
 
         $lines = $request->input('lines', []);
         $company = app(CompanyContext::class)->requireActiveCompany();
+        $data['project_id'] = $this->checkedProject($company, $request);
 
         // A typed-in customer is saved with the invoice, so next time they are in the list.
         $invoice = DB::transaction(function () use ($company, $request, $user, $data, $lines) {
@@ -262,6 +265,7 @@ class InvoicingController extends Controller
             'company' => $company,
             'invoice' => $invoice,
             'customers' => $customers,
+            'projects' => app(ProjectFinanceService::class)->options($company),
             'products' => $products,
             'accounts' => $accounts,
             'journals' => $journals,
@@ -279,6 +283,7 @@ class InvoicingController extends Controller
         ]);
 
         $lines = $request->input('lines', []);
+        $data['project_id'] = $this->checkedProject(app(CompanyContext::class)->requireActiveCompany(), $request);
 
         // Delete existing lines and create new ones
         $invoice->lines()->delete();
@@ -306,6 +311,17 @@ class InvoicingController extends Controller
 
         return redirect()->route('erp.invoicing.show', $invoice)
             ->with('success', 'Invoice updated successfully.');
+    }
+
+    /**
+     * The optional project the invoice earns revenue for, refused if it is not one of the company's projects.
+     */
+    private function checkedProject($company, Request $request): ?int
+    {
+        $projectId = $request->filled('project_id') ? (int) $request->input('project_id') : null;
+        app(ProjectFinanceService::class)->assertProjects($company, [$projectId], 'project_id');
+
+        return $projectId;
     }
 
     public function send(Request $request, Invoice $invoice)

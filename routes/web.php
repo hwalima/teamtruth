@@ -107,6 +107,7 @@ use App\Http\Controllers\WorkspaceInvitationController;
 use App\Http\Controllers\XenditPaymentController;
 use App\Http\Controllers\YooKassaPaymentController;
 use App\Http\Controllers\ZoomMeetingController;
+use App\Http\Middleware\RetireLegacyInvoicing;
 use App\Http\Middleware\VerifyCsrfToken;
 use App\Modules\Accounting\Http\Controllers\AccountingController;
 use App\Modules\Accounting\Http\Controllers\AccountingReportExportController;
@@ -2332,3 +2333,28 @@ Route::post('/cookie-consent/store', [CookieConsentController::class, 'store'])-
 Route::get('/cookie-consent/download', [CookieConsentController::class, 'download'])->name('cookie.consent.download');
 
 // Invoice preview route
+
+/*
+ * Retire the old workspace project invoicing (invoicing now lives in Finance → Receivables).
+ * The invoices stay viewable; anything that creates, edits, sends, deletes or imports them
+ * is refused, and so is every online payment-gateway route for them. Settling payments
+ * already received (approve, reject, mark as paid) still works so old invoices can be closed.
+ */
+foreach (Route::getRoutes()->getRoutes() as $route) {
+    $action = $route->getActionName();
+    if (! str_starts_with($action, 'App\\Http\\Controllers\\')) {
+        continue;
+    }
+    [$controller, $method] = array_pad(explode('@', $action), 2, '');
+    $controller = class_basename($controller);
+    $name = (string) $route->getName();
+
+    if (in_array($name, ['invoices.create', 'invoices.store', 'invoices.edit', 'invoices.update', 'invoices.destroy', 'invoices.send', 'invoices.import', 'invoices.import.data'], true)
+        || ($controller === 'InvoiceController' && $method === 'update')) {
+        $route->middleware(RetireLegacyInvoicing::class.':readonly');
+    } elseif ($controller === 'InvoicePaymentController'
+        || ((str_ends_with($controller, 'PaymentController') || in_array($controller, ['CashfreeController', 'MercadoPagoController', 'RazorpayController'], true))
+            && stripos($method, 'invoice') !== false)) {
+        $route->middleware(RetireLegacyInvoicing::class.':payments');
+    }
+}

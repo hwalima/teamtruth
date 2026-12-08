@@ -77,6 +77,7 @@ class InvoicingService
                 'terms' => $data['terms'] ?? null,
                 'footer_notes' => $data['footer_notes'] ?? null,
                 'journal_id' => $data['journal_id'] ?? null,
+                'project_id' => $data['project_id'] ?? null,
                 'created_by' => $actor->id,
             ]);
 

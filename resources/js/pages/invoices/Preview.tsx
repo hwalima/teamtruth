@@ -48,7 +48,8 @@ export default function InvoicePreview() {
     const printAreaRef = useRef<HTMLDivElement>(null);
     const { downloadPDF, isGeneratingPDF } = usePdfDownload();
 
-    const showQr = invoiceSettings?.invoice_qr_display === 'true' || invoiceSettings?.invoice_qr_display === true;
+    // The QR code opened the online payment page, which is switched off for project invoices.
+    const showQr = false;
     const footerTitle = invoiceSettings?.invoice_footer_title || '';
     const footerNotes = invoiceSettings?.invoice_footer_notes || '';
     const templateName = invoiceSettings?.invoice_template || 'london';

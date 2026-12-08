@@ -28,6 +28,7 @@ class StoreInvoiceRequest extends FormRequest
             'due_date' => ['nullable', 'date', 'after_or_equal:invoice_date'],
             'currency_code' => ['required', 'string', 'size:3', 'exists:currencies,code'],
             'journal_id' => ['nullable', 'exists:accounting_journals,id'],
+            'project_id' => ['nullable', 'integer'],
             'notes' => ['nullable', 'string'],
             'terms' => ['nullable', 'string'],
             'footer_notes' => ['nullable', 'string'],

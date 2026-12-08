@@ -196,3 +196,25 @@ test('a fund request can name a project of the company receiving the money', fun
         ->toThrow(ValidationException::class);
     app(ProjectFinanceService::class)->assertProjects($this->company, [$this->project->id, null]);
 });
+
+test('an invoice raised by hand can be put on a project, but not on another workspace\'s project', function () {
+    $invoice = fn (?int $projectId) => [
+        'customer_id' => $this->customer->id, 'type' => 'invoice', 'invoice_date' => '2026-06-01', 'due_date' => '2026-06-30',
+        'currency_code' => 'USD', 'project_id' => $projectId,
+        'lines' => [['name' => 'Survey work', 'quantity' => 1, 'unit_price' => 500, 'account_id' => $this->a['4000']->id]],
+    ];
+
+    $this->get(route('erp.invoicing.create'))->assertInertia(fn (Assert $page) => $page->component('Erp/Invoicing/Create')->has('projects', 2));
+
+    $this->post(route('erp.invoicing.store'), $invoice($this->project->id))->assertSessionHasNoErrors();
+    $saved = Invoice::withoutGlobalScopes()->latest('id')->first();
+    expect($saved->project_id)->toBe($this->project->id);
+
+    $this->put(route('erp.invoicing.update', $saved), $invoice($this->quiet->id))->assertSessionHasNoErrors();
+    expect($saved->fresh()->project_id)->toBe($this->quiet->id);
+
+    $this->put(route('erp.invoicing.update', $saved), $invoice(null))->assertSessionHasNoErrors();
+    expect($saved->fresh()->project_id)->toBeNull();
+
+    $this->post(route('erp.invoicing.store'), $invoice($this->foreign->id))->assertSessionHasErrors('project_id');
+});
