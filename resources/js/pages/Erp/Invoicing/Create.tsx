@@ -1,5 +1,6 @@
 import { CustomerPicker } from '@/components/erp/customer-picker';
 import { ItemPicker, type PickerProduct } from '@/components/erp/item-picker';
+import { blankExtras, extrasText, lengthQuantity, LineOptions, parseExtras, sellingOptions, type LineExtras } from '@/components/erp/line-options';
 import { useForm } from '@inertiajs/react';
 import type { FormEvent } from 'react';
 import { useEffect } from 'react';
@@ -22,6 +23,7 @@ type Product = {
     unit: { abbreviation: string } | null;
     type: string;
     sale_price: string | null;
+    metadata?: { sold_by_length?: boolean; colours?: string[] } | null;
 };
 type Account = { id: number; code: string; name: string };
 type Journal = { id: number; code: string; name: string };
@@ -48,7 +50,7 @@ type LineInput = {
     discount_percent: string;
     tax_rate: string;
     sort_order: number;
-};
+} & LineExtras;
 
 const blankLine = (index: number): LineInput => ({
     product_id: null,
@@ -61,6 +63,7 @@ const blankLine = (index: number): LineInput => ({
     discount_percent: '0',
     tax_rate: '0',
     sort_order: index + 1,
+    ...blankExtras(),
 });
 
 export default function InvoicingCreate(props: Props) {
@@ -97,6 +100,21 @@ export default function InvoicingCreate(props: Props) {
     // The customer's payment terms set the due date.
     useEffect(calculateDueDate, [form.data.customer_id, form.data.invoice_date]); // eslint-disable-line react-hooks/exhaustive-deps
 
+    const lineOptions = (line: LineInput) => sellingOptions(props.products.find((product) => product.id.toString() === line.product_id));
+
+    // Pieces × length fills the quantity in; the choices go on the line description, e.g. "12 × 3.6 m · Blue".
+    const setLineExtras = (index: number, extras: LineExtras) => {
+        form.setData(
+            'lines',
+            form.data.lines.map((line, i) => {
+                if (i !== index) return line;
+                const options = lineOptions(line);
+                const metres = options?.sold_by_length ? lengthQuantity(extras) : null;
+                return { ...line, ...extras, description: extrasText(extras, options), ...(metres !== null ? { quantity: metres } : {}) };
+            }),
+        );
+    };
+
     // A line is either one of the company's products (unit and price fill in) or typed freely.
     const setLineItem = (index: number, text: string, product: PickerProduct | null) => {
         form.setData(
@@ -107,6 +125,7 @@ export default function InvoicingCreate(props: Props) {
                 return {
                     ...line,
                     name: product.name,
+                    ...(line.product_id !== product.id.toString() ? { ...blankExtras(), description: '' } : {}),
                     product_id: product.id.toString(),
                     unit: product.unit?.abbreviation ?? line.unit,
                     unit_price: product.sale_price && Number(product.sale_price) > 0 ? String(Number(product.sale_price)) : line.unit_price,
@@ -394,6 +413,14 @@ export default function InvoicingCreate(props: Props) {
                                 >
                                     Remove
                                 </button>
+                                <div className="sm:col-span-full">
+                                    <LineOptions
+                                        options={lineOptions(line)}
+                                        extras={{ pieces: line.pieces, length: line.length, colour: line.colour }}
+                                        onChange={(extras) => setLineExtras(index, extras)}
+                                        idPrefix={`line-${index}`}
+                                    />
+                                </div>
                             </div>
                         ))}
                         {errors.lines && <span className="text-destructive text-sm">{errors.lines}</span>}

@@ -138,7 +138,7 @@ class InvoicingController extends Controller
             ->where('is_active', true)
             ->with('unit')
             ->orderBy('name')
-            ->get(['id', 'sku', 'name', 'unit_id', 'type', 'sale_price']);
+            ->get(['id', 'sku', 'name', 'unit_id', 'type', 'sale_price', 'metadata']);
 
         $accounts = AccountingAccount::query()
             ->where('company_id', $company->id)
@@ -241,7 +241,7 @@ class InvoicingController extends Controller
             ->where('is_active', true)
             ->with('unit')
             ->orderBy('name')
-            ->get(['id', 'sku', 'name', 'unit_id', 'type', 'sale_price']);
+            ->get(['id', 'sku', 'name', 'unit_id', 'type', 'sale_price', 'metadata']);
 
         $accounts = AccountingAccount::query()
             ->where('company_id', $company->id)

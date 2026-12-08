@@ -150,6 +150,8 @@ class InventoryProductController extends Controller
             ...$this->formOptions(),
             'product' => [
                 ...$product->only(['id', 'sku', 'barcode', 'name', 'description', 'category_id', 'unit_id', 'type', 'costing_method', 'tracking', 'is_active', 'internal_reference', 'sale_price', 'cost_price']),
+                'sold_by_length' => (bool) ($product->metadata['sold_by_length'] ?? false),
+                'colours' => implode(', ', $product->metadata['colours'] ?? []),
                 'image_url' => $this->imageUrl($product),
             ],
             'hasStock' => $this->hasMovements($product),
@@ -360,11 +362,20 @@ class InventoryProductController extends Controller
             'is_active' => ['sometimes', 'boolean'],
             'image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,gif,webp', 'max:4096'],
             'remove_image' => ['sometimes', 'boolean'],
+            'sold_by_length' => ['sometimes', 'boolean'],
+            'colours' => ['nullable', 'string', 'max:1000'],
         ]);
         if ($validated['type'] === 'service' && $validated['tracking'] !== 'none') {
             throw ValidationException::withMessages(['tracking' => __('Service products cannot use lot or serial tracking.')]);
         }
-        unset($validated['image'], $validated['remove_image']);
+        unset($validated['image'], $validated['remove_image'], $validated['sold_by_length'], $validated['colours']);
+        // Selling options, kept with the product's other settings: priced per metre and entered as
+        // pieces x length, and the colours a salesperson picks from on each line.
+        $validated['metadata'] = [
+            ...($product?->metadata ?? []),
+            'sold_by_length' => $request->boolean('sold_by_length'),
+            'colours' => collect(preg_split('/[,\n]/', (string) $request->input('colours', '')))->map(fn ($c) => trim($c))->filter()->unique()->values()->all(),
+        ];
         $validated['is_active'] = $request->boolean('is_active', $product?->is_active ?? true);
 
         return $validated;

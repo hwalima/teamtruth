@@ -20,6 +20,8 @@ type Product = {
     sale_price: string | null;
     cost_price: string | null;
     image_url: string | null;
+    sold_by_length: boolean;
+    colours: string;
 };
 
 type Props = {
@@ -48,6 +50,8 @@ export default function ProductForm({ product, categories, units, types, hasStoc
         sale_price: product?.sale_price ?? '',
         cost_price: product?.cost_price ?? '',
         is_active: product?.is_active ?? true,
+        sold_by_length: product?.sold_by_length ?? false,
+        colours: product?.colours ?? '',
         image: null as File | null,
         remove_image: false as boolean,
     });
@@ -62,7 +66,7 @@ export default function ProductForm({ product, categories, units, types, hasStoc
 
     const submit = (event: FormEvent) => {
         event.preventDefault();
-        form.transform((data) => ({ ...data, remove_image: data.remove_image ? 1 : 0, is_active: data.is_active ? 1 : 0 }));
+        form.transform((data) => ({ ...data, remove_image: data.remove_image ? 1 : 0, is_active: data.is_active ? 1 : 0, sold_by_length: data.sold_by_length ? 1 : 0 }));
         form.post(editing ? route('erp.inventory.products.update', product.id) : route('erp.inventory.products.store'), {
             forceFormData: true,
             preserveScroll: true,
@@ -245,6 +249,20 @@ export default function ProductForm({ product, categories, units, types, hasStoc
                                         onChange={(v) => form.setData('cost_price', v)}
                                     />
                                 )}
+                            </Field>
+                        </div>
+                    </Card>
+
+                    <Card title="Selling options">
+                        <div className="grid gap-4">
+                            <Checkbox
+                                label="Priced per metre: sales lines ask for pieces × length"
+                                checked={form.data.sold_by_length}
+                                onChange={(v) => form.setData('sold_by_length', v)}
+                            />
+                            <Field label="Colours" error={(form.errors as Record<string, string | undefined>).colours}>
+                                <TextInput value={form.data.colours} onChange={(v) => form.setData('colours', v)} placeholder="e.g. Blue, Red" />
+                                <span className="text-muted-foreground text-xs">Separate with commas. Each sales line then asks for one.</span>
                             </Field>
                         </div>
                     </Card>

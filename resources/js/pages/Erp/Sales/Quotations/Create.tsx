@@ -1,5 +1,6 @@
 import { CustomerPicker, type CustomerValue } from '@/components/erp/customer-picker';
 import { ItemPicker, type PickerProduct } from '@/components/erp/item-picker';
+import { blankExtras, extrasText, lengthQuantity, LineOptions, parseExtras, sellingOptions, type LineExtras } from '@/components/erp/line-options';
 import { money } from '@/components/erp/sales';
 import { Card, Field, inputClass, primaryButton, secondaryButton } from '@/components/hrm/ui';
 import { Link, useForm } from '@inertiajs/react';
@@ -16,6 +17,7 @@ type Product = {
     description: string | null;
     sale_price: string | null;
     unit: { abbreviation: string } | null;
+    metadata?: { sold_by_length?: boolean; colours?: string[] } | null;
 };
 type Props = {
     company: { id: number; code: string; name: string; default_currency: string };
@@ -46,9 +48,26 @@ type Props = {
     } | null;
 };
 
-type Line = { product_id: string; description: string; quantity: string; unit_price: string; discount: string; tax_rate: string; notes: string };
+type Line = {
+    product_id: string;
+    description: string;
+    quantity: string;
+    unit_price: string;
+    discount: string;
+    tax_rate: string;
+    notes: string;
+} & LineExtras;
 
-const blankLine = (): Line => ({ product_id: '', description: '', quantity: '1', unit_price: '0', discount: '0', tax_rate: '0', notes: '' });
+const blankLine = (): Line => ({
+    product_id: '',
+    description: '',
+    quantity: '1',
+    unit_price: '0',
+    discount: '0',
+    tax_rate: '0',
+    notes: '',
+    ...blankExtras(),
+});
 
 const num = (value: string) => {
     const parsed = Number(value);
@@ -95,6 +114,7 @@ export default function QuotationCreate({ company, customers, opportunities, pro
                             ...line,
                             product_id: line.product_id ? String(line.product_id) : '',
                             notes: line.notes ?? '',
+                            ...parseExtras(line.notes, sellingOptions(products.find((product) => product.id === line.product_id))),
                         }))
                       : [blankLine()],
               }
@@ -147,10 +167,23 @@ export default function QuotationCreate({ company, customers, opportunities, pro
         const previous = products.find((candidate) => String(candidate.id) === current.product_id);
         // Keep a price the user typed themselves.
         const ownPrice = num(current.unit_price) !== 0 && num(current.unit_price) !== num(previous?.sale_price ?? '0');
+        const changed = current.product_id !== String(product.id);
         setLine(index, {
             product_id: String(product.id),
             description: product.name,
             unit_price: ownPrice ? current.unit_price : String(num(product.sale_price ?? '0')),
+            ...(changed ? { ...blankExtras(), notes: '' } : {}),
+        });
+    };
+
+    // Pieces × length fills the quantity in; the choices are kept on the line as text, e.g. "12 × 3.6 m · Blue".
+    const chooseExtras = (index: number, extras: LineExtras) => {
+        const options = sellingOptions(products.find((product) => String(product.id) === form.data.lines[index].product_id));
+        const metres = options?.sold_by_length ? lengthQuantity(extras) : null;
+        setLine(index, {
+            ...extras,
+            notes: extrasText(extras, options),
+            ...(metres !== null ? { quantity: metres } : {}),
         });
     };
 
@@ -179,7 +212,7 @@ export default function QuotationCreate({ company, customers, opportunities, pro
             ...data,
             opportunity_id: data.opportunity_id || null,
             valid_until: data.valid_until || null,
-            lines: data.lines.map((line, index) => ({
+            lines: data.lines.map(({ pieces: _pieces, length: _length, colour: _colour, ...line }, index) => ({
                 ...line,
                 product_id: line.product_id || null,
                 notes: line.notes || null,
@@ -293,7 +326,9 @@ export default function QuotationCreate({ company, customers, opportunities, pro
                         {form.data.lines.map((line, index) => {
                             const amounts = lineAmounts(line);
                             const error = (field: string) => errors[`lines.${index}.${field}`];
-                            const unit = products.find((product) => String(product.id) === line.product_id)?.unit?.abbreviation;
+                            const product = products.find((candidate) => String(candidate.id) === line.product_id);
+                            const unit = product?.unit?.abbreviation;
+                            const options = sellingOptions(product);
                             return (
                                 <li key={index} className="border-border/60 rounded-xl border p-3 md:border-0 md:p-0">
                                     <div className={lineGrid}>
@@ -372,6 +407,12 @@ export default function QuotationCreate({ company, customers, opportunities, pro
                                             </button>
                                         </div>
                                     </div>
+                                    <LineOptions
+                                        options={options}
+                                        extras={{ pieces: line.pieces, length: line.length, colour: line.colour }}
+                                        onChange={(extras) => chooseExtras(index, extras)}
+                                        idPrefix={`line-${index}`}
+                                    />
                                 </li>
                             );
                         })}

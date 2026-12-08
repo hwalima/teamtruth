@@ -200,7 +200,7 @@ class QuotationController extends Controller
                 ->orderBy('title')->get(['id', 'title', 'customer_id']),
             'products' => InventoryProduct::query()->where('company_id', $company->id)->where('is_active', true)
                 ->with('unit:id,abbreviation')->orderBy('name')
-                ->get(['id', 'sku', 'name', 'description', 'sale_price', 'unit_id']),
+                ->get(['id', 'sku', 'name', 'description', 'sale_price', 'unit_id', 'metadata']),
             'currencies' => Currency::query()->orderBy('code')->get(['code', 'name']),
         ];
     }
