@@ -75,7 +75,7 @@ class ProjectFinanceController extends Controller
         $data = $request->validate([
             'customer_id' => ['required', 'integer', Rule::exists('inv_customers', 'id')->where('company_id', $company->id)],
             'invoice_date' => ['required', 'date_format:Y-m-d'],
-            'account_id' => ['nullable', 'integer', Rule::exists('accounting_accounts', 'id')->where('company_id', $company->id)->where('account_type', 'income')->where('is_group', false)],
+            'account_id' => ['nullable', 'integer', Rule::exists('accounting_accounts', 'id')->where('company_id', $company->id)->where('account_type', 'income')->where('is_group', 0)],
             'notes' => ['nullable', 'string', 'max:2000'],
             'rates' => ['required', 'array', 'min:1'],
             'rates.*' => ['required', 'numeric', 'gt:0', 'max:99999999', 'decimal:0,4'],

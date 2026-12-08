@@ -148,6 +148,11 @@ class LedgerAccountResolver
         return $this->findJournal($company, 'general') ?? $this->findJournal($company, null);
     }
 
+    public function generalJournal(Company $company): ?AccountingJournal
+    {
+        return $this->findJournal($company, 'general') ?? $this->findJournal($company, null);
+    }
+
     public function purchaseJournal(Company $company): ?AccountingJournal
     {
         return $this->findJournal($company, 'purchase') ?? $this->findJournal($company, 'general') ?? $this->findJournal($company, null);

@@ -111,6 +111,7 @@ use App\Http\Middleware\VerifyCsrfToken;
 use App\Modules\Accounting\Http\Controllers\AccountingController;
 use App\Modules\Accounting\Http\Controllers\AccountingReportExportController;
 use App\Modules\Accounting\Http\Controllers\FinancialReportController;
+use App\Modules\Accounting\Http\Controllers\FixedAssetController;
 use App\Modules\Accounting\Http\Controllers\ProjectFinanceController;
 use App\Modules\Banking\Http\Controllers\BankingController;
 use App\Modules\Banking\Http\Controllers\BankingDashboardController;
@@ -540,6 +541,42 @@ Route::middleware(['auth', 'verified'])->prefix('erp')->name('erp.')->group(func
         Route::post('accounting/projects/{project}/bill', [ProjectFinanceController::class, 'bill'])
             ->middleware('erp.permission:erp.invoicing.manage')
             ->name('accounting.projects.bill');
+        Route::get('accounting/assets', [FixedAssetController::class, 'index'])
+            ->middleware('erp.permission:erp.accounting.view')
+            ->name('accounting.assets.index');
+        Route::post('accounting/assets', [FixedAssetController::class, 'store'])
+            ->middleware('erp.permission:erp.accounting.manage')
+            ->name('accounting.assets.store');
+        Route::get('accounting/assets/export', [FixedAssetController::class, 'export'])
+            ->middleware('erp.permission:erp.accounting.view')
+            ->name('accounting.assets.export');
+        Route::get('accounting/assets/{asset}', [FixedAssetController::class, 'show'])
+            ->middleware('erp.permission:erp.accounting.view')
+            ->name('accounting.assets.show');
+        Route::put('accounting/assets/{asset}', [FixedAssetController::class, 'update'])
+            ->middleware('erp.permission:erp.accounting.manage')
+            ->name('accounting.assets.update');
+        Route::post('accounting/assets/{asset}/dispose', [FixedAssetController::class, 'dispose'])
+            ->middleware('erp.permission:erp.accounting.manage')
+            ->name('accounting.assets.dispose');
+        Route::get('accounting/asset-categories', [FixedAssetController::class, 'categories'])
+            ->middleware('erp.permission:erp.accounting.view')
+            ->name('accounting.asset-categories.index');
+        Route::post('accounting/asset-categories', [FixedAssetController::class, 'storeCategory'])
+            ->middleware('erp.permission:erp.accounting.manage')
+            ->name('accounting.asset-categories.store');
+        Route::put('accounting/asset-categories/{category}', [FixedAssetController::class, 'updateCategory'])
+            ->middleware('erp.permission:erp.accounting.manage')
+            ->name('accounting.asset-categories.update');
+        Route::get('accounting/depreciation', [FixedAssetController::class, 'depreciation'])
+            ->middleware('erp.permission:erp.accounting.view')
+            ->name('accounting.depreciation.index');
+        Route::post('accounting/depreciation', [FixedAssetController::class, 'runDepreciation'])
+            ->middleware('erp.permission:erp.accounting.manage')
+            ->name('accounting.depreciation.run');
+        Route::delete('accounting/depreciation/{run}', [FixedAssetController::class, 'undoDepreciation'])
+            ->middleware('erp.permission:erp.accounting.manage')
+            ->name('accounting.depreciation.undo');
         Route::get('accounting/reports/{report}/{format}', AccountingReportExportController::class)
             ->middleware('erp.permission:erp.accounting.view')
             ->name('accounting.reports.export');

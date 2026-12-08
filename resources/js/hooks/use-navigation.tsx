@@ -472,6 +472,9 @@ export function useNavigation() {
                         { title: t('Chart of Accounts'), href: `${accounting}#chart-of-accounts` },
                         { title: t('General Ledger'), href: `${accounting}#general-ledger` },
                         { title: t('Fiscal Periods'), href: `${accounting}#fiscal-periods` },
+                        { title: t('Fixed Assets'), href: route('erp.accounting.assets.index') },
+                        { title: t('Depreciation'), href: route('erp.accounting.depreciation.index') },
+                        { title: t('Asset Categories'), href: route('erp.accounting.asset-categories.index') },
                         ...(canUseErp('erp.settings.view') ? [{ title: t('Exchange Rates'), href: route('erp.settings.exchange-rates.index') }] : []),
                     ],
                 });
