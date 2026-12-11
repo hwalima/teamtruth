@@ -121,12 +121,19 @@ class RequisitionService
                 'lines' => __('Add at least one line before submitting this requisition.'),
             ]);
         }
+        // The workflow must cover this requisition's type: one for that type, or one for every type.
+        $type = $requisition->requisition_type;
         if (! ApprovalWorkflow::query()
             ->where('approvable_type', Requisition::class)
             ->where('is_active', true)
+            ->where(fn ($q) => filled($type) ? $q->whereNull('applies_to')->orWhere('applies_to', $type) : $q->whereNull('applies_to'))
             ->exists()) {
+            $company = app(CompanyContext::class)->requireActiveCompany();
+            $label = filled($type) ? app(RequisitionTypeService::class)->label($company, $type) : null;
             throw ValidationException::withMessages([
-                'approval' => __('Configure an active requisition approval workflow before submitting.'),
+                'approval' => $label
+                    ? __('No approval workflow covers :type requisitions at :company yet, so it cannot be submitted. Ask an administrator to add one under Approval workflows (or set an existing one to all types), or change the requisition type.', ['type' => $label, 'company' => $company->name])
+                    : __('Configure an active requisition approval workflow before submitting.'),
             ]);
         }
 

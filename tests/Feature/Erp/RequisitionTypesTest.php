@@ -108,3 +108,22 @@ test('a requisition uses the workflow made for its type, and every other type us
     ($this->as)()->post(route('erp.approvals.maps.store'), oneOfficeMap('Travel v2', 'travel', $this->buyer->id))->assertSessionHasNoErrors();
     expect(ApprovalWorkflow::query()->where('is_active', true)->pluck('name')->sort()->values()->all())->toBe(['All requisitions', 'Travel v2']);
 });
+
+test('a requisition whose type no workflow covers stays a draft and says why', function () {
+    ($this->as)()->post(route('erp.approvals.maps.store'), oneOfficeMap('Petty cash approvals', 'petty_cash', $this->buyer->id))->assertSessionHasNoErrors();
+    $requisition = Requisition::query()->create([
+        'document_number' => 'REQ-NOFLOW',
+        'requisition_type' => 'purchase',
+        'status' => 'draft',
+        'requested_by' => $this->owner->id,
+        'priority' => 'normal',
+        'justification' => 'Test',
+        'currency_code' => 'USD',
+        'estimated_total' => '10',
+    ]);
+    $requisition->lines()->create(['item' => 'Sample item', 'description' => 'Sample item', 'quantity' => 1, 'unit' => 'each', 'estimated_unit_price' => 10, 'estimated_total' => 10]);
+
+    ($this->as)()->post(route('erp.requisitions.submit', $requisition))
+        ->assertSessionHasErrors(['approval' => 'No approval workflow covers Purchase requisitions at Sample Mining yet, so it cannot be submitted. Ask an administrator to add one under Approval workflows (or set an existing one to all types), or change the requisition type.']);
+    expect($requisition->refresh()->status->value)->toBe('draft');
+});

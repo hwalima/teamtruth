@@ -102,6 +102,13 @@ function trackFor(status: string): Array<{ label: string; state: 'done' | 'curre
 
 export default function Show({ requisition, canEdit, canSubmit, canCancel, canDelete = false }: Props) {
     const [dialogAction, setDialogAction] = useState<'submit' | 'cancel' | 'delete' | null>(null);
+    // Why the last submit, cancel or delete was refused; without it a refused submit looked like nothing happened.
+    const [actionErrors, setActionErrors] = useState<string[]>([]);
+    const actionOptions = {
+        preserveScroll: true,
+        onStart: () => setActionErrors([]),
+        onError: (errs: Record<string, string>) => setActionErrors(Object.values(errs)),
+    };
     const destructive = dialogAction === 'cancel' || dialogAction === 'delete';
     const upload = useForm<{ attachments: File[] }>({ attachments: [] });
     const errors = upload.errors as Record<string, string>;
@@ -202,6 +209,17 @@ export default function Show({ requisition, canEdit, canSubmit, canCancel, canDe
                             <Trash2 className="h-4 w-4" /> Delete
                         </button>
                     )}
+                    {actionErrors.length > 0 && (
+                        <div role="alert" className="flex w-full items-start gap-2 rounded-xl border border-rose-300/50 bg-rose-50 px-4 py-3 text-sm text-rose-800">
+                            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                            <div>
+                                <p className="font-semibold">This was not done:</p>
+                                {actionErrors.map((message) => (
+                                    <p key={message}>{message}</p>
+                                ))}
+                            </div>
+                        </div>
+                    )}
                     {canSubmit && (
                         <button
                             type="button"
@@ -219,11 +237,11 @@ export default function Show({ requisition, canEdit, canSubmit, canCancel, canDe
                 onClose={() => setDialogAction(null)}
                 onConfirm={() => {
                     if (dialogAction === 'submit') {
-                        router.post(route('erp.requisitions.submit', requisition.id));
+                        router.post(route('erp.requisitions.submit', requisition.id), {}, actionOptions);
                     } else if (dialogAction === 'cancel') {
-                        router.post(route('erp.requisitions.cancel', requisition.id));
+                        router.post(route('erp.requisitions.cancel', requisition.id), {}, actionOptions);
                     } else if (dialogAction === 'delete') {
-                        router.delete(route('erp.requisitions.destroy', requisition.id));
+                        router.delete(route('erp.requisitions.destroy', requisition.id), actionOptions);
                     }
                     setDialogAction(null);
                 }}
