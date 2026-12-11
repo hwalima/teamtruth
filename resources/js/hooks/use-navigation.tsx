@@ -127,8 +127,6 @@ export function useNavigation() {
             if (hasPermission(permissions, 'dashboard_view')) {
                 items.push({ title: t('Dashboard'), href: route('projects.dashboard'), icon: LayoutGrid, group: t('Overview') });
             }
-            // The shared calendar is open to everyone.
-            items.push({ title: t('Calendar'), href: route('task-calendar.index'), icon: Calendar, group: t('Overview') });
 
             // Project Management - show if user has any project/workspace permission
             const hasProjectAccess =
@@ -220,6 +218,9 @@ export function useNavigation() {
         // ─── Shared tools: also shown inside the ERP, so they are always one click away ──
         const buildSharedToolItems = (): NavItem[] => {
             const items: NavItem[] = [];
+
+            // The shared calendar is a workspace tool open to everyone.
+            items.push({ title: t('Calendar'), href: route('task-calendar.index'), icon: Calendar, group: t('Workspace Tools') });
 
             // Communications & Content
             if (hasPermission(permissions, 'note_view_any') || hasPermission(permissions, 'note_view')) {
@@ -586,7 +587,6 @@ export function useNavigation() {
                 if (hasPermission(permissions, 'task_view_any')) {
                     projectItems.push({ title: t('Tasks'), href: route('tasks.index') });
                 }
-                projectItems.push({ title: t('Calendar'), href: route('task-calendar.index') });
                 if (hasPermission(permissions, 'todo_view_any')) {
                     projectItems.push({ title: t('ToDos'), href: route('todos.index') });
                 }
