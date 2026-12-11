@@ -277,3 +277,19 @@ test('someone added to an office reaches documents already waiting there, which 
     expect($done->status)->toBe(ApprovalStatus::Approved)
         ->and($done->actions()->count())->toBe(3);
 });
+
+test('approvers at any office and approval admins can open a waiting document, others cannot', function () {
+    $this->actingAs($this->owner)->withSession(['active_erp_company_id' => $this->company->id])
+        ->post(route('erp.approvals.maps.store'), mapPayload($this))->assertSessionHasNoErrors();
+    $approval = app(ApprovalWorkflowService::class)->submit($this->documentClass::create(['title' => 'Pumps']), $this->requester, '0', null, ['requisition_type' => 'purchase']);
+    linkErpRoles($this->company);
+    $outsider = ($this->member)('staff');
+
+    // Still with procurement: a director further along, and the owner who sets up approvals, can look.
+    foreach ([$this->director, $this->owner] as $viewer) {
+        $this->actingAs($viewer)->withSession(['active_erp_company_id' => $this->company->id])
+            ->get(route('erp.approvals.show', $approval))->assertOk();
+    }
+    $this->actingAs($outsider)->withSession(['active_erp_company_id' => $this->company->id])
+        ->get(route('erp.approvals.show', $approval))->assertForbidden();
+});

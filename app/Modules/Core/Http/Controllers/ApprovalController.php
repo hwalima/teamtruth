@@ -10,6 +10,7 @@ use App\Modules\Core\Models\ApprovalRequest;
 use App\Modules\Core\Models\ApprovalWorkflowLink;
 use App\Modules\Core\Services\ApprovalWorkflowService;
 use App\Modules\Core\Services\CompanyContext;
+use App\Modules\Core\Services\ErpRoleService;
 use App\Modules\Requisitions\Models\Requisition;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
@@ -55,9 +56,13 @@ class ApprovalController extends Controller
         $actor = $request->user();
         $service = app(ApprovalWorkflowService::class);
         $canAct = $service->canAct($approvalRequest, $actor);
+        // Its approvers at any office, those who acted on it, its requester, and
+        // whoever sets up approvals for the company may open it.
         $canView = $canAct
             || (int) $approvalRequest->requested_by === (int) $actor->id
-            || $approvalRequest->actions->contains(fn ($action): bool => (int) $action->actor_id === (int) $actor->id);
+            || $approvalRequest->actions->contains(fn ($action): bool => (int) $action->actor_id === (int) $actor->id)
+            || $service->isInChain($approvalRequest, $actor)
+            || app(ErpRoleService::class)->allows($company, $actor, 'erp.approvals.manage');
         abort_unless($canView, 403);
 
         $approvable = $approvalRequest->approvable;

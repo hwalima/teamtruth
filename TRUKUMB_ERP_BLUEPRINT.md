@@ -517,7 +517,7 @@ For each subsidiary, collect before go-live:
 
 ## 14. Progress Tracker
 
-_Last reviewed: 11 December 2026. 423 automated tests pass._
+_Last reviewed: 11 December 2026. 424 automated tests pass._
 
 Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not started
 
@@ -581,6 +581,7 @@ Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not 
   - [x] Refused requisition submits show their reason, and a type without a workflow is named (11 Dec 2026)
   - [x] Repeating calendar events and payment reminders, each repeat paid and reminded on its own (11 Dec 2026)
   - [x] Approval map changes reach documents already waiting at an office of the same name (11 Dec 2026)
+  - [x] Approvers further along and approval admins can open a waiting approval (11 Dec 2026)
   - [x] Sales: leads, opportunities, quotations with approval, sales orders, delivery from stock, invoice from what was delivered
     - [x] Quotations: list with search and status tabs, multi-line quotation form with live totals, quotation page, branded PDF, email to the customer
     - [x] Quotation actions: edit a draft, duplicate, cancel (withdraws a pending approval), delete (only quotations with no approval or order history), with buttons on the list and the quotation page
@@ -684,6 +685,7 @@ Found while reviewing the code on 22 November 2026, most valuable first.
 
 ## 18. Change log
 
+- **11 Dec 2026 — More people can open an approval.** The approval page used to open only for the person it waits on now, its requester and those who had acted on it, so a director further along the map or the owner who sets up approvals got 403 Forbidden. Approvers at any office of its map and anyone with erp.approvals.manage can now open it (read only unless it waits on them).
 - **11 Dec 2026 — Map changes reach documents already waiting.** Saving an approval map that documents already use still makes a new version, but documents waiting on older versions of it (the one replaced, and earlier versions with the same name and kind) now move to the new version when the office they sit at has the same name there. So someone added to an office, e.g. a director, sees those documents on the decision desk. Approvals given at that office in the current round move with them; earlier history stays on the old version. Each move is logged (approval.request.moved_to_new_version), and the save message says how many moved. Saving the current map again moves documents left on older versions.
 - **11 Dec 2026 — Repeating calendar events and payments.** Events and payment reminders can repeat every day, week, month or year, optionally until a date (calendar_events.repeat, repeat_until). Monthly and yearly repeats keep month ends (31 Jan, 28 Feb, 31 Mar). Each repeat of a payment is marked paid on its own (paid_dates), and each repeat gets its own reminder email (reminded_for); paid repeats are not reminded. The calendar lists repeats from a year back to two years ahead, and the printed period and PDF include them with a "Repeats" note. Dropdowns now open above dialogs, which had hidden the reminder choices in the event form.
 - **11 Dec 2026 — Refused requisition submits now say why.** Submitting a requisition whose type no active workflow covers (none for that type and none for all types) used to pass the first check, fail inside the approval engine and roll back, and the requisition page never showed the error, so it looked submitted but stayed a draft with no approval stage. The check now looks for a workflow covering the requisition's type and names the type and company in the message, and the requisition page shows a red "This was not done" box with the reason whenever a submit, cancel or delete is refused.
