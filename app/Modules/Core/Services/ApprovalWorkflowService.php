@@ -739,6 +739,24 @@ class ApprovalWorkflowService
      * preparer or creator, which may not be the person who submitted it) never
      * decides on it.
      */
+    /**
+     * Whether this person would approve the office the document sits at now,
+     * but may not because they raised or prepared it.
+     */
+    public function blockedAsPreparer(ApprovalRequest $request, User $user): bool
+    {
+        $company = app(CompanyContext::class)->requireActiveCompany();
+        if ($request->status !== ApprovalStatus::Pending
+            || (int) $request->company_id !== (int) $company->id
+            || ((int) $request->requested_by !== (int) $user->id && ! $this->preparedBy($request, $user))) {
+            return false;
+        }
+
+        return $this->currentSteps($request)->contains(
+            fn (ApprovalWorkflowStep $step): bool => $this->isEligible($step, $user, $company, null, $request->context_json ?? [])
+        );
+    }
+
     public function preparedBy(ApprovalRequest $request, User $user): bool
     {
         return in_array((int) $user->id, $this->preparerIds($request), true);

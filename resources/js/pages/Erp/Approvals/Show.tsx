@@ -9,6 +9,7 @@ import {
     CornerUpLeft,
     ExternalLink,
     Hourglass,
+    Info,
     MessageSquare,
     PencilLine,
     Send,
@@ -75,6 +76,8 @@ type Props = {
         actions: Action[];
     };
     canAct: boolean;
+    /** The viewer approves at this office but raised or prepared the document. */
+    ownRequest?: boolean;
     routes?: Array<{ id: number; kind: 'send_back' | 'forward'; label: string }>;
     members: Member[];
 };
@@ -112,7 +115,7 @@ const initials = (name: string) =>
 const when = (value: string) =>
     new Date(value).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
-export default function Show({ approval, canAct, routes = [], members }: Props) {
+export default function Show({ approval, canAct, ownRequest = false, routes = [], members }: Props) {
     const actionForm = useForm({ action: 'approve', comment: '' });
     const delegationForm = useForm({ to_user_id: members[0]?.id.toString() ?? '', starts_at: localDateTimeValue(), ends_at: '' });
     const actionErrors = actionForm.errors as Record<string, string>;
@@ -465,6 +468,18 @@ export default function Show({ approval, canAct, routes = [], members }: Props) 
                                     ? `It is with ${currentStep?.name || 'the next office'}. You will see each decision here as it happens.`
                                     : 'This approval is closed.'}
                             </p>
+                            {ownRequest && (
+                                <p
+                                    role="note"
+                                    className="mt-3 flex items-start gap-2 rounded-xl border border-amber-300/60 bg-amber-50 px-3 py-2.5 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200"
+                                >
+                                    <Info className="mt-0.5 h-4 w-4 shrink-0" />
+                                    <span>
+                                        You raised this request, so another approver at {currentStep?.name || 'this office'} must approve it. Nobody can
+                                        approve their own request.
+                                    </span>
+                                </p>
+                            )}
                         </section>
                     )}
 

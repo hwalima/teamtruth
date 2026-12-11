@@ -134,6 +134,7 @@ class ApprovalController extends Controller
                 ]),
             ],
             'canAct' => $canAct,
+            'ownRequest' => ! $canAct && $service->blockedAsPreparer($approvalRequest, $actor),
             'routes' => $service->routesFor($approvalRequest, $actor)->map(fn (ApprovalWorkflowLink $link): array => [
                 'id' => $link->id,
                 'kind' => $link->kind,

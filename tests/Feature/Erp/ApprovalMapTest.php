@@ -293,3 +293,20 @@ test('approvers at any office and approval admins can open a waiting document, o
     $this->actingAs($outsider)->withSession(['active_erp_company_id' => $this->company->id])
         ->get(route('erp.approvals.show', $approval))->assertForbidden();
 });
+
+test('a director who raised the document is told another director must approve it', function () {
+    $this->actingAs($this->owner)->withSession(['active_erp_company_id' => $this->company->id])
+        ->post(route('erp.approvals.maps.store'), mapPayload($this))->assertSessionHasNoErrors();
+    $service = app(ApprovalWorkflowService::class);
+    linkErpRoles($this->company);
+    $approval = $service->submit($this->documentClass::create(['title' => 'Laptop']), $this->director, '0', null, ['requisition_type' => 'purchase']);
+    $approval = $service->act($approval, $this->buyer, ApprovalActionType::Approve);
+    $approval = $service->act($approval, $this->finance, ApprovalActionType::Approve);
+
+    $this->actingAs($this->director)->withSession(['active_erp_company_id' => $this->company->id])
+        ->get(route('erp.approvals.show', $approval))->assertOk()
+        ->assertInertia(fn ($page) => $page->where('canAct', false)->where('ownRequest', true));
+    $this->actingAs($this->ceo)->withSession(['active_erp_company_id' => $this->company->id])
+        ->get(route('erp.approvals.show', $approval))
+        ->assertInertia(fn ($page) => $page->where('canAct', true)->where('ownRequest', false));
+});

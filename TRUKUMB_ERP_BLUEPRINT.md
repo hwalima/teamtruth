@@ -517,7 +517,7 @@ For each subsidiary, collect before go-live:
 
 ## 14. Progress Tracker
 
-_Last reviewed: 11 December 2026. 424 automated tests pass._
+_Last reviewed: 11 December 2026. 425 automated tests pass._
 
 Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not started
 
@@ -583,6 +583,7 @@ Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not 
   - [x] Approval map changes reach documents already waiting at an office of the same name (11 Dec 2026)
   - [x] Approvers further along and approval admins can open a waiting approval (11 Dec 2026)
   - [x] Older versions of an approval map folded under the one in use (11 Dec 2026)
+  - [x] Approval page explains when your own request needs another approver (11 Dec 2026)
   - [x] Sales: leads, opportunities, quotations with approval, sales orders, delivery from stock, invoice from what was delivered
     - [x] Quotations: list with search and status tabs, multi-line quotation form with live totals, quotation page, branded PDF, email to the customer
     - [x] Quotation actions: edit a draft, duplicate, cancel (withdraws a pending approval), delete (only quotations with no approval or order history), with buttons on the list and the quotation page
@@ -686,6 +687,7 @@ Found while reviewing the code on 22 November 2026, most valuable first.
 
 ## 18. Change log
 
+- **11 Dec 2026 — Own-request note on the approval page.** Nobody may approve a document they raised or prepared, even when named at the office it sits at, but the page only showed the office as deciding. An approver in that position now sees a note that another approver at that office must approve it (ApprovalWorkflowService::blockedAsPreparer, the ownRequest prop).
 - **11 Dec 2026 — Map versions folded on the workflows page.** Each version of a map (same name and use) used to show as its own card, so a map saved three times looked like three ICT workflows. The page now shows one card per map (the version in use, or the newest) with its version number, and an "N older versions" toggle underneath that lists the older ones to open. Nothing is deleted.
 - **11 Dec 2026 — More people can open an approval.** The approval page used to open only for the person it waits on now, its requester and those who had acted on it, so a director further along the map or the owner who sets up approvals got 403 Forbidden. Approvers at any office of its map and anyone with erp.approvals.manage can now open it (read only unless it waits on them).
 - **11 Dec 2026 — Map changes reach documents already waiting.** Saving an approval map that documents already use still makes a new version, but documents waiting on older versions of it (the one replaced, and earlier versions with the same name and kind) now move to the new version when the office they sit at has the same name there. So someone added to an office, e.g. a director, sees those documents on the decision desk. Approvals given at that office in the current round move with them; earlier history stays on the old version. Each move is logged (approval.request.moved_to_new_version), and the save message says how many moved. Saving the current map again moves documents left on older versions.
