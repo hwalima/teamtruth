@@ -245,3 +245,35 @@ test('the import command loads a company map from JSON and gives the named peopl
     $this->artisan('erp:workflow-import', ['--spec' => str_replace('chief@example.test', 'nobody@example.test', $spec)])
         ->expectsOutputToContain('nobody@example.test')->assertFailed();
 });
+
+test('someone added to an office reaches documents already waiting there, which move to the new version', function () {
+    $acting = $this->actingAs($this->owner)->withSession(['active_erp_company_id' => $this->company->id]);
+    $acting->post(route('erp.approvals.maps.store'), mapPayload($this))->assertSessionHasNoErrors();
+    $first = ApprovalWorkflow::query()->firstOrFail();
+    $service = app(ApprovalWorkflowService::class);
+
+    // One document is with the directors; the other is still with procurement.
+    $atDirectors = $service->submit($this->documentClass::create(['title' => 'Generator']), $this->requester, '0', null, ['requisition_type' => 'purchase']);
+    $atDirectors = $service->act($atDirectors, $this->buyer, ApprovalActionType::Approve);
+    $atDirectors = $service->act($atDirectors, $this->finance, ApprovalActionType::Approve);
+    $atBuyer = $service->submit($this->documentClass::create(['title' => 'Tyres']), $this->requester, '0', null, ['requisition_type' => 'purchase']);
+    expect($service->pendingFor($this->company, $this->owner))->toHaveCount(0);
+
+    // The owner joins the directors' office; procurement is renamed.
+    $payload = mapPayload($this);
+    $payload['nodes'][3]['approver_ids'][] = $this->owner->id;
+    $payload['nodes'][1]['name'] = 'Buying';
+    $acting->put(route('erp.approvals.maps.update', $first), $payload)
+        ->assertSessionHasNoErrors()
+        ->assertSessionHas('success', 'Saved as version 2. 1 document waiting for approval now follows it.');
+
+    $latest = ApprovalWorkflow::query()->latest('id')->firstOrFail();
+    expect($atDirectors->fresh()->workflow_id)->toBe($latest->id)
+        ->and($atBuyer->fresh()->workflow_id)->toBe($first->id)
+        ->and($service->pendingFor($this->company, $this->owner)->pluck('id')->all())->toBe([$atDirectors->id])
+        ->and($service->canAct($atDirectors->fresh(), $this->director))->toBeTrue();
+
+    $done = $service->act($atDirectors->fresh(), $this->owner, ApprovalActionType::Approve);
+    expect($done->status)->toBe(ApprovalStatus::Approved)
+        ->and($done->actions()->count())->toBe(3);
+});

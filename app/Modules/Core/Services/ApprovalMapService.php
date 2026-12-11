@@ -3,6 +3,8 @@
 namespace App\Modules\Core\Services;
 
 use App\Models\User;
+use App\Modules\Core\Enums\ApprovalStatus;
+use App\Modules\Core\Models\ApprovalAction;
 use App\Modules\Core\Models\ApprovalRequest;
 use App\Modules\Core\Models\ApprovalWorkflow;
 use App\Modules\Core\Models\ApprovalWorkflowLink;
@@ -17,10 +19,15 @@ use Illuminate\Validation\ValidationException;
 /**
  * Saves an approval map drawn on the builder: offices (nodes) and the lines
  * between them. A map already used by requests is never changed under them:
- * saving makes a new version and switches the old one off.
+ * saving makes a new version and switches the old one off. Documents still
+ * waiting on an older version move to the new one when the office they sit
+ * at is still on it (same name), so changes to who approves reach them.
  */
 class ApprovalMapService
 {
+    /** How many waiting documents the last save() moved onto the saved version. */
+    public int $movedRequests = 0;
+
     public const APPROVER_TYPES = ['user', 'users', 'role', 'department_head'];
 
     /** Keys of the fixed nodes on every map. */
@@ -37,7 +44,10 @@ class ApprovalMapService
     {
         $data = $this->validate($company, $input);
 
-        return DB::transaction(function () use ($company, $workflow, $data, $actor): ApprovalWorkflow {
+        $this->movedRequests = 0;
+        $previous = $workflow;
+
+        return DB::transaction(function () use ($company, $workflow, $previous, $data, $actor): ApprovalWorkflow {
             $version = 1;
             // A new version stays linked to the same group map as the one it replaces.
             $groupKey = $workflow?->group_key;
@@ -114,8 +124,70 @@ class ApprovalMapService
                 actor: $actor,
             );
 
+            if ($workflow->is_active) {
+                $this->movedRequests = $this->moveWaitingRequests($company, $workflow, $previous, $actor);
+            }
+
             return $workflow->fresh(['steps', 'links']);
         });
+    }
+
+    /**
+     * Moves documents still waiting on older versions of this map (the one just
+     * replaced, and earlier ones of the same name and kind) onto it, keeping
+     * their place: only when the office they sit at has the same name here.
+     * Approvals already given at that office this round move with them;
+     * everything earlier stays recorded against the old version.
+     */
+    private function moveWaitingRequests(Company $company, ApprovalWorkflow $workflow, ?ApprovalWorkflow $previous, User $actor): int
+    {
+        $olderIds = ApprovalWorkflow::query()
+            ->where('company_id', $company->id)
+            ->where('approvable_type', $workflow->approvable_type)
+            ->where('is_map', true)
+            ->where('is_active', false)
+            ->whereKeyNot($workflow->id)
+            ->where(fn ($q) => $workflow->applies_to === null ? $q->whereNull('applies_to') : $q->where('applies_to', $workflow->applies_to))
+            ->where(fn ($q) => $q->where('name', $workflow->name)->when($previous, fn ($q) => $q->orWhere('id', $previous->id)))
+            ->pluck('id');
+        if ($olderIds->isEmpty()) {
+            return 0;
+        }
+
+        $newSteps = $workflow->steps()->get()->keyBy('step_order');
+        $sameName = fn (?string $a, ?string $b): bool => mb_strtolower(trim((string) $a)) === mb_strtolower(trim((string) $b));
+        $moved = 0;
+
+        ApprovalRequest::query()
+            ->whereIn('workflow_id', $olderIds)
+            ->where('status', ApprovalStatus::Pending->value)
+            ->with('workflow.steps')
+            ->get()
+            ->each(function (ApprovalRequest $request) use ($company, $workflow, $newSteps, $sameName, $actor, &$moved): void {
+                $oldStep = $request->workflow->steps->firstWhere('step_order', $request->current_step);
+                $newStep = $newSteps->get($request->current_step);
+                if (! $oldStep || ! $newStep || ! $sameName($oldStep->name, $newStep->name)) {
+                    return;
+                }
+
+                $fromVersion = $request->workflow->version;
+                ApprovalAction::query()
+                    ->where('request_id', $request->id)
+                    ->where('round', $request->round)
+                    ->where('step_id', $oldStep->id)
+                    ->update(['step_id' => $newStep->id]);
+                $request->forceFill(['workflow_id' => $workflow->id])->save();
+                app(AuditLogService::class)->record(
+                    $company,
+                    'approval.request.moved_to_new_version',
+                    $request,
+                    metadata: ['from_version' => $fromVersion, 'to_version' => $workflow->version, 'office' => $newStep->name],
+                    actor: $actor,
+                );
+                $moved++;
+            });
+
+        return $moved;
     }
 
     /** The map as the builder draws it: offices with client keys, and lines between keys. */

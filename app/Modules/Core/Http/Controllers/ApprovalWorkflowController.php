@@ -111,10 +111,14 @@ class ApprovalWorkflowController extends Controller
     {
         $company = app(CompanyContext::class)->requireActiveCompany();
         $this->authorizeManagement($request, $company);
-        $saved = app(ApprovalMapService::class)->save($company, $workflow, $request->all(), $request->user());
+        $maps = app(ApprovalMapService::class);
+        $saved = $maps->save($company, $workflow, $request->all(), $request->user());
         $message = $workflow && $saved->id !== $workflow->id
-            ? __('Saved as version :v: documents already in progress finish on the old map.', ['v' => $saved->version])
+            ? __('Saved as version :v.', ['v' => $saved->version])
             : __('Approval map saved.');
+        if ($maps->movedRequests > 0) {
+            $message .= ' '.trans_choice('{1} 1 document waiting for approval now follows it.|[2,*] :count documents waiting for approval now follow it.', $maps->movedRequests);
+        }
 
         return back()->with('success', $message)->with('saved_workflow_id', $saved->id);
     }
