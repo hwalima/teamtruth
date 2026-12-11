@@ -1,14 +1,26 @@
 import { DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { useTranslation } from 'react-i18next';
-import { Calendar, CheckSquare, Clock, Flag, Layers, FileText, Link, Copy, FolderOpen, TrendingUp, Video } from 'lucide-react';
+import { Calendar, CheckSquare, Clock, Flag, Layers, FileText, Link, Copy, FolderOpen, TrendingUp, Video, Banknote, Bell, Pencil, Trash2, User } from 'lucide-react';
 import { toast } from '@/components/custom-toast';
 
 interface CalendarEventViewProps {
     event: any;
+    /** Only passed for the viewer's own events (or for a super admin). */
+    onEdit?: () => void;
+    onDelete?: () => void;
 }
 
-export default function CalendarEventView({ event }: CalendarEventViewProps) {
+const reminderLabel = (minutes: number | null | undefined) => {
+    if (minutes === null || minutes === undefined) return null;
+    if (minutes === 0) return 'At the start time';
+    if (minutes < 60) return `${minutes} minutes before`;
+    if (minutes < 1440) return `${minutes / 60} hour${minutes === 60 ? '' : 's'} before`;
+    if (minutes === 10080) return '1 week before';
+    return `${minutes / 1440} day${minutes === 1440 ? '' : 's'} before`;
+};
+
+export default function CalendarEventView({ event, onEdit, onDelete }: CalendarEventViewProps) {
     const { t } = useTranslation();
 
     const getTypeConfig = (type: string) => {
@@ -16,7 +28,10 @@ export default function CalendarEventView({ event }: CalendarEventViewProps) {
             case 'task': return { bg: 'bg-amber-500', light: 'bg-amber-50 dark:bg-amber-950/30', text: 'text-amber-700 dark:text-amber-300', label: 'Task', icon: CheckSquare };
             case 'meeting': return { bg: 'bg-blue-500', light: 'bg-blue-50 dark:bg-blue-950/30', text: 'text-blue-700 dark:text-blue-300', label: 'Zoom Meeting', icon: Video };
             case 'google_meeting': return { bg: 'bg-emerald-500', light: 'bg-emerald-50 dark:bg-emerald-950/30', text: 'text-emerald-700 dark:text-emerald-300', label: 'Google Meet', icon: Video };
-            case 'calendar_event': return { bg: 'bg-violet-500', light: 'bg-violet-50 dark:bg-violet-950/30', text: 'text-violet-700 dark:text-violet-300', label: 'Calendar Event', icon: Calendar };
+            case 'calendar_event':
+                return event.kind === 'payment'
+                    ? { bg: 'bg-amber-500', light: 'bg-amber-50 dark:bg-amber-950/30', text: 'text-amber-700 dark:text-amber-300', label: 'Payment reminder', icon: Banknote }
+                    : { bg: 'bg-violet-500', light: 'bg-violet-50 dark:bg-violet-950/30', text: 'text-violet-700 dark:text-violet-300', label: 'Calendar Event', icon: Calendar };
             default: return { bg: 'bg-gray-500', light: 'bg-gray-50', text: 'text-gray-700', label: 'Event', icon: Calendar };
         }
     };
@@ -55,7 +70,10 @@ export default function CalendarEventView({ event }: CalendarEventViewProps) {
     return (
         <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto p-0 gap-0 rounded-2xl" onOpenAutoFocus={(e) => e.preventDefault()}>
             {/* Colored Header Bar */}
-            <div className={`${typeConfig.bg} px-5 py-4 sm:px-6 sm:py-5`}>
+            <div
+                className={`${typeConfig.bg} px-5 py-4 sm:px-6 sm:py-5`}
+                style={isCalendarEvent && event.color ? { backgroundColor: event.color } : undefined}
+            >
                 <DialogHeader className="space-y-2">
                     <div className="flex items-start justify-between gap-3">
                         <div className="flex items-start gap-3 min-w-0">
@@ -158,7 +176,7 @@ export default function CalendarEventView({ event }: CalendarEventViewProps) {
                         <div className="flex items-center gap-2.5 p-2.5 rounded-lg bg-gray-50 dark:bg-gray-900">
                             <Clock className="w-4 h-4 text-gray-400 shrink-0" />
                             <div>
-                                <p className="text-[10px] text-gray-500 uppercase tracking-wider font-medium">{t('Starts')}</p>
+                                <p className="text-[10px] text-gray-500 uppercase tracking-wider font-medium">{t(event.kind === 'payment' ? 'Due' : 'Starts')}</p>
                                 <p className="text-sm font-medium text-gray-900 dark:text-gray-100">
                                     {new Date(event.start).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
                                 </p>
@@ -166,7 +184,42 @@ export default function CalendarEventView({ event }: CalendarEventViewProps) {
                         </div>
                     )}
 
-                    {isCalendarEvent && event.end && (
+                    {isCalendarEvent && event.kind === 'payment' && event.amount !== null && event.amount !== undefined && (
+                        <div className="flex items-center gap-2.5 p-2.5 rounded-lg bg-gray-50 dark:bg-gray-900">
+                            <Banknote className="w-4 h-4 text-gray-400 shrink-0" />
+                            <div>
+                                <p className="text-[10px] text-gray-500 uppercase tracking-wider font-medium">{t('Amount')}</p>
+                                <p className="text-sm font-semibold tabular-nums text-gray-900 dark:text-gray-100">
+                                    {[event.currency, Number(event.amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })].filter(Boolean).join(' ')}
+                                    <span className={`ml-2 rounded-full px-2 py-0.5 text-[10px] font-medium ${event.is_paid ? 'bg-green-100 text-green-700 dark:bg-green-950/40 dark:text-green-300' : 'bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300'}`}>
+                                        {event.is_paid ? t('Paid') : t('Due')}
+                                    </span>
+                                </p>
+                            </div>
+                        </div>
+                    )}
+
+                    {isCalendarEvent && event.owner_name && (
+                        <div className="flex items-center gap-2.5 p-2.5 rounded-lg bg-gray-50 dark:bg-gray-900">
+                            <User className="w-4 h-4 text-gray-400 shrink-0" />
+                            <div className="min-w-0">
+                                <p className="text-[10px] text-gray-500 uppercase tracking-wider font-medium">{t('Added by')}</p>
+                                <p className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate">{event.owner_name}</p>
+                            </div>
+                        </div>
+                    )}
+
+                    {isCalendarEvent && reminderLabel(event.remind_minutes) && (
+                        <div className="flex items-center gap-2.5 p-2.5 rounded-lg bg-gray-50 dark:bg-gray-900">
+                            <Bell className="w-4 h-4 text-gray-400 shrink-0" />
+                            <div>
+                                <p className="text-[10px] text-gray-500 uppercase tracking-wider font-medium">{t('Email reminder')}</p>
+                                <p className="text-sm font-medium text-gray-900 dark:text-gray-100">{t(reminderLabel(event.remind_minutes) as string)}</p>
+                            </div>
+                        </div>
+                    )}
+
+                    {isCalendarEvent && event.end && event.kind !== 'payment' && (
                         <div className="flex items-center gap-2.5 p-2.5 rounded-lg bg-gray-50 dark:bg-gray-900">
                             <Clock className="w-4 h-4 text-gray-400 shrink-0" />
                             <div>
@@ -255,6 +308,23 @@ export default function CalendarEventView({ event }: CalendarEventViewProps) {
                                     <Copy className="h-3.5 w-3.5" />
                                 </Button>
                             </div>
+                        )}
+                    </div>
+                )}
+
+                {isCalendarEvent && (onEdit || onDelete) && (
+                    <div className="flex justify-end gap-2 border-t pt-4">
+                        {onDelete && (
+                            <Button variant="outline" size="sm" onClick={onDelete} className="gap-1.5 text-destructive hover:text-destructive">
+                                <Trash2 className="h-3.5 w-3.5" />
+                                {t('Delete')}
+                            </Button>
+                        )}
+                        {onEdit && (
+                            <Button size="sm" onClick={onEdit} className="gap-1.5">
+                                <Pencil className="h-3.5 w-3.5" />
+                                {t('Edit')}
+                            </Button>
                         )}
                     </div>
                 )}

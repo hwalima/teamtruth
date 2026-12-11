@@ -1,5 +1,5 @@
 import { PageTemplate } from '@/components/page-template';
-import { useForm, usePage } from '@inertiajs/react';
+import { router, useForm, usePage } from '@inertiajs/react';
 import { route } from 'ziggy-js';
 import { useTranslation } from 'react-i18next';
 import { useState, useMemo, useCallback, useRef } from 'react';
@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { toast } from '@/components/custom-toast';
-import { ChevronLeft, ChevronRight, Download, Calendar as CalendarIcon, List, Clock, Flag, FolderOpen, Layers, Plus } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, Calendar as CalendarIcon, List, Clock, Flag, FolderOpen, Layers, Plus, Banknote, Printer, Check } from 'lucide-react';
 import CalendarEventView from './CalendarEventView';
 import jsPDF from 'jspdf';
 import GoogleMeetingModal from '@/pages/google-meetings/GoogleMeetingModal';
@@ -39,7 +39,39 @@ interface CalendarEvent {
   meeting_id?: number;
   join_url?: string;
   start_url?: string;
+  // Shared calendar events and payment reminders
+  event_id?: number;
+  kind?: 'event' | 'payment';
+  color?: string;
+  custom_color?: string | null;
+  amount?: string | null;
+  currency?: string | null;
+  is_paid?: boolean;
+  remind_minutes?: number | null;
+  owner_name?: string | null;
+  can_edit?: boolean;
 }
+
+const REMINDER_OPTIONS: { value: string; label: string }[] = [
+  { value: 'none', label: 'No reminder' },
+  { value: '0', label: 'At the start time' },
+  { value: '15', label: '15 minutes before' },
+  { value: '60', label: '1 hour before' },
+  { value: '1440', label: '1 day before' },
+  { value: '2880', label: '2 days before' },
+  { value: '10080', label: '1 week before' },
+];
+
+const formatAmount = (amount?: string | null, currency?: string | null) =>
+  amount === null || amount === undefined
+    ? ''
+    : [currency, Number(amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })].filter(Boolean).join(' ');
+
+/** Custom colour of a shared calendar event, as a light fill with a coloured edge. */
+const tint = (event: CalendarEvent) =>
+  event.type === 'calendar_event' && event.color ? { backgroundColor: `${event.color}1f`, borderColor: `${event.color}99` } : undefined;
+const dotTint = (event: CalendarEvent) =>
+  event.type === 'calendar_event' && event.color ? { backgroundColor: event.color } : undefined;
 
 type ViewMode = 'month' | 'week' | 'day' | 'agenda';
 
@@ -52,7 +84,12 @@ export default function CalendarIndex() {
     canCreateGoogleMeet,
     projects = [],
     members = [],
+    eventColours = [],
+    defaultCurrency = 'USD',
   } = usePage().props as any;
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [showPrintModal, setShowPrintModal] = useState(false);
+  const [printRange, setPrintRange] = useState({ from: '', to: '' });
   const [selectedEvent, setSelectedEvent] = useState<CalendarEvent | null>(null);
   const [showModal, setShowModal] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -61,49 +98,118 @@ export default function CalendarIndex() {
   const [viewMode, setViewMode] = useState<ViewMode>('month');
   const [currentDate, setCurrentDate] = useState(new Date());
   const calendarRef = useRef<HTMLDivElement>(null);
-  const {
-    data: eventForm,
-    setData: setEventForm,
-    post: createEvent,
-    processing: creatingEvent,
-    errors: eventErrors,
-    reset: resetEventForm,
-  } = useForm({
+  const blankEvent = {
+    kind: 'event' as 'event' | 'payment',
     title: '',
     description: '',
     start_at: '',
     end_at: '',
-  });
+    amount: '',
+    currency: defaultCurrency as string,
+    is_paid: false,
+    color: '',
+    remind_minutes: 'none',
+  };
+  const {
+    data: eventForm,
+    setData: setEventForm,
+    post: createEvent,
+    put: updateEvent,
+    transform: transformEvent,
+    processing: creatingEvent,
+    errors: eventErrors,
+    reset: resetEventForm,
+    clearErrors: clearEventErrors,
+  } = useForm(blankEvent);
 
   const toDateTimeInputValue = (date: Date) => {
     const localDate = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
     return localDate.toISOString().slice(0, 16);
   };
 
-  const openCreateModal = () => {
+  const openCreateModal = (kind: 'event' | 'payment' = 'event') => {
     const start = new Date(currentDate);
     start.setHours(9, 0, 0, 0);
     const end = new Date(start);
     end.setHours(end.getHours() + 1);
+    clearEventErrors();
+    setEditingId(null);
     setEventForm({
-      title: '',
-      description: '',
+      ...blankEvent,
+      kind,
       start_at: toDateTimeInputValue(start),
-      end_at: toDateTimeInputValue(end),
+      end_at: toDateTimeInputValue(kind === 'payment' ? start : end),
+      remind_minutes: kind === 'payment' ? '1440' : 'none',
     });
     setShowCreateModal(true);
   };
 
+  const openEditModal = (event: CalendarEvent) => {
+    if (!event.event_id) return;
+    clearEventErrors();
+    setEditingId(event.event_id);
+    setEventForm({
+      kind: event.kind ?? 'event',
+      title: event.title,
+      description: event.description ?? '',
+      start_at: event.start.slice(0, 16),
+      end_at: (event.end ?? event.start).slice(0, 16),
+      amount: event.amount ?? '',
+      currency: event.currency ?? (defaultCurrency as string),
+      is_paid: Boolean(event.is_paid),
+      color: event.custom_color ?? '',
+      remind_minutes: event.remind_minutes === null || event.remind_minutes === undefined ? 'none' : String(event.remind_minutes),
+    });
+    setShowModal(false);
+    setShowCreateModal(true);
+  };
+
+  const deleteEvent = (event: CalendarEvent) => {
+    if (!event.event_id || !window.confirm(t('Delete "{{title}}"? This cannot be undone.', { title: event.title }))) return;
+    router.delete(route('task-calendar.events.destroy', event.event_id), {
+      preserveScroll: true,
+      onSuccess: () => {
+        setShowModal(false);
+        toast.success(t('Calendar event deleted'));
+      },
+    });
+  };
+
   const submitEvent = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    createEvent(route('task-calendar.events.store'), {
+    const payment = eventForm.kind === 'payment';
+    transformEvent((data) => ({
+      ...data,
+      end_at: payment ? data.start_at : data.end_at,
+      amount: payment ? data.amount : null,
+      currency: payment ? data.currency : null,
+      is_paid: payment && data.is_paid ? 1 : 0,
+      color: data.color || null,
+      remind_minutes: data.remind_minutes === 'none' ? null : Number(data.remind_minutes),
+    }));
+    const options = {
       preserveScroll: true,
       onSuccess: () => {
         setShowCreateModal(false);
+        setEditingId(null);
         resetEventForm();
-        toast.success(t('Calendar event added'));
+        toast.success(editingId ? t('Calendar event updated') : t('Calendar event added'));
       },
-    });
+    };
+    if (editingId) {
+      updateEvent(route('task-calendar.events.update', editingId), options);
+    } else {
+      createEvent(route('task-calendar.events.store'), options);
+    }
+  };
+
+  const openPrintModal = () => {
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const y = currentDate.getFullYear();
+    const m = currentDate.getMonth();
+    const last = new Date(y, m + 1, 0).getDate();
+    setPrintRange({ from: `${y}-${pad(m + 1)}-01`, to: `${y}-${pad(m + 1)}-${pad(last)}` });
+    setShowPrintModal(true);
   };
 
   const filteredEvents: CalendarEvent[] = useMemo(() => {
@@ -179,7 +285,7 @@ export default function CalendarIndex() {
       case 'task': return { color: 'bg-amber-500', lightBg: 'bg-amber-50 dark:bg-amber-950/30', text: 'text-amber-700 dark:text-amber-300', border: 'border-amber-200 dark:border-amber-800', dot: 'bg-amber-400' };
       case 'meeting': return { color: 'bg-blue-500', lightBg: 'bg-blue-50 dark:bg-blue-950/30', text: 'text-blue-700 dark:text-blue-300', border: 'border-blue-200 dark:border-blue-800', dot: 'bg-blue-400' };
       case 'google_meeting': return { color: 'bg-emerald-500', lightBg: 'bg-emerald-50 dark:bg-emerald-950/30', text: 'text-emerald-700 dark:text-emerald-300', border: 'border-emerald-200 dark:border-emerald-800', dot: 'bg-emerald-400' };
-      case 'calendar_event': return { color: 'bg-violet-500', lightBg: 'bg-violet-50 dark:bg-violet-950/30', text: 'text-violet-700 dark:text-violet-300', border: 'border-violet-200 dark:border-violet-800', dot: 'bg-violet-400' };
+      case 'calendar_event': return { color: 'bg-violet-500', lightBg: 'bg-violet-50 dark:bg-violet-950/30', text: 'text-gray-800 dark:text-gray-100', border: 'border-violet-200 dark:border-violet-800', dot: 'bg-violet-400' };
       default: return { color: 'bg-gray-500', lightBg: 'bg-gray-50 dark:bg-gray-900', text: 'text-gray-700 dark:text-gray-300', border: 'border-gray-200 dark:border-gray-800', dot: 'bg-gray-400' };
     }
   };
@@ -401,10 +507,11 @@ export default function CalendarIndex() {
                           e.stopPropagation();
                           handleEventClick(event);
                         }}
-                        title={event.title}
+                        title={event.kind === 'payment' ? `${event.title} · ${formatAmount(event.amount, event.currency)}` : event.title}
+                        style={tint(event)}
                       >
-                        <span className={`w-1.5 h-1.5 rounded-full ${config.dot} shrink-0`} />
-                        <span className={`truncate font-medium ${config.text}`}>{event.title}</span>
+                        <span className={`w-1.5 h-1.5 rounded-full ${config.dot} shrink-0`} style={dotTint(event)} />
+                        <span className={`truncate font-medium ${config.text} ${event.is_paid ? 'line-through opacity-60' : ''}`}>{event.title}</span>
                       </div>
                     );
                   })}
@@ -471,6 +578,7 @@ export default function CalendarIndex() {
                         <div
                           key={eIdx}
                           className={`${config.lightBg} ${config.border} border rounded px-1 py-0.5 mb-0.5 cursor-pointer hover:shadow-sm transition-shadow text-[9px] sm:text-[10px] truncate`}
+                          style={tint(event)}
                           onClick={() => handleEventClick(event)}
                         >
                           <span className={`font-medium ${config.text}`}>{event.title}</span>
@@ -517,11 +625,15 @@ export default function CalendarIndex() {
                       <div
                         key={eIdx}
                         className={`${config.lightBg} ${config.border} border rounded-lg px-3 py-2 cursor-pointer hover:shadow-md transition-all duration-200`}
+                        style={tint(event)}
                         onClick={() => handleEventClick(event)}
                       >
                         <div className="flex items-center gap-2">
-                          <span className={`w-2 h-2 rounded-full ${config.dot}`} />
+                          <span className={`w-2 h-2 rounded-full ${config.dot}`} style={dotTint(event)} />
                           <span className={`font-medium text-sm ${config.text}`}>{event.title}</span>
+                          {event.kind === 'payment' && (
+                            <span className="ml-auto text-xs font-semibold tabular-nums text-gray-700 dark:text-gray-200">{formatAmount(event.amount, event.currency)}</span>
+                          )}
                         </div>
                         {event.parent_name && (
                           <p className="text-xs text-gray-500 mt-0.5 ml-4">{event.parent_name}</p>
@@ -576,17 +688,34 @@ export default function CalendarIndex() {
                   <div
                     key={idx}
                     className={`${config.lightBg} ${config.border} border rounded-xl p-3 sm:p-4 cursor-pointer hover:shadow-md transition-all duration-200 group`}
+                    style={tint(event)}
                     onClick={() => handleEventClick(event)}
                   >
                     <div className="flex items-start gap-3">
-                      <div className={`w-1 self-stretch rounded-full ${config.color} shrink-0`} />
+                      <div className={`w-1 self-stretch rounded-full ${config.color} shrink-0`} style={dotTint(event)} />
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center justify-between gap-2">
                           <h4 className={`font-semibold text-sm sm:text-base truncate ${config.text} group-hover:underline`}>
                             {event.title}
                           </h4>
-                          <span className={`text-[10px] sm:text-xs px-2 py-0.5 rounded-full font-medium ${config.color} text-white shrink-0`}>
-                            {event.type === 'task' ? t('Task') : event.type === 'meeting' ? t('Zoom') : t('Google Meet')}
+                          <span className="flex items-center gap-2 shrink-0">
+                            {event.kind === 'payment' && (
+                              <span className={`text-xs sm:text-sm font-semibold tabular-nums ${event.is_paid ? 'text-green-700 dark:text-green-400' : 'text-gray-800 dark:text-gray-100'}`}>
+                                {event.is_paid && <Check className="mr-0.5 inline h-3.5 w-3.5" />}
+                                {formatAmount(event.amount, event.currency)}
+                              </span>
+                            )}
+                            <span className={`text-[10px] sm:text-xs px-2 py-0.5 rounded-full font-medium ${config.color} text-white`} style={dotTint(event)}>
+                              {event.type === 'task'
+                                ? t('Task')
+                                : event.type === 'meeting'
+                                  ? t('Zoom')
+                                  : event.type === 'google_meeting'
+                                    ? t('Google Meet')
+                                    : event.kind === 'payment'
+                                      ? t('Payment')
+                                      : t('Event')}
+                            </span>
                           </span>
                         </div>
                         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5 text-[10px] sm:text-xs text-gray-500 dark:text-gray-400">
@@ -726,11 +855,21 @@ export default function CalendarIndex() {
               <Download className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">PDF</span>
             </Button>
+            <Button variant="outline" size="sm" onClick={openPrintModal} className="gap-1.5 text-xs">
+              <Printer className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">{t('Print period')}</span>
+            </Button>
             {canManageEvents && (
-              <Button size="sm" onClick={openCreateModal} className="gap-1.5 text-xs">
-                <Plus className="w-3.5 h-3.5" />
-                <span>{t('Add Event')}</span>
-              </Button>
+              <>
+                <Button size="sm" variant="outline" onClick={() => openCreateModal('payment')} className="gap-1.5 text-xs">
+                  <Banknote className="w-3.5 h-3.5" />
+                  <span>{t('Add Payment')}</span>
+                </Button>
+                <Button size="sm" onClick={() => openCreateModal('event')} className="gap-1.5 text-xs">
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>{t('Add Event')}</span>
+                </Button>
+              </>
             )}
             {canCreateGoogleMeet && (
               <Button
@@ -764,6 +903,10 @@ export default function CalendarIndex() {
             <span className="w-2.5 h-2.5 rounded-full bg-violet-400" />
             <span className="text-[10px] sm:text-xs text-gray-600 dark:text-gray-400">{t('Calendar Events')}</span>
           </div>
+          <div className="flex items-center gap-1.5">
+            <Banknote className="w-3 h-3 text-amber-500" />
+            <span className="text-[10px] sm:text-xs text-gray-600 dark:text-gray-400">{t('Payments (own colour if chosen)')}</span>
+          </div>
           <div className="ml-auto text-[10px] sm:text-xs text-gray-400 tabular-nums">
             {filteredEvents.length} {t('events')}
           </div>
@@ -780,15 +923,45 @@ export default function CalendarIndex() {
 
       {/* Event Details Modal */}
       <Dialog open={showModal} onOpenChange={setShowModal}>
-        {selectedEvent && <CalendarEventView event={selectedEvent} />}
+        {selectedEvent && (
+          <CalendarEventView
+            event={selectedEvent}
+            onEdit={selectedEvent.type === 'calendar_event' && selectedEvent.can_edit ? () => openEditModal(selectedEvent) : undefined}
+            onDelete={selectedEvent.type === 'calendar_event' && selectedEvent.can_edit ? () => deleteEvent(selectedEvent) : undefined}
+          />
+        )}
       </Dialog>
 
       <Dialog open={showCreateModal} onOpenChange={setShowCreateModal}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>{t('Add Calendar Event')}</DialogTitle>
+            <DialogTitle>
+              {editingId
+                ? eventForm.kind === 'payment' ? t('Edit Payment Reminder') : t('Edit Calendar Event')
+                : eventForm.kind === 'payment' ? t('Add Payment Reminder') : t('Add Calendar Event')}
+            </DialogTitle>
           </DialogHeader>
           <form onSubmit={submitEvent} className="space-y-4">
+            <div className="grid grid-cols-2 gap-1 rounded-lg border p-1" role="radiogroup" aria-label={t('Type')}>
+              {([
+                { key: 'event', label: t('Event'), icon: CalendarIcon },
+                { key: 'payment', label: t('Payment reminder'), icon: Banknote },
+              ] as const).map(({ key, label, icon: Icon }) => (
+                <button
+                  key={key}
+                  type="button"
+                  role="radio"
+                  aria-checked={eventForm.kind === key}
+                  onClick={() => setEventForm((data) => ({ ...data, kind: key, end_at: key === 'payment' ? data.start_at : data.end_at }))}
+                  className={`flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition ${
+                    eventForm.kind === key ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:bg-muted'
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  {label}
+                </button>
+              ))}
+            </div>
             <div className="space-y-2">
               <Label htmlFor="calendar-event-title">{t('Title')}</Label>
               <Input
@@ -811,9 +984,38 @@ export default function CalendarIndex() {
               />
               {eventErrors.description && <p className="text-sm text-destructive">{eventErrors.description}</p>}
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {eventForm.kind === 'payment' && (
+              <div className="grid grid-cols-[1fr_6rem] gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="calendar-event-amount">{t('Amount')}</Label>
+                  <Input
+                    id="calendar-event-amount"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    inputMode="decimal"
+                    value={eventForm.amount}
+                    onChange={(e) => setEventForm('amount', e.target.value)}
+                    required
+                  />
+                  {eventErrors.amount && <p className="text-sm text-destructive">{eventErrors.amount}</p>}
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="calendar-event-currency">{t('Currency')}</Label>
+                  <Input
+                    id="calendar-event-currency"
+                    value={eventForm.currency}
+                    onChange={(e) => setEventForm('currency', e.target.value.toUpperCase().slice(0, 3))}
+                    maxLength={3}
+                    placeholder="USD"
+                  />
+                  {eventErrors.currency && <p className="text-sm text-destructive">{eventErrors.currency}</p>}
+                </div>
+              </div>
+            )}
+            <div className={`grid grid-cols-1 gap-4 ${eventForm.kind === 'payment' ? '' : 'sm:grid-cols-2'}`}>
               <div className="space-y-2">
-                <Label htmlFor="calendar-event-start">{t('Starts')}</Label>
+                <Label htmlFor="calendar-event-start">{eventForm.kind === 'payment' ? t('Due on') : t('Starts')}</Label>
                 <Input
                   id="calendar-event-start"
                   type="datetime-local"
@@ -823,6 +1025,7 @@ export default function CalendarIndex() {
                 />
                 {eventErrors.start_at && <p className="text-sm text-destructive">{eventErrors.start_at}</p>}
               </div>
+              {eventForm.kind !== 'payment' && (
               <div className="space-y-2">
                 <Label htmlFor="calendar-event-end">{t('Ends')}</Label>
                 <Input
@@ -835,13 +1038,106 @@ export default function CalendarIndex() {
                 />
                 {eventErrors.end_at && <p className="text-sm text-destructive">{eventErrors.end_at}</p>}
               </div>
+              )}
             </div>
+            <div className="space-y-2">
+              <Label htmlFor="calendar-event-reminder">{t('Email me a reminder')}</Label>
+              <Select value={eventForm.remind_minutes} onValueChange={(value) => setEventForm('remind_minutes', value)}>
+                <SelectTrigger id="calendar-event-reminder">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {REMINDER_OPTIONS.map((option) => (
+                    <SelectItem key={option.value} value={option.value}>
+                      {t(option.label)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {eventErrors.remind_minutes && <p className="text-sm text-destructive">{eventErrors.remind_minutes}</p>}
+            </div>
+            <div className="space-y-2">
+              <span className="text-sm font-medium">{t('Colour')}</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEventForm('color', '')}
+                  className={`h-7 rounded-full border px-2.5 text-xs ${eventForm.color === '' ? 'ring-2 ring-primary ring-offset-2' : ''}`}
+                >
+                  {t('Default')}
+                </button>
+                {(eventColours as string[]).map((colour) => (
+                  <button
+                    key={colour}
+                    type="button"
+                    onClick={() => setEventForm('color', colour)}
+                    className={`h-7 w-7 rounded-full border border-black/10 ${eventForm.color === colour ? 'ring-2 ring-primary ring-offset-2' : ''}`}
+                    style={{ backgroundColor: colour }}
+                    aria-label={colour}
+                    title={colour}
+                  />
+                ))}
+                <label className="flex items-center gap-1.5 text-xs text-muted-foreground" title={t('Any colour')}>
+                  <input
+                    type="color"
+                    value={eventForm.color || '#8b5cf6'}
+                    onChange={(e) => setEventForm('color', e.target.value)}
+                    className="h-7 w-9 cursor-pointer rounded border bg-transparent p-0.5"
+                  />
+                  {t('Other')}
+                </label>
+              </div>
+              {eventErrors.color && <p className="text-sm text-destructive">{eventErrors.color}</p>}
+            </div>
+            {eventForm.kind === 'payment' && editingId && (
+              <label className="flex cursor-pointer items-center gap-2 text-sm">
+                <input type="checkbox" checked={eventForm.is_paid} onChange={(e) => setEventForm('is_paid', e.target.checked)} className="size-4" />
+                {t('Paid (no longer counted as due, no reminder sent)')}
+              </label>
+            )}
             <div className="flex justify-end gap-2 pt-2">
               <Button type="button" variant="outline" onClick={() => setShowCreateModal(false)}>
                 {t('Cancel')}
               </Button>
               <Button type="submit" disabled={creatingEvent}>
-                {creatingEvent ? t('Saving...') : t('Save Event')}
+                {creatingEvent ? t('Saving...') : editingId ? t('Save Changes') : eventForm.kind === 'payment' ? t('Save Payment') : t('Save Event')}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={showPrintModal} onOpenChange={setShowPrintModal}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{t('Print a period')}</DialogTitle>
+          </DialogHeader>
+          <form
+            className="space-y-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              window.open(route('task-calendar.print', printRange), '_blank', 'noopener');
+              setShowPrintModal(false);
+            }}
+          >
+            <p className="text-sm text-muted-foreground">{t('Lists everything on the calendar in the period, with the payments due and their totals.')}</p>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="calendar-print-from">{t('From')}</Label>
+                <Input id="calendar-print-from" type="date" value={printRange.from} onChange={(e) => setPrintRange({ ...printRange, from: e.target.value })} required />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="calendar-print-to">{t('To')}</Label>
+                <Input id="calendar-print-to" type="date" min={printRange.from} value={printRange.to} onChange={(e) => setPrintRange({ ...printRange, to: e.target.value })} required />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setShowPrintModal(false)}>
+                {t('Cancel')}
+              </Button>
+              <Button type="submit" className="gap-1.5">
+                <Printer className="h-4 w-4" />
+                {t('Open printable view')}
               </Button>
             </div>
           </form>

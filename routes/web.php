@@ -2256,8 +2256,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::delete('notes/{note}', [NoteController::class, 'destroy'])->middleware('permission:note_delete')->name('notes.destroy');
 
         // Calendar routes
-        Route::get('task-calendar', [CalendarController::class, 'index'])->middleware('permission:task_calendar_view')->name('task-calendar.index');
+        // The shared calendar is open to everyone in the workspace; only an event's owner (or a super admin) can change or delete it.
+        Route::get('task-calendar', [CalendarController::class, 'index'])->name('task-calendar.index');
+        Route::get('task-calendar/print', [CalendarController::class, 'print'])->name('task-calendar.print');
         Route::post('task-calendar/events', [CalendarController::class, 'storeEvent'])->name('task-calendar.events.store');
+        Route::put('task-calendar/events/{event}', [CalendarController::class, 'updateEvent'])->name('task-calendar.events.update');
+        Route::delete('task-calendar/events/{event}', [CalendarController::class, 'destroyEvent'])->name('task-calendar.events.destroy');
 
         // Contract Types routes
         Route::get('contract-types', [ContractTypeController::class, 'index'])->middleware('permission:contract_type_view_any')->name('contract-types.index');

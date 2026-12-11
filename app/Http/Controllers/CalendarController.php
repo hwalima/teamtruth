@@ -2,29 +2,29 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Task;
 use App\Models\CalendarEvent;
-use App\Models\ZoomMeeting;
 use App\Models\GoogleMeeting;
 use App\Models\Project;
+use App\Models\Task;
 use App\Models\User;
+use App\Models\ZoomMeeting;
 use App\Traits\HasPermissionChecks;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
-use Carbon\Carbon;
 
 class CalendarController extends Controller
 {
     use HasPermissionChecks;
 
+    // The calendar is open to everyone in the workspace; tasks and meetings still
+    // follow their own visibility rules below.
     public function index(Request $request)
     {
-        $this->authorizePermission('task_calendar_view');
-
         $user = auth()->user();
         $workspace = $user->currentWorkspace;
 
-        if (!$workspace) {
+        if (! $workspace) {
             abort(404, __('No workspace found. Please select a workspace.'));
         }
 
@@ -46,16 +46,16 @@ class CalendarController extends Controller
                         $q->whereHas('members', function ($memberQuery) use ($user) {
                             $memberQuery->where('user_id', $user->id);
                         })
-                        ->orWhereHas('clients', function ($clientQuery) use ($user) {
-                            $clientQuery->where('user_id', $user->id);
-                        })
-                        ->orWhere('created_by', $user->id);
+                            ->orWhereHas('clients', function ($clientQuery) use ($user) {
+                                $clientQuery->where('user_id', $user->id);
+                            })
+                            ->orWhere('created_by', $user->id);
                     });
                 });
 
                 // Filter tasks by assignment for members only (not clients)
                 if ($userWorkspaceRole === 'member') {
-                    $tasksQuery->where(function($taskQuery) use ($user) {
+                    $tasksQuery->where(function ($taskQuery) use ($user) {
                         $taskQuery->where('assigned_to', $user->id)
                             ->orWhere('created_by', $user->id);
                     });
@@ -64,7 +64,7 @@ class CalendarController extends Controller
 
             $tasks = $tasksQuery->get()->map(function ($task) {
                 return [
-                    'id' => 'task-' . $task->id,
+                    'id' => 'task-'.$task->id,
                     'title' => $task->title,
                     'start' => $task->start_date ?: $task->end_date,
                     'end' => $task->end_date,
@@ -80,7 +80,7 @@ class CalendarController extends Controller
                     'progress' => $task->progress ?? 0,
                     'parent_name' => $task->project?->title,
                     'project_name' => $task->project?->title,
-                    'is_googlecalendar_sync' => $task->is_googlecalendar_sync ?? false
+                    'is_googlecalendar_sync' => $task->is_googlecalendar_sync ?? false,
                 ];
             });
             $events = $events->merge($tasks);
@@ -95,14 +95,14 @@ class CalendarController extends Controller
 
             // Access control based on workspace role
             if ($userWorkspaceRole !== 'owner') {
-                $meetingsQuery->whereHas('members', function($memberQuery) use ($user) {
+                $meetingsQuery->whereHas('members', function ($memberQuery) use ($user) {
                     $memberQuery->where('user_id', $user->id);
                 });
             }
 
             $meetings = $meetingsQuery->get()->map(function ($meeting) {
                 return [
-                    'id' => 'meeting-' . $meeting->id,
+                    'id' => 'meeting-'.$meeting->id,
                     'title' => $meeting->title,
                     'start' => $meeting->start_time,
                     'end' => $meeting->end_time,
@@ -117,7 +117,7 @@ class CalendarController extends Controller
                     'parent_name' => $meeting->project?->title,
                     'join_url' => $meeting->join_url,
                     'start_url' => $meeting->start_url,
-                    'is_googlecalendar_sync' => $meeting->is_googlecalendar_sync ?? false
+                    'is_googlecalendar_sync' => $meeting->is_googlecalendar_sync ?? false,
                 ];
             });
             $events = $events->merge($meetings);
@@ -132,14 +132,14 @@ class CalendarController extends Controller
 
             // Access control based on workspace role
             if ($userWorkspaceRole !== 'owner') {
-                $googleMeetingsQuery->whereHas('members', function($memberQuery) use ($user) {
+                $googleMeetingsQuery->whereHas('members', function ($memberQuery) use ($user) {
                     $memberQuery->where('user_id', $user->id);
                 });
             }
 
             $googleMeetings = $googleMeetingsQuery->get()->map(function ($meeting) {
                 return [
-                    'id' => 'google-meeting-' . $meeting->id,
+                    'id' => 'google-meeting-'.$meeting->id,
                     'title' => $meeting->title,
                     'start' => $meeting->start_time,
                     'end' => $meeting->end_time,
@@ -152,7 +152,7 @@ class CalendarController extends Controller
                     'start_time' => $meeting->start_time,
                     'duration' => $meeting->duration,
                     'parent_name' => $meeting->project?->title,
-                    'is_googlecalendar_sync' => $meeting->is_googlecalendar_sync ?? false
+                    'is_googlecalendar_sync' => $meeting->is_googlecalendar_sync ?? false,
                 ];
             });
             $events = $events->merge($googleMeetings);
@@ -160,20 +160,10 @@ class CalendarController extends Controller
             // Skip if GoogleMeeting model doesn't exist
         }
 
-        $calendarEvents = CalendarEvent::where('workspace_id', $workspace->id)
+        $calendarEvents = CalendarEvent::with('creator:id,name')
+            ->where('workspace_id', $workspace->id)
             ->get()
-            ->map(function (CalendarEvent $event) {
-                return [
-                    'id' => 'calendar-event-' . $event->id,
-                    'title' => $event->title,
-                    'start' => $event->start_at,
-                    'end' => $event->end_at,
-                    'type' => 'calendar_event',
-                    'backgroundColor' => '#8b5cf6',
-                    'borderColor' => '#7c3aed',
-                    'description' => $event->description,
-                ];
-            });
+            ->map(fn (CalendarEvent $event) => $this->eventPayload($event, $user));
         $events = $events->merge($calendarEvents);
 
         // Get Google Calendar sync settings from company owner
@@ -186,7 +176,9 @@ class CalendarController extends Controller
         return Inertia::render('calendar/index', [
             'events' => $events->values()->toArray(),
             'googleCalendarEnabled' => $googleCalendarEnabled,
-            'canManageEvents' => $this->canManageEvents($userWorkspaceRole),
+            'canManageEvents' => true,
+            'eventColours' => CalendarEvent::COLOURS,
+            'defaultCurrency' => $this->defaultCurrency($workspace),
             'canCreateGoogleMeet' => $canCreateGoogleMeet,
             'projects' => $canCreateGoogleMeet
                 ? Project::forWorkspace($workspace->id)->get(['id', 'title'])
@@ -205,24 +197,12 @@ class CalendarController extends Controller
         $user = auth()->user();
         $workspace = $user->currentWorkspace;
 
-        if (!$workspace) {
+        if (! $workspace) {
             abort(404, __('No workspace found. Please select a workspace.'));
         }
 
-        $workspaceRole = $workspace->getMemberRole($user);
-        if (!$this->canManageEvents($workspaceRole)) {
-            abort(403, 'You do not have permission to add calendar events.');
-        }
-
-        $validated = $request->validate([
-            'title' => ['required', 'string', 'max:255'],
-            'description' => ['nullable', 'string', 'max:5000'],
-            'start_at' => ['required', 'date'],
-            'end_at' => ['required', 'date', 'after_or_equal:start_at'],
-        ]);
-
         CalendarEvent::create([
-            ...$validated,
+            ...$this->validatedEvent($request),
             'workspace_id' => $workspace->id,
             'user_id' => $user->id,
         ]);
@@ -230,10 +210,154 @@ class CalendarController extends Controller
         return redirect()->route('task-calendar.index')->with('success', __('Calendar event added.'));
     }
 
-    private function canManageEvents(?string $workspaceRole): bool
+    public function updateEvent(Request $request, CalendarEvent $event)
     {
-        return strtolower(trim((string) $workspaceRole)) === 'member'
-            || $this->checkPermission('task_calendar_manage_events');
+        $user = auth()->user();
+        $this->authorizeOwnEvent($event, $user);
+
+        $data = $this->validatedEvent($request);
+        $data['is_paid'] = $data['kind'] === CalendarEvent::KIND_PAYMENT && $request->boolean('is_paid');
+        // A new time or reminder setting means the reminder should go again.
+        if ($event->start_at?->ne($data['start_at']) || $event->remind_minutes !== $data['remind_minutes']) {
+            $data['reminded_at'] = null;
+        }
+        $event->update($data);
+
+        return redirect()->route('task-calendar.index')->with('success', __('Calendar event updated.'));
+    }
+
+    public function destroyEvent(CalendarEvent $event)
+    {
+        $user = auth()->user();
+        $this->authorizeOwnEvent($event, $user);
+        $event->delete();
+
+        return redirect()->route('task-calendar.index')->with('success', __('Calendar event deleted.'));
+    }
+
+    /**
+     * A printable list of the calendar for a period, with the payments due in
+     * it and their totals per currency.
+     */
+    public function print(Request $request)
+    {
+        $user = auth()->user();
+        $workspace = $user->currentWorkspace;
+        if (! $workspace) {
+            abort(404, __('No workspace found. Please select a workspace.'));
+        }
+
+        $range = $request->validate([
+            'from' => ['nullable', 'date'],
+            'to' => ['nullable', 'date', 'after_or_equal:from'],
+        ]);
+        $from = Carbon::parse($range['from'] ?? now()->startOfMonth())->startOfDay();
+        $to = Carbon::parse($range['to'] ?? $from->copy()->endOfMonth())->endOfDay();
+        if ($from->diffInDays($to) > 366) {
+            $to = $from->copy()->addYear()->endOfDay();
+        }
+
+        $events = CalendarEvent::with('creator:id,name')
+            ->where('workspace_id', $workspace->id)
+            ->where('start_at', '<=', $to)
+            ->where('end_at', '>=', $from)
+            ->orderBy('start_at')
+            ->get();
+
+        $payments = $events->filter(fn (CalendarEvent $event) => $event->isPayment());
+        $totals = $payments->groupBy(fn (CalendarEvent $event) => $event->currency ?: '')
+            ->map(fn ($group) => [
+                'due' => $group->where('is_paid', false)->sum(fn ($event) => (float) $event->amount),
+                'paid' => $group->where('is_paid', true)->sum(fn ($event) => (float) $event->amount),
+                'count' => $group->count(),
+            ])
+            ->sortKeys();
+
+        return response()->view('calendar.print', [
+            'workspace' => $workspace,
+            'from' => $from,
+            'to' => $to,
+            'days' => $events->groupBy(fn (CalendarEvent $event) => $event->start_at->lt($from) ? $from->toDateString() : $event->start_at->toDateString()),
+            'payments' => $payments,
+            'totals' => $totals,
+            'printedBy' => $user->name,
+        ]);
+    }
+
+    private function validatedEvent(Request $request): array
+    {
+        $validated = $request->validate([
+            'kind' => ['nullable', 'in:event,payment'],
+            'title' => ['required', 'string', 'max:255'],
+            'description' => ['nullable', 'string', 'max:5000'],
+            'start_at' => ['required', 'date'],
+            'end_at' => ['nullable', 'date', 'after_or_equal:start_at'],
+            'amount' => ['nullable', 'required_if:kind,payment', 'numeric', 'min:0', 'max:9999999999999'],
+            'currency' => ['nullable', 'string', 'size:3', 'alpha'],
+            'color' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'remind_minutes' => ['nullable', 'integer', 'in:'.implode(',', CalendarEvent::REMINDERS)],
+        ]);
+
+        $kind = $validated['kind'] ?? CalendarEvent::KIND_EVENT;
+        $payment = $kind === CalendarEvent::KIND_PAYMENT;
+        $start = Carbon::parse($validated['start_at']);
+
+        return [
+            'kind' => $kind,
+            'title' => $validated['title'],
+            'description' => $validated['description'] ?? null,
+            'start_at' => $start,
+            'end_at' => isset($validated['end_at']) ? Carbon::parse($validated['end_at']) : $start,
+            'amount' => $payment ? $validated['amount'] : null,
+            'currency' => $payment ? strtoupper($validated['currency'] ?? '') ?: null : null,
+            'color' => isset($validated['color']) ? strtolower($validated['color']) : null,
+            'remind_minutes' => isset($validated['remind_minutes']) ? (int) $validated['remind_minutes'] : null,
+        ];
+    }
+
+    private function authorizeOwnEvent(CalendarEvent $event, User $user): void
+    {
+        $workspace = $user->currentWorkspace;
+        if (! $user->isSuperAdmin() && (! $workspace || (int) $event->workspace_id !== (int) $workspace->id)) {
+            abort(404);
+        }
+        if (! $event->canBeChangedBy($user)) {
+            abort(403, __('Only the person who added this event can change or delete it.'));
+        }
+    }
+
+    private function eventPayload(CalendarEvent $event, User $user): array
+    {
+        $colour = $event->displayColour();
+
+        return [
+            'id' => 'calendar-event-'.$event->id,
+            'event_id' => $event->id,
+            'title' => $event->title,
+            // Wall-clock time as it was typed, read by the browser as local time.
+            'start' => $event->start_at->format('Y-m-d\TH:i:s'),
+            'end' => ($event->end_at ?? $event->start_at)->format('Y-m-d\TH:i:s'),
+            'type' => 'calendar_event',
+            'kind' => $event->kind ?: CalendarEvent::KIND_EVENT,
+            'backgroundColor' => $colour,
+            'borderColor' => $colour,
+            'color' => $colour,
+            'custom_color' => $event->color,
+            'description' => $event->description,
+            'amount' => $event->amount,
+            'currency' => $event->currency,
+            'is_paid' => (bool) $event->is_paid,
+            'remind_minutes' => $event->remind_minutes,
+            'owner_name' => $event->creator?->name,
+            'can_edit' => $event->canBeChangedBy($user),
+        ];
+    }
+
+    private function defaultCurrency($workspace): string
+    {
+        $currency = (string) getSetting('defaultCurrency', '', $workspace->owner_id, $workspace->id);
+
+        return preg_match('/^[A-Za-z]{3}$/', $currency) ? strtoupper($currency) : 'USD';
     }
 
     public function getTask(Task $task)
@@ -243,7 +367,7 @@ class CalendarController extends Controller
         $user = auth()->user();
         $workspace = $user->currentWorkspace;
 
-        if (!$workspace || $task->project->workspace_id != $workspace->id) {
+        if (! $workspace || $task->project->workspace_id != $workspace->id) {
             abort(403, 'Task not found in current workspace.');
         }
 
@@ -251,11 +375,11 @@ class CalendarController extends Controller
             'project',
             'taskStage',
             'assignedTo',
-            'creator'
+            'creator',
         ]);
 
         return response()->json([
-            'task' => $task
+            'task' => $task,
         ]);
     }
 }

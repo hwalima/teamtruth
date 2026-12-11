@@ -21,3 +21,5 @@ Schedule::command('invoicing:generate-recurring')->timezone('Africa/Harare')->da
 Schedule::command('invoicing:send-payment-reminders')->timezone('Africa/Harare')->weekdays()->dailyAt('08:00')->withoutOverlapping()->onOneServer();
 // Approvals past their step's target time: alert the approvers once, and the owner.
 Schedule::command('erp:approval-escalate')->hourly()->withoutOverlapping()->onOneServer();
+// Shared calendar: email each event's owner when the reminder they chose comes due.
+Schedule::command('calendar:send-reminders')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
