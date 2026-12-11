@@ -216,3 +216,41 @@ test('submitted requisitions progress through approval and adopt the decision st
     expect($approval->fresh()->status)->toBe(ApprovalStatus::Approved)
         ->and($requisition->fresh()->status)->toBe(RequisitionStatus::Approved);
 });
+
+test('a requisition needs only a type and its items, and editing it keeps an older department and date', function () {
+    $requester = User::factory()->create();
+    $company = createRequisitionCompany('REQ-N', $requester);
+    setRequisitionCompany($company);
+
+    $this->actingAs($requester)
+        ->withSession(['active_erp_company_id' => $company->id])
+        ->post(route('erp.requisitions.store'), [
+            'requisition_type' => 'purchase',
+            'priority' => 'normal',
+            'lines' => [['item' => 'Printer paper', 'quantity' => '5', 'unit' => 'ream', 'estimated_unit_price' => '4']],
+        ])
+        ->assertSessionHasNoErrors();
+
+    $requisition = Requisition::query()->sole();
+    expect($requisition->justification)->toBe('')
+        ->and((string) $requisition->estimated_total)->toStartWith('20');
+
+    $requisition->forceFill(['department' => 'Stores', 'required_by' => now()->addWeek()->toDateString()])->save();
+    $this->actingAs($requester)
+        ->withSession(['active_erp_company_id' => $company->id])
+        ->put(route('erp.requisitions.update', $requisition), [
+            'requisition_type' => 'purchase',
+            'priority' => 'high',
+            'justification' => '  The old one jammed.  ',
+            'lines' => [['item' => 'Printer paper', 'quantity' => '5', 'unit' => 'ream', 'estimated_unit_price' => '4']],
+        ])
+        ->assertSessionHasNoErrors();
+
+    $requisition->refresh();
+    expect($requisition->department)->toBe('Stores')
+        ->and($requisition->required_by)->not->toBeNull()
+        ->and($requisition->priority)->toBe('high')
+        ->and($requisition->justification)->toBe('The old one jammed.');
+
+    $this->get(route('erp.requisitions.pdf', $requisition))->assertOk();
+});

@@ -120,18 +120,18 @@ export default function Show({ requisition, canEdit, canSubmit, canCancel, canDe
     const statusLabel = requisition.status.replaceAll('_', ' ');
 
     return (
-        <main className="mx-auto max-w-6xl space-y-6 p-6">
-            <section className="erp-hero p-6 sm:p-8">
+        <main className="mx-auto max-w-6xl space-y-4 p-3 sm:space-y-6 sm:p-6">
+            <section className="erp-hero p-5 sm:p-8">
                 <a href={route('erp.requisitions.index')} className="text-sm text-white/70 transition hover:text-white">
                     ← Requisitions
                 </a>
-                <div className="mt-4 flex flex-wrap items-start justify-between gap-6">
+                <div className="mt-3 flex flex-wrap items-start justify-between gap-4 sm:mt-4 sm:gap-6">
                     <div className="min-w-0">
-                        <div className="erp-hero-chip mb-4 inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs text-white/85">
+                        <div className="erp-hero-chip mb-3 inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs text-white/85">
                             <FileText className="h-3.5 w-3.5 text-[#E3B448]" />
                             {requisition.type_label}
                         </div>
-                        <h1 className="text-3xl font-bold tracking-tight text-white sm:text-4xl">
+                        <h1 className="text-2xl font-bold tracking-tight break-all text-white sm:text-4xl">
                             <span className="erp-hero-shimmer">{requisition.document_number}</span>
                         </h1>
                         <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-white/75">
@@ -140,16 +140,18 @@ export default function Show({ requisition, canEdit, canSubmit, canCancel, canDe
                             <span>by {requisition.requester.name}</span>
                         </div>
                     </div>
-                    <div className="erp-hero-stat rounded-2xl px-5 py-4 text-right">
+                    <div className="erp-hero-stat w-full rounded-2xl px-4 py-3 sm:w-auto sm:px-5 sm:py-4 sm:text-right">
                         <p className="text-xs text-white/60">Estimated total</p>
-                        <p className="text-3xl font-bold text-white tabular-nums">{money(requisition.currency_code, requisition.estimated_total)}</p>
+                        <p className="text-2xl font-bold text-white tabular-nums sm:text-3xl">
+                            {money(requisition.currency_code, requisition.estimated_total)}
+                        </p>
                         <p className="mt-1 text-xs text-white/60">
                             {requisition.lines.length} {requisition.lines.length === 1 ? 'item' : 'items'}
                         </p>
                     </div>
                 </div>
 
-                <ol className="mt-8 flex items-center" aria-label="Progress">
+                <ol className="mt-6 flex items-center sm:mt-8" aria-label="Progress">
                     {track.map((step, index) => (
                         <li key={step.label} className="req-track-step flex flex-1 items-center last:flex-none" data-state={step.state}>
                             <div className="flex flex-col items-center gap-1.5">
@@ -166,7 +168,7 @@ export default function Show({ requisition, canEdit, canSubmit, canCancel, canDe
                             </div>
                             {index < track.length - 1 && (
                                 <span
-                                    className="req-track-line mx-2 mb-5 h-0.5 flex-1 rounded-full"
+                                    className="req-track-line mx-1 mb-5 h-0.5 flex-1 rounded-full sm:mx-2"
                                     data-filled={track[index + 1].state !== 'todo'}
                                 />
                             )}
@@ -174,7 +176,7 @@ export default function Show({ requisition, canEdit, canSubmit, canCancel, canDe
                     ))}
                 </ol>
 
-                <div className="mt-7 flex flex-wrap gap-2">
+                <div className="mt-6 flex flex-wrap gap-2 sm:mt-7">
                     <HeroLink href={route('erp.requisitions.pdf', { requisition: requisition.id, print: 1 })} icon={Printer} newTab>
                         Print
                     </HeroLink>
@@ -210,7 +212,10 @@ export default function Show({ requisition, canEdit, canSubmit, canCancel, canDe
                         </button>
                     )}
                     {actionErrors.length > 0 && (
-                        <div role="alert" className="flex w-full items-start gap-2 rounded-xl border border-rose-300/50 bg-rose-50 px-4 py-3 text-sm text-rose-800">
+                        <div
+                            role="alert"
+                            className="flex w-full items-start gap-2 rounded-xl border border-rose-300/50 bg-rose-50 px-4 py-3 text-sm text-rose-800"
+                        >
                             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                             <div>
                                 <p className="font-semibold">This was not done:</p>
@@ -224,7 +229,7 @@ export default function Show({ requisition, canEdit, canSubmit, canCancel, canDe
                         <button
                             type="button"
                             onClick={() => setDialogAction('submit')}
-                            className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-gradient-to-br from-[#f0c766] to-[#cf9c33] px-4 py-2 text-sm font-semibold text-[#001a4d] shadow-lg shadow-amber-500/25 transition hover:-translate-y-0.5"
+                            className="order-first inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-[#f0c766] to-[#cf9c33] px-4 py-2 text-sm font-semibold text-[#001a4d] shadow-lg shadow-amber-500/25 transition hover:-translate-y-0.5 sm:order-none sm:w-auto"
                         >
                             <Send className="h-4 w-4" /> Submit for approval
                         </button>
@@ -275,18 +280,20 @@ export default function Show({ requisition, canEdit, canSubmit, canCancel, canDe
                 </div>
             </ConfirmDialog>
 
-            <section aria-label="Details" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            <section aria-label="Details" className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
                 <InfoTile icon={UserRound} label="Requester" value={requisition.requester.name} />
-                <InfoTile icon={Building2} label="Department" value={requisition.department} />
-                <InfoTile icon={CalendarDays} label="Required by" value={readableDate(requisition.required_by)} />
-                <InfoTile icon={FolderKanban} label="Project" value={requisition.project?.title ?? null} />
-                <InfoTile icon={Wallet} label="Budget" value={requisition.budget?.name ?? null} />
+                {requisition.department && <InfoTile icon={Building2} label="Department" value={requisition.department} />}
+                {requisition.required_by && <InfoTile icon={CalendarDays} label="Required by" value={readableDate(requisition.required_by)} />}
+                {requisition.project && <InfoTile icon={FolderKanban} label="Project" value={requisition.project.title} />}
+                {requisition.budget && <InfoTile icon={Wallet} label="Budget" value={requisition.budget.name} />}
             </section>
 
-            <section aria-label="Justification" className="req-card p-5 sm:p-6">
-                <p className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">Why it is needed</p>
-                <p className="mt-2 border-l-4 border-[#E3B448] pl-4 leading-relaxed whitespace-pre-wrap">{requisition.justification}</p>
-            </section>
+            {requisition.justification.trim() !== '' && (
+                <section aria-label="Note" className="req-card p-4 sm:p-6">
+                    <p className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">Note from the requester</p>
+                    <p className="mt-2 border-l-4 border-[#E3B448] pl-4 leading-relaxed whitespace-pre-wrap">{requisition.justification}</p>
+                </section>
+            )}
 
             <section aria-label="Items" className="space-y-3">
                 <h2 className="text-lg font-semibold">Requested items</h2>
@@ -371,8 +378,8 @@ function HeroLink({ href, icon: Icon, newTab = false, children }: { href: string
 
 function InfoTile({ icon: Icon, label, value }: { icon: LucideIcon; label: string; value: string | null }) {
     return (
-        <div className="req-card flex items-center gap-3 p-4">
-            <span className="req-step-badge flex h-10 w-10 shrink-0 items-center justify-center rounded-xl">
+        <div className="req-card flex min-w-0 items-center gap-3 p-3 sm:p-4">
+            <span className="req-step-badge hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl sm:flex">
                 <Icon className="h-4 w-4" />
             </span>
             <div className="min-w-0">

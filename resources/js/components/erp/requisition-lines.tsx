@@ -48,7 +48,24 @@ export function RequisitionLines({ lines, currency, total }: { lines: Requisitio
 
     return (
         <div className="req-lines overflow-hidden rounded-2xl border">
-            <div className="overflow-x-auto">
+            <ul className="divide-y sm:hidden">
+                {lines.map((line, index) => (
+                    <li key={line.id} className="flex items-start justify-between gap-3 px-4 py-3">
+                        <div className="min-w-0">
+                            <p className="font-medium">
+                                <span className="text-muted-foreground mr-1.5 tabular-nums">{index + 1}.</span>
+                                {line.item}
+                            </p>
+                            {line.description && <p className="text-muted-foreground text-xs">{line.description}</p>}
+                            <p className="text-muted-foreground mt-0.5 text-xs tabular-nums">
+                                {qty(line.quantity)} {line.unit} × {money(currency, line.estimated_unit_price)}
+                            </p>
+                        </div>
+                        <span className="shrink-0 text-sm font-semibold tabular-nums">{money(currency, line.estimated_total)}</span>
+                    </li>
+                ))}
+            </ul>
+            <div className="hidden overflow-x-auto sm:block">
                 <table className="w-full min-w-[600px] text-left text-sm">
                     <thead>
                         <tr className="text-muted-foreground text-xs tracking-wide uppercase">
@@ -105,7 +122,7 @@ export function RequisitionLines({ lines, currency, total }: { lines: Requisitio
                     {lines.length} {lines.length === 1 ? 'item' : 'items'}
                 </span>
                 <span className="text-right">
-                    <span className="text-muted-foreground mr-3 text-xs tracking-wide uppercase">Estimated total</span>
+                    <span className="text-muted-foreground mr-3 text-xs tracking-wide uppercase">Total</span>
                     <span className="text-xl font-bold tabular-nums">{money(currency, total)}</span>
                 </span>
             </div>

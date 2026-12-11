@@ -51,7 +51,7 @@ export default function Index({ requisitions, canCreate, canViewAll, types, filt
     const field = 'border-input bg-background h-9 rounded-md border px-2 text-sm';
 
     return (
-        <main className="mx-auto max-w-6xl space-y-6 p-6">
+        <main className="mx-auto max-w-6xl space-y-4 p-3 sm:space-y-6 sm:p-6">
             <header className="flex flex-wrap items-end justify-between gap-4">
                 <div>
                     <h1 className="text-2xl font-semibold">Requisitions</h1>
@@ -60,7 +60,7 @@ export default function Index({ requisitions, canCreate, canViewAll, types, filt
                         {!canViewAll && ' You see the requests you raised and the ones you have acted on.'}
                     </p>
                 </div>
-                <div className="flex flex-wrap gap-2">
+                <div className="flex w-full flex-wrap gap-2 sm:w-auto">
                     <a href={exportUrl('pdf')} className="flex items-center gap-1 rounded-md border px-3 py-2 text-sm">
                         <FileDown className="h-4 w-4" /> Export PDF
                     </a>
@@ -70,7 +70,7 @@ export default function Index({ requisitions, canCreate, canViewAll, types, filt
                     {canCreate && (
                         <Link
                             href={route('erp.requisitions.create')}
-                            className="bg-primary text-primary-foreground rounded-md px-4 py-2 text-sm font-medium"
+                            className="bg-primary text-primary-foreground order-first w-full rounded-md px-4 py-2.5 text-center text-sm font-medium sm:order-none sm:w-auto sm:py-2"
                         >
                             New requisition
                         </Link>
@@ -85,13 +85,13 @@ export default function Index({ requisitions, canCreate, canViewAll, types, filt
                     apply(form);
                 }}
             >
-                <label className="grid min-w-[220px] flex-1 gap-1 text-xs">
+                <label className="grid w-full gap-1 text-xs sm:w-auto sm:min-w-[220px] sm:flex-1">
                     <span className="text-muted-foreground">Search</span>
                     <span className="relative">
                         <Search className="text-muted-foreground absolute top-2.5 left-2 h-4 w-4" />
                         <input
                             className={`${field} w-full pl-8`}
-                            placeholder="Reference, requester, item, department…"
+                            placeholder="Reference, requester or item…"
                             value={form.q}
                             maxLength={100}
                             onChange={(e) => setForm({ ...form, q: e.target.value })}
@@ -144,15 +144,56 @@ export default function Index({ requisitions, canCreate, canViewAll, types, filt
                 )}
             </form>
 
-            <section className="overflow-x-auto rounded-md border">
-                <table className="w-full min-w-[820px] text-left text-sm">
+            <section aria-label="Requisitions" className="space-y-2 sm:hidden">
+                {requisitions.data.map((requisition) => (
+                    <Link
+                        key={requisition.id}
+                        href={route('erp.requisitions.show', requisition.id)}
+                        className="bg-card flex items-start justify-between gap-3 rounded-xl border p-3"
+                    >
+                        <span className="min-w-0">
+                            <span className="text-primary block font-medium">{requisition.document_number}</span>
+                            <span className="text-muted-foreground block truncate text-xs">
+                                {types[requisition.requisition_type] ?? requisition.type_label} · {requisition.requester}
+                            </span>
+                            <span className="text-muted-foreground block text-xs">{formatDate(requisition.created_at)}</span>
+                        </span>
+                        <span className="shrink-0 text-right">
+                            <span className="block text-sm font-semibold tabular-nums">
+                                {requisition.currency_code} {requisition.estimated_total}
+                            </span>
+                            <span className="bg-muted mt-1 inline-block rounded-full px-2 py-0.5 text-xs capitalize">
+                                {requisition.status.replaceAll('_', ' ')}
+                            </span>
+                        </span>
+                    </Link>
+                ))}
+                {requisitions.data.length === 0 && (
+                    <p className="text-muted-foreground rounded-xl border p-6 text-center text-sm">
+                        {filtered ? 'No requisitions match these filters.' : 'No requisitions yet. Create one to start the approval process.'}
+                    </p>
+                )}
+                {totals.map((t) => (
+                    <p key={t.currency_code} className="bg-muted/30 flex justify-between rounded-xl border p-3 text-sm font-medium">
+                        <span>
+                            Total, {t.count} {t.count === 1 ? 'request' : 'requests'}
+                        </span>
+                        <span className="tabular-nums">
+                            {t.currency_code} {t.total}
+                        </span>
+                    </p>
+                ))}
+            </section>
+
+            <section className="hidden overflow-x-auto rounded-md border sm:block">
+                <table className="w-full min-w-[700px] text-left text-sm">
                     <thead className="bg-muted/50">
                         <tr>
                             <th className="p-3 font-medium">Reference</th>
                             <th className="p-3 font-medium">Date</th>
                             <th className="p-3 font-medium">Type</th>
                             <th className="p-3 font-medium">Requester</th>
-                            <th className="p-3 font-medium">Department</th>
+
                             <th className="p-3 text-right font-medium">Estimate</th>
                             <th className="p-3 font-medium">Status</th>
                         </tr>
@@ -168,7 +209,7 @@ export default function Index({ requisitions, canCreate, canViewAll, types, filt
                                 <td className="p-3 whitespace-nowrap">{formatDate(requisition.created_at)}</td>
                                 <td className="p-3">{types[requisition.requisition_type] ?? requisition.type_label}</td>
                                 <td className="p-3">{requisition.requester}</td>
-                                <td className="p-3">{requisition.department || '—'}</td>
+
                                 <td className="p-3 text-right tabular-nums">
                                     {requisition.currency_code} {requisition.estimated_total}
                                 </td>
@@ -177,7 +218,7 @@ export default function Index({ requisitions, canCreate, canViewAll, types, filt
                         ))}
                         {requisitions.data.length === 0 && (
                             <tr>
-                                <td colSpan={7} className="text-muted-foreground p-8 text-center">
+                                <td colSpan={6} className="text-muted-foreground p-8 text-center">
                                     {filtered
                                         ? 'No requisitions match these filters.'
                                         : 'No requisitions yet. Create one to start the approval process.'}
@@ -189,7 +230,7 @@ export default function Index({ requisitions, canCreate, canViewAll, types, filt
                         <tfoot className="bg-muted/30 border-t-2">
                             {totals.map((t) => (
                                 <tr key={t.currency_code}>
-                                    <td colSpan={5} className="p-3 font-medium">
+                                    <td colSpan={4} className="p-3 font-medium">
                                         Total, {t.count} {t.count === 1 ? 'request' : 'requests'}
                                         <span className="text-muted-foreground font-normal"> (all pages, excludes cancelled and rejected)</span>
                                     </td>

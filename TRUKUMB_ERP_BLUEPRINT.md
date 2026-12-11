@@ -517,7 +517,7 @@ For each subsidiary, collect before go-live:
 
 ## 14. Progress Tracker
 
-_Last reviewed: 11 December 2026. 425 automated tests pass._
+_Last reviewed: 11 December 2026. 426 automated tests pass._
 
 Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not started
 
@@ -584,6 +584,7 @@ Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not 
   - [x] Approvers further along and approval admins can open a waiting approval (11 Dec 2026)
   - [x] Older versions of an approval map folded under the one in use (11 Dec 2026)
   - [x] Approval page explains when your own request needs another approver (11 Dec 2026)
+  - [x] Requisition form simplified and made phone-friendly; department, required-by and required justification dropped (11 Dec 2026)
   - [x] Sales: leads, opportunities, quotations with approval, sales orders, delivery from stock, invoice from what was delivered
     - [x] Quotations: list with search and status tabs, multi-line quotation form with live totals, quotation page, branded PDF, email to the customer
     - [x] Quotation actions: edit a draft, duplicate, cancel (withdraws a pending approval), delete (only quotations with no approval or order history), with buttons on the list and the quotation page
@@ -687,6 +688,7 @@ Found while reviewing the code on 22 November 2026, most valuable first.
 
 ## 18. Change log
 
+- **11 Dec 2026 — Simpler requisition form, phone-friendly.** The form is now three short steps: type, items (each with quantity, unit and estimated price), and an optional "Anything else?" with priority, project, budget and a note for the approvers. Department and required-by date are no longer asked for (older requisitions keep theirs and still show them), and the business justification became the optional note, since the items usually say what is needed. On a phone the total and Save button stay pinned to the bottom, the items read as a stacked list, and the requisitions list shows cards instead of a wide table.
 - **11 Dec 2026 — Own-request note on the approval page.** Nobody may approve a document they raised or prepared, even when named at the office it sits at, but the page only showed the office as deciding. An approver in that position now sees a note that another approver at that office must approve it (ApprovalWorkflowService::blockedAsPreparer, the ownRequest prop).
 - **11 Dec 2026 — Map versions folded on the workflows page.** Each version of a map (same name and use) used to show as its own card, so a map saved three times looked like three ICT workflows. The page now shows one card per map (the version in use, or the newest) with its version number, and an "N older versions" toggle underneath that lists the older ones to open. Nothing is deleted.
 - **11 Dec 2026 — More people can open an approval.** The approval page used to open only for the person it waits on now, its requester and those who had acted on it, so a director further along the map or the owner who sets up approvals got 403 Forbidden. Approvers at any office of its map and anyone with erp.approvals.manage can now open it (read only unless it waits on them).

@@ -434,10 +434,9 @@ class RequisitionController extends Controller
     {
         return $request->validate([
             'requisition_type' => ['required', Rule::in(array_keys(app(RequisitionTypeService::class)->options($company, $keepType)))],
-            'department' => ['nullable', 'string', 'max:120'],
-            'required_by' => ['nullable', 'date', 'after_or_equal:today'],
             'priority' => ['required', Rule::in(['low', 'normal', 'high', 'urgent'])],
-            'justification' => ['required', 'string', 'max:10000'],
+            // An optional note for the approvers; the items usually say enough.
+            'justification' => ['nullable', 'string', 'max:10000'],
             'project_id' => ['nullable', 'integer', Rule::exists('projects', 'id')],
             'budget_id' => ['nullable', 'integer', Rule::exists('erp_budgets', 'id')],
             'lines' => ['required', 'array', 'min:1', 'max:50'],
@@ -453,12 +452,12 @@ class RequisitionController extends Controller
 
     private function attributes(array $validated): array
     {
-        return collect($validated)
-            ->only([
-                'requisition_type', 'department', 'required_by',
-                'priority', 'justification',
-            ])
-            ->all();
+        // Department and required-by date are no longer asked for. Older
+        // requisitions keep the values they were saved with.
+        return [
+            ...collect($validated)->only(['requisition_type', 'priority'])->all(),
+            'justification' => trim((string) ($validated['justification'] ?? '')),
+        ];
     }
 
     private function assertActiveMember(User $user, Company $company): void

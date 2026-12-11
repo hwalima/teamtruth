@@ -65,21 +65,25 @@
             <td><span class="requisition-label">Project</span><span class="requisition-value">{{ $document->project->title ?? '—' }}</span></td>
         </tr>
         <tr>
-            <td><span class="requisition-label">Department</span><span class="requisition-value">{{ $document->department ?: '—' }}</span></td>
-            <td><span class="requisition-label">Required by</span><span class="requisition-value">{{ $document->required_by?->format('d F Y') ?: 'Not specified' }}</span></td>
-            <td><span class="requisition-label">Budget</span><span class="requisition-value">{{ $document->budget->name ?? ($document->budget->code ?? '—') }}</span></td>
-        </tr>
-        <tr>
             <td><span class="requisition-label">Priority</span><span class="requisition-value">{{ ucfirst($document->priority) }}</span></td>
             <td><span class="requisition-label">Currency</span><span class="requisition-value">{{ $document->currency_code }}</span></td>
-            <td></td>
+            <td><span class="requisition-label">Budget</span><span class="requisition-value">{{ $document->budget->name ?? ($document->budget->code ?? '—') }}</span></td>
         </tr>
+        @if ($document->department || $document->required_by)
+            <tr>
+                <td><span class="requisition-label">Department</span><span class="requisition-value">{{ $document->department ?: '—' }}</span></td>
+                <td><span class="requisition-label">Required by</span><span class="requisition-value">{{ $document->required_by?->format('d F Y') ?: '—' }}</span></td>
+                <td></td>
+            </tr>
+        @endif
     </table>
 
-    <div class="requisition-justification">
-        <span class="requisition-label">Business justification</span>
-        <p>{{ $document->justification }}</p>
-    </div>
+    @if (trim((string) $document->justification) !== '')
+        <div class="requisition-justification">
+            <span class="requisition-label">Note from the requester</span>
+            <p>{{ $document->justification }}</p>
+        </div>
+    @endif
 
     <h2 class="requisition-section-title">Requested items</h2>
     <table class="requisition-lines">

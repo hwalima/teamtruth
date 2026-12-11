@@ -155,7 +155,7 @@ export default function Show({ approval, canAct, ownRequest = false, routes = []
     };
 
     return (
-        <main className="mx-auto max-w-6xl space-y-6 p-6">
+        <main className="mx-auto max-w-6xl space-y-4 p-3 sm:space-y-6 sm:p-6">
             <section className="erp-hero p-6 sm:p-8">
                 <a href={route('erp.approvals.index')} className="inline-flex items-center gap-1.5 text-sm text-white/70 transition hover:text-white">
                     <ArrowLeft className="h-4 w-4" /> Approvals
@@ -321,16 +321,20 @@ export default function Show({ approval, canAct, ownRequest = false, routes = []
                                 </div>
                                 <PriorityPill priority={details.priority} />
                             </div>
-                            <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                                <Fact label="Department" value={details.department || '—'} />
-                                <Fact label="Required by" value={readableDate(details.required_by)} />
-                                <Fact label="Project" value={details.project || '—'} />
-                                <Fact label="Budget" value={details.budget || '—'} />
-                            </dl>
-                            <div className="rounded-xl border-l-4 border-[#E3B448] bg-[#E3B448]/5 px-4 py-3">
-                                <p className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">Justification</p>
-                                <p className="mt-1 text-sm whitespace-pre-wrap">{details.justification}</p>
-                            </div>
+                            {(details.department || details.required_by || details.project || details.budget) && (
+                                <dl className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+                                    {details.department && <Fact label="Department" value={details.department} />}
+                                    {details.required_by && <Fact label="Required by" value={readableDate(details.required_by)} />}
+                                    {details.project && <Fact label="Project" value={details.project} />}
+                                    {details.budget && <Fact label="Budget" value={details.budget} />}
+                                </dl>
+                            )}
+                            {details.justification?.trim() && (
+                                <div className="rounded-xl border-l-4 border-[#E3B448] bg-[#E3B448]/5 px-4 py-3">
+                                    <p className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">Note from the requester</p>
+                                    <p className="mt-1 text-sm whitespace-pre-wrap">{details.justification}</p>
+                                </div>
+                            )}
                             <RequisitionLines lines={details.lines} currency={details.currency_code} total={details.estimated_total} />
                         </section>
                     )}
