@@ -18,7 +18,7 @@ import {
     useNodesState,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { ArrowRight, Building2, CheckCircle2, CornerUpLeft, Flag, Link2, Plus, Save, Trash2, UserRound, Users } from 'lucide-react';
+import { ArrowRight, Building2, CheckCircle2, ChevronDown, CornerUpLeft, Flag, History, Link2, Plus, Save, Trash2, UserRound, Users } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 import { route } from 'ziggy-js';
 
@@ -149,14 +149,30 @@ function WorkflowList({
     openId: number | 'new' | null;
     onOpen: (id: number) => void;
 }) {
+    const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+    // Versions of one map (same name and use) show as one card: the one in use,
+    // or the newest, with the older versions folded underneath.
+    const families = useMemo(() => {
+        const groups = new Map<string, Workflow[]>();
+        for (const w of workflows) {
+            const key = [w.approvable_type, w.applies_to ?? '', w.name.trim().toLowerCase()].join('|');
+            groups.set(key, [...(groups.get(key) ?? []), w]);
+        }
+        return [...groups.entries()].map(([key, versions]) => {
+            const sorted = [...versions].sort((a, b) => b.version - a.version || b.id - a.id);
+            const head = sorted.find((w) => w.is_active) ?? sorted[0];
+            return { key, head, older: sorted.filter((w) => w.id !== head.id) };
+        });
+    }, [workflows]);
+
     if (workflows.length === 0) {
         return <p className="text-muted-foreground rounded-md border p-4 text-sm">No workflows yet. Press “New workflow” to draw the first one.</p>;
     }
 
     return (
-        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {workflows.map((w) => (
-                <li key={w.id}>
+        <ul className="grid items-start gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {families.map(({ key, head: w, older }) => (
+                <li key={key}>
                     <button
                         type="button"
                         onClick={() => onOpen(w.id)}
@@ -173,7 +189,7 @@ function WorkflowList({
                         <p className="text-muted-foreground mt-1 text-xs">
                             {usedForLabel(w, documentTypes, requisitionTypes)} · {w.steps.length} office
                             {w.steps.length === 1 ? '' : 's'}
-                            {w.version > 1 ? ` · version ${w.version}` : ''}
+                            {w.version > 1 || older.length > 0 ? ` · version ${w.version}` : ''}
                             {w.is_map ? '' : ' · simple list'}
                         </p>
                         {w.linked_company_ids.length > 0 && (
@@ -183,6 +199,39 @@ function WorkflowList({
                             </p>
                         )}
                     </button>
+                    {older.length > 0 && (
+                        <div className="mt-1 px-1">
+                            <button
+                                type="button"
+                                onClick={() => setExpanded((e) => ({ ...e, [key]: !e[key] }))}
+                                aria-expanded={Boolean(expanded[key])}
+                                className="text-muted-foreground hover:text-foreground flex items-center gap-1 text-xs"
+                            >
+                                <History className="h-3 w-3" />
+                                {older.length} older version{older.length === 1 ? '' : 's'}
+                                <ChevronDown className={`h-3 w-3 transition ${expanded[key] ? 'rotate-180' : ''}`} />
+                            </button>
+                            {expanded[key] && (
+                                <ul className="mt-1 space-y-1">
+                                    {older.map((o) => (
+                                        <li key={o.id}>
+                                            <button
+                                                type="button"
+                                                onClick={() => onOpen(o.id)}
+                                                className={`hover:bg-muted flex w-full items-center justify-between gap-2 rounded-md border px-2 py-1 text-left text-xs ${openId === o.id ? 'border-primary' : ''}`}
+                                            >
+                                                <span>Version {o.version}</span>
+                                                <span className="text-muted-foreground">
+                                                    {o.is_active ? 'In use' : 'Off'}
+                                                    {o.has_requests ? ' · holds past approvals' : ''}
+                                                </span>
+                                            </button>
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
+                        </div>
+                    )}
                 </li>
             ))}
         </ul>
