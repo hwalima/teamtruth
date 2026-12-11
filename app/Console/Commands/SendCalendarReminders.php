@@ -10,7 +10,8 @@ use Throwable;
 /**
  * Runs every five minutes from the scheduler: emails each calendar event's
  * owner once its reminder time has come (e.g. a day before a payment is due).
- * Paid payment reminders and events more than a day past are skipped.
+ * Paid payment reminders and events more than a day past are skipped. A
+ * repeating event is reminded once for every repeat.
  */
 class SendCalendarReminders extends Command
 {
@@ -24,25 +25,50 @@ class SendCalendarReminders extends Command
         $sent = 0;
         $failed = false;
 
-        CalendarEvent::query()
+        // Nothing is reminded more than the longest choice (a week) ahead.
+        $horizon = $now->copy()->addMinutes(max(CalendarEvent::REMINDERS));
+        $from = $now->copy()->subDay();
+
+        $single = CalendarEvent::query()
             ->with('creator')
+            ->whereNull('repeat')
             ->whereNotNull('remind_minutes')
             ->whereNull('reminded_at')
             ->where('is_paid', false)
-            ->where('start_at', '>=', $now->copy()->subDay())
-            // Nothing is reminded more than the longest choice (a week) ahead.
-            ->where('start_at', '<=', $now->copy()->addMinutes(max(CalendarEvent::REMINDERS)))
-            ->orderBy('start_at')
+            ->where('start_at', '>=', $from)
+            ->where('start_at', '<=', $horizon)
             ->get()
-            ->filter(fn (CalendarEvent $event) => $event->start_at->copy()->subMinutes($event->remind_minutes)->lte($now))
-            ->each(function (CalendarEvent $event) use (&$sent, &$failed) {
+            ->map(fn (CalendarEvent $event) => [$event, $event, $event->start_at]);
+
+        // For a repeating event: the next repeat not yet reminded, unless it is already paid.
+        $repeating = CalendarEvent::query()
+            ->with('creator')
+            ->whereNotNull('repeat')
+            ->whereNotNull('remind_minutes')
+            ->where('start_at', '<=', $horizon)
+            ->where(fn ($q) => $q->whereNull('repeat_until')->orWhere('repeat_until', '>=', $from->toDateString()))
+            ->get()
+            ->map(function (CalendarEvent $event) use ($from, $horizon) {
+                $next = collect($event->occurrencesBetween($from, $horizon))
+                    ->first(fn (CalendarEvent $copy) => ! $copy->is_paid && $copy->start_at->gte($from)
+                        && (! $event->reminded_for || $copy->start_at->gt($event->reminded_for)));
+
+                return $next ? [$event, $next, $next->start_at] : null;
+            })
+            ->filter();
+
+        $single->concat($repeating)
+            ->filter(fn (array $due) => $due[2]->copy()->subMinutes($due[0]->remind_minutes)->lte($now))
+            ->sortBy(fn (array $due) => $due[2]->timestamp)
+            ->each(function (array $due) use (&$sent, &$failed) {
+                [$event, $occurrence, $start] = $due;
                 // Marked first, so a mail failure never sends the same reminder every five minutes.
-                $event->forceFill(['reminded_at' => now()])->save();
+                $event->forceFill($event->repeats() ? ['reminded_for' => $start] : ['reminded_at' => now()])->save();
                 if (! $event->creator) {
                     return;
                 }
                 try {
-                    $event->creator->notify(new CalendarEventReminderNotification($event));
+                    $event->creator->notify(new CalendarEventReminderNotification($occurrence));
                     $sent++;
                 } catch (Throwable $exception) {
                     $failed = true;

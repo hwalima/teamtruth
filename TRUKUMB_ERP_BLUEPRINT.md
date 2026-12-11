@@ -517,7 +517,7 @@ For each subsidiary, collect before go-live:
 
 ## 14. Progress Tracker
 
-_Last reviewed: 11 December 2026. 420 automated tests pass._
+_Last reviewed: 11 December 2026. 422 automated tests pass._
 
 Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not started
 
@@ -579,6 +579,7 @@ Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not 
   - [x] Shared projects calendar for everyone: owner-only edit and delete, payment reminders with amounts, colours, email reminders, and a printable period with amounts due (11 Dec 2026)
   - [x] Calendar under Workspace Tools with a redesigned, animated, phone-friendly page (11 Dec 2026)
   - [x] Refused requisition submits show their reason, and a type without a workflow is named (11 Dec 2026)
+  - [x] Repeating calendar events and payment reminders, each repeat paid and reminded on its own (11 Dec 2026)
   - [x] Sales: leads, opportunities, quotations with approval, sales orders, delivery from stock, invoice from what was delivered
     - [x] Quotations: list with search and status tabs, multi-line quotation form with live totals, quotation page, branded PDF, email to the customer
     - [x] Quotation actions: edit a draft, duplicate, cancel (withdraws a pending approval), delete (only quotations with no approval or order history), with buttons on the list and the quotation page
@@ -682,6 +683,7 @@ Found while reviewing the code on 22 November 2026, most valuable first.
 
 ## 18. Change log
 
+- **11 Dec 2026 — Repeating calendar events and payments.** Events and payment reminders can repeat every day, week, month or year, optionally until a date (calendar_events.repeat, repeat_until). Monthly and yearly repeats keep month ends (31 Jan, 28 Feb, 31 Mar). Each repeat of a payment is marked paid on its own (paid_dates), and each repeat gets its own reminder email (reminded_for); paid repeats are not reminded. The calendar lists repeats from a year back to two years ahead, and the printed period and PDF include them with a "Repeats" note. Dropdowns now open above dialogs, which had hidden the reminder choices in the event form.
 - **11 Dec 2026 — Refused requisition submits now say why.** Submitting a requisition whose type no active workflow covers (none for that type and none for all types) used to pass the first check, fail inside the approval engine and roll back, and the requisition page never showed the error, so it looked submitted but stayed a draft with no approval stage. The check now looks for a workflow covering the requisition's type and names the type and company in the message, and the requisition page shows a red "This was not done" box with the reason whenever a submit, cancel or delete is refused.
 - **11 Dec 2026 — Calendar moved to Workspace Tools and redesigned.** The calendar now sits under Workspace Tools in the menu (next to Notes, Google Meetings, Media Library and ICT issues) instead of Overview and Projects. The page has a gradient header with the month, entries this month, the next 7 days and the amount still due; a sliding Month/Week/Day/List switch; filter pills per kind (tasks, meetings, events, payments) with counts; a side panel with the selected day, this month's payments and totals, and what's coming up this week. Week and day views are a proper time grid with a current-time line and open at 7 AM. Months slide in and out, entries fade in, today glows (motion is switched off for people who ask their device for reduced motion). On phones the month shows coloured dots per day, the chosen day's entries show below, and a floating + button adds an event.
 - **11 Dec 2026 — Shared projects calendar with payment reminders.** The projects calendar (`/task-calendar`) is now open to everyone in the workspace (no `task_calendar_view` permission needed; it is always in the menu) and anyone can add to it. Events can be edited and deleted only by the person who added them or a super admin (others get 403; the edit and delete buttons show only to them). An entry is either an event (start and end) or a payment reminder (due date, amount, three-letter currency, and a Paid tick when editing). Each can have its own colour (eight presets or any colour) and an email reminder (at the time, 15 minutes, 1 hour, 1 or 2 days, or a week before): `calendar:send-reminders` runs every five minutes from the scheduler and emails the owner (also in the notification bell) once; changing the time or the reminder sends it again; paid payments are skipped. Times are kept as typed (local Harare time). "Print period" opens a printable page for any dates (up to a year) with the payments due, totals still due and already paid per currency, and everything else on the calendar by day. New columns on `calendar_events`: `kind`, `amount`, `currency`, `is_paid`, `color`, `remind_minutes`, `reminded_at`.

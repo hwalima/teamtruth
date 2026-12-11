@@ -9,7 +9,7 @@ import { Textarea } from '@/components/ui/textarea';
 import GoogleMeetingModal from '@/pages/google-meetings/GoogleMeetingModal';
 import { router, useForm, usePage } from '@inertiajs/react';
 import jsPDF from 'jspdf';
-import { Banknote, Calendar as CalendarIcon, CalendarDays, Check, ChevronLeft, ChevronRight, Clock, Download, Plus, Printer, Sparkles, Video } from 'lucide-react';
+import { Banknote, Calendar as CalendarIcon, CalendarDays, Check, ChevronLeft, ChevronRight, Clock, Download, Plus, Printer, Repeat, Sparkles, Video } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { route } from 'ziggy-js';
@@ -48,6 +48,12 @@ interface CalendarEvent {
     currency?: string | null;
     is_paid?: boolean;
     remind_minutes?: number | null;
+    repeat?: string | null;
+    repeat_until?: string | null;
+    repeat_label?: string | null;
+    occurrence_date?: string;
+    series_start?: string;
+    series_end?: string;
     owner_name?: string | null;
     can_edit?: boolean;
 }
@@ -77,6 +83,14 @@ const REMINDER_OPTIONS: { value: string; label: string }[] = [
     { value: '1440', label: '1 day before' },
     { value: '2880', label: '2 days before' },
     { value: '10080', label: '1 week before' },
+];
+
+const REPEAT_OPTIONS: { value: string; label: string }[] = [
+    { value: 'none', label: 'Does not repeat' },
+    { value: 'daily', label: 'Every day' },
+    { value: 'weekly', label: 'Every week' },
+    { value: 'monthly', label: 'Every month' },
+    { value: 'yearly', label: 'Every year' },
 ];
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -149,6 +163,9 @@ export default function CalendarIndex() {
         is_paid: false,
         color: '',
         remind_minutes: 'none',
+        repeat: 'none',
+        repeat_until: '',
+        occurrence_date: '',
     };
     const {
         data: eventForm,
@@ -312,13 +329,17 @@ export default function CalendarIndex() {
             kind: event.kind ?? 'event',
             title: event.title,
             description: event.description ?? '',
-            start_at: event.start.slice(0, 16),
-            end_at: (event.end ?? event.start).slice(0, 16),
+            // A repeating event is edited as a whole, from its first repeat.
+            start_at: (event.series_start ?? event.start).slice(0, 16),
+            end_at: (event.series_end ?? event.end ?? event.start).slice(0, 16),
             amount: event.amount ?? '',
             currency: event.currency ?? (defaultCurrency as string),
             is_paid: Boolean(event.is_paid),
             color: event.custom_color ?? '',
             remind_minutes: event.remind_minutes === null || event.remind_minutes === undefined ? 'none' : String(event.remind_minutes),
+            repeat: event.repeat ?? 'none',
+            repeat_until: event.repeat_until ?? '',
+            occurrence_date: event.occurrence_date ?? '',
         });
         setShowModal(false);
         setShowCreateModal(true);
@@ -346,6 +367,8 @@ export default function CalendarIndex() {
             is_paid: payment && data.is_paid ? 1 : 0,
             color: data.color || null,
             remind_minutes: data.remind_minutes === 'none' ? null : Number(data.remind_minutes),
+            repeat_until: data.repeat === 'none' ? null : data.repeat_until || null,
+            occurrence_date: data.occurrence_date || null,
         }));
         const options = {
             preserveScroll: true,
@@ -453,6 +476,7 @@ export default function CalendarIndex() {
                 if (event.stage) details.push(`Stage: ${event.stage}`);
                 if (event.status) details.push(`Status: ${event.status}`);
                 if (category === 'payment') details.push(`Amount: ${formatAmount(event.amount, event.currency)}${event.is_paid ? ' (paid)' : ''}`);
+                if (event.repeat_label) details.push(`Repeats: ${event.repeat_label}`);
                 if (event.duration) details.push(`Duration: ${event.duration} min`);
                 if (details.length > 0) {
                     doc.setFont('helvetica', 'normal');
@@ -544,6 +568,7 @@ export default function CalendarIndex() {
                         {event.title}
                     </span>
                     <span className="block truncate text-xs text-gray-500 dark:text-gray-400">
+                        {event.repeat_label && <Repeat className="mr-1 inline size-3 align-[-1px]" aria-label={event.repeat_label} />}
                         {[category === 'task' ? t('Task due') : timeLabel(start), event.parent_name, category !== 'task' ? event.owner_name : null]
                             .filter(Boolean)
                             .join(' · ')}
@@ -1259,6 +1284,41 @@ export default function CalendarIndex() {
                             {eventErrors.description && <p className="text-destructive text-sm">{eventErrors.description}</p>}
                         </div>
 
+                        <div className={`grid grid-cols-1 gap-3 ${eventForm.repeat !== 'none' ? 'sm:grid-cols-2' : ''}`}>
+                            <div className="space-y-2">
+                                <Label htmlFor="calendar-event-repeat">{t('Repeats')}</Label>
+                                <Select value={eventForm.repeat} onValueChange={(value) => setEventForm('repeat', value)}>
+                                    <SelectTrigger id="calendar-event-repeat">
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {REPEAT_OPTIONS.map((option) => (
+                                            <SelectItem key={option.value} value={option.value}>
+                                                {t(option.label)}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                                {eventErrors.repeat && <p className="text-destructive text-sm">{eventErrors.repeat}</p>}
+                            </div>
+                            {eventForm.repeat !== 'none' && (
+                                <div className="space-y-2">
+                                    <Label htmlFor="calendar-event-repeat-until">{t('Until (leave empty for no end)')}</Label>
+                                    <Input
+                                        id="calendar-event-repeat-until"
+                                        type="date"
+                                        value={eventForm.repeat_until}
+                                        min={eventForm.start_at.slice(0, 10)}
+                                        onChange={(e) => setEventForm('repeat_until', e.target.value)}
+                                    />
+                                    {eventErrors.repeat_until && <p className="text-destructive text-sm">{eventErrors.repeat_until}</p>}
+                                </div>
+                            )}
+                        </div>
+                        {editingId && eventForm.repeat !== 'none' && (
+                            <p className="-mt-2 text-xs text-gray-500">{t('Changes here apply to every repeat. The dates above are the first one.')}</p>
+                        )}
+
                         <div className="space-y-2">
                             <Label htmlFor="calendar-event-reminder">{t('Email me a reminder')}</Label>
                             <Select value={eventForm.remind_minutes} onValueChange={(value) => setEventForm('remind_minutes', value)}>
@@ -1322,7 +1382,11 @@ export default function CalendarIndex() {
                                     onChange={(e) => setEventForm('is_paid', e.target.checked)}
                                     className="size-4 accent-emerald-600"
                                 />
-                                {t('Paid (no longer counted as due, no reminder sent)')}
+                                {eventForm.repeat !== 'none' && eventForm.occurrence_date
+                                    ? t('The {{date}} payment is paid (the other repeats stay due)', {
+                                          date: new Date(`${eventForm.occurrence_date}T00:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }),
+                                      })
+                                    : t('Paid (no longer counted as due, no reminder sent)')}
                             </label>
                         )}
 

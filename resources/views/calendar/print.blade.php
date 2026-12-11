@@ -93,6 +93,7 @@
                         <td style="width: 110px" class="muted">{{ $event->start_at->format('H:i') }}@if ($event->end_at && $event->end_at->ne($event->start_at)) – {{ $event->end_at->isSameDay($event->start_at) ? $event->end_at->format('H:i') : $event->end_at->format('j M H:i') }}@endif</td>
                         <td><span class="swatch" style="background: {{ $event->displayColour() }}"></span>{{ $event->title }}
                             @if ($event->isPayment())<span class="tag {{ $event->is_paid ? 'paid' : 'due' }}">{{ $event->is_paid ? 'Paid' : 'Payment due' }}</span>@endif
+                            @if ($event->repeatLabel())<span class="muted"> · {{ $event->repeatLabel() }}</span>@endif
                             @if ($event->description)<div class="muted">{{ \Illuminate\Support\Str::limit(strip_tags($event->description), 200) }}</div>@endif
                         </td>
                         <td style="width: 160px" class="muted">{{ $event->creator?->name }}</td>

@@ -160,9 +160,13 @@ class CalendarController extends Controller
             // Skip if GoogleMeeting model doesn't exist
         }
 
+        // Repeating events are listed from a year back to two years ahead.
+        $windowFrom = now()->subYear()->startOfMonth();
+        $windowTo = now()->addYears(2)->endOfMonth();
         $calendarEvents = CalendarEvent::with('creator:id,name')
             ->where('workspace_id', $workspace->id)
             ->get()
+            ->flatMap(fn (CalendarEvent $event) => $event->repeats() ? $event->occurrencesBetween($windowFrom, $windowTo) : [$event])
             ->map(fn (CalendarEvent $event) => $this->eventPayload($event, $user));
         $events = $events->merge($calendarEvents);
 
@@ -216,12 +220,27 @@ class CalendarController extends Controller
         $this->authorizeOwnEvent($event, $user);
 
         $data = $this->validatedEvent($request);
-        $data['is_paid'] = $data['kind'] === CalendarEvent::KIND_PAYMENT && $request->boolean('is_paid');
-        // A new time or reminder setting means the reminder should go again.
-        if ($event->start_at?->ne($data['start_at']) || $event->remind_minutes !== $data['remind_minutes']) {
-            $data['reminded_at'] = null;
+        $payment = $data['kind'] === CalendarEvent::KIND_PAYMENT;
+        if ($data['repeat']) {
+            // A repeating payment is marked paid one repeat at a time.
+            $data['is_paid'] = false;
+            $date = $request->validate(['occurrence_date' => ['nullable', 'date_format:Y-m-d']])['occurrence_date'] ?? null;
+            if ($payment && $date && $event->repeat === $data['repeat']) {
+                $event->setPaidOn($date, $request->boolean('is_paid'));
+            }
+            if (! $payment) {
+                $event->paid_dates = null;
+            }
+        } else {
+            $data['is_paid'] = $payment && $request->boolean('is_paid');
+            $event->paid_dates = null;
         }
-        $event->update($data);
+        // A new time, reminder or repeat setting means the reminders start again.
+        if ($event->start_at?->ne($data['start_at']) || $event->remind_minutes !== $data['remind_minutes'] || $event->repeat !== $data['repeat']) {
+            $data['reminded_at'] = null;
+            $data['reminded_for'] = null;
+        }
+        $event->fill($data)->save();
 
         return redirect()->route('task-calendar.index')->with('success', __('Calendar event updated.'));
     }
@@ -260,9 +279,13 @@ class CalendarController extends Controller
         $events = CalendarEvent::with('creator:id,name')
             ->where('workspace_id', $workspace->id)
             ->where('start_at', '<=', $to)
-            ->where('end_at', '>=', $from)
-            ->orderBy('start_at')
-            ->get();
+            ->where(fn ($q) => $q->where('end_at', '>=', $from)
+                ->orWhere(fn ($r) => $r->whereNotNull('repeat')
+                    ->where(fn ($u) => $u->whereNull('repeat_until')->orWhere('repeat_until', '>=', $from->toDateString()))))
+            ->get()
+            ->flatMap(fn (CalendarEvent $event) => $event->occurrencesBetween($from, $to))
+            ->sortBy(fn (CalendarEvent $event) => $event->start_at->timestamp)
+            ->values();
 
         $payments = $events->filter(fn (CalendarEvent $event) => $event->isPayment());
         $totals = $payments->groupBy(fn (CalendarEvent $event) => $event->currency ?: '')
@@ -296,7 +319,10 @@ class CalendarController extends Controller
             'currency' => ['nullable', 'string', 'size:3', 'alpha'],
             'color' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
             'remind_minutes' => ['nullable', 'integer', 'in:'.implode(',', CalendarEvent::REMINDERS)],
+            'repeat' => ['nullable', 'in:none,'.implode(',', array_keys(CalendarEvent::REPEATS))],
+            'repeat_until' => ['nullable', 'date', 'after_or_equal:'.substr((string) $request->input('start_at'), 0, 10)],
         ]);
+        $repeat = ($validated['repeat'] ?? 'none') === 'none' ? null : $validated['repeat'];
 
         $kind = $validated['kind'] ?? CalendarEvent::KIND_EVENT;
         $payment = $kind === CalendarEvent::KIND_PAYMENT;
@@ -312,6 +338,8 @@ class CalendarController extends Controller
             'currency' => $payment ? strtoupper($validated['currency'] ?? '') ?: null : null,
             'color' => isset($validated['color']) ? strtolower($validated['color']) : null,
             'remind_minutes' => isset($validated['remind_minutes']) ? (int) $validated['remind_minutes'] : null,
+            'repeat' => $repeat,
+            'repeat_until' => $repeat && ! empty($validated['repeat_until']) ? Carbon::parse($validated['repeat_until'])->toDateString() : null,
         ];
     }
 
@@ -329,9 +357,10 @@ class CalendarController extends Controller
     private function eventPayload(CalendarEvent $event, User $user): array
     {
         $colour = $event->displayColour();
+        $series = $event->relationLoaded('series') ? $event->getRelation('series') : $event;
 
         return [
-            'id' => 'calendar-event-'.$event->id,
+            'id' => 'calendar-event-'.$event->id.($event->repeats() ? '-'.$event->start_at->format('Ymd') : ''),
             'event_id' => $event->id,
             'title' => $event->title,
             // Wall-clock time as it was typed, read by the browser as local time.
@@ -348,6 +377,13 @@ class CalendarController extends Controller
             'currency' => $event->currency,
             'is_paid' => (bool) $event->is_paid,
             'remind_minutes' => $event->remind_minutes,
+            'repeat' => $event->repeat,
+            'repeat_until' => $event->repeat_until?->toDateString(),
+            'repeat_label' => $event->repeatLabel(),
+            'occurrence_date' => $event->start_at->toDateString(),
+            // The first repeat's dates, which the edit form changes.
+            'series_start' => $series->start_at->format('Y-m-d\TH:i:s'),
+            'series_end' => ($series->end_at ?? $series->start_at)->format('Y-m-d\TH:i:s'),
             'owner_name' => $event->creator?->name,
             'can_edit' => $event->canBeChangedBy($user),
         ];

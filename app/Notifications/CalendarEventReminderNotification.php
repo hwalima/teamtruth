@@ -34,6 +34,9 @@ class CalendarEventReminderNotification extends Notification
         if ($event->isPayment() && $event->amount !== null) {
             $mail->line('Amount: '.$this->amount());
         }
+        if ($event->repeatLabel()) {
+            $mail->line('Repeats: '.$event->repeatLabel().'.');
+        }
         if ($event->description) {
             $mail->line(strip_tags($event->description));
         }

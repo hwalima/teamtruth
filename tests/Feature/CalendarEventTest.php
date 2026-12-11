@@ -183,3 +183,64 @@ test('reminders are emailed to the owner once, when their time comes', function 
     });
     expect($due->refresh()->reminded_at)->not->toBeNull();
 });
+
+test('a monthly payment repeats until its end date, keeps month ends and is paid one month at a time', function () {
+    [$workspace, $owner] = calendarWorkspace();
+
+    $this->actingAs($owner)->post(route('task-calendar.events.store'), [
+        'kind' => 'payment', 'title' => 'Sample rent', 'start_at' => '2026-01-31T09:00', 'amount' => 100, 'currency' => 'USD',
+        'repeat' => 'monthly', 'repeat_until' => '2026-05-15',
+    ])->assertSessionHasNoErrors();
+    $event = CalendarEvent::query()->firstOrFail();
+    expect($event->repeat)->toBe('monthly')->and($event->repeat_until->toDateString())->toBe('2026-05-15');
+
+    $this->actingAs($owner)->get(route('task-calendar.index'))
+        ->assertInertia(fn ($page) => $page->where('events', function ($events) use ($event) {
+            $repeats = collect($events)->where('event_id', $event->id);
+
+            return $repeats->pluck('start')->all() === ['2026-01-31T09:00:00', '2026-02-28T09:00:00', '2026-03-31T09:00:00', '2026-04-30T09:00:00']
+                && $repeats->pluck('id')->unique()->count() === 4
+                && $repeats->every(fn ($e) => $e['series_start'] === '2026-01-31T09:00:00' && $e['repeat_label'] === 'Every month until 15 May 2026');
+        }));
+
+    // Marking the March repeat paid leaves the others due.
+    $this->actingAs($owner)->put(route('task-calendar.events.update', $event), [
+        'kind' => 'payment', 'title' => 'Sample rent', 'start_at' => '2026-01-31T09:00', 'amount' => 100, 'currency' => 'USD',
+        'repeat' => 'monthly', 'repeat_until' => '2026-05-15', 'is_paid' => 1, 'occurrence_date' => '2026-03-31',
+    ])->assertSessionHasNoErrors();
+    expect($event->refresh()->paid_dates)->toBe(['2026-03-31'])->and($event->is_paid)->toBeFalse();
+
+    $this->actingAs($owner)->get(route('task-calendar.print', ['from' => '2026-01-01', 'to' => '2026-06-30']))
+        ->assertOk()
+        ->assertSee('USD 300.00')
+        ->assertSee('USD 100.00 already paid')
+        ->assertSee('Every month until 15 May 2026');
+
+    $this->actingAs($owner)->post(route('task-calendar.events.store'), [
+        'title' => 'Bad end', 'start_at' => '2026-03-10T09:00', 'repeat' => 'weekly', 'repeat_until' => '2026-03-01',
+    ])->assertSessionHasErrors('repeat_until');
+});
+
+test('a repeating event emails a reminder for each repeat, but not for a repeat already paid', function () {
+    Notification::fake();
+    [$workspace, $owner] = calendarWorkspace();
+    $now = CalendarEvent::wallClockNow();
+    $first = $now->copy()->subDays(7)->addHours(20);
+    $base = ['workspace_id' => $workspace->id, 'user_id' => $owner->id, 'start_at' => $first, 'end_at' => $first, 'remind_minutes' => 1440, 'repeat' => 'weekly'];
+
+    $weekly = CalendarEvent::create([...$base, 'title' => 'Sample weekly meeting']);
+    CalendarEvent::create([...$base, 'kind' => 'payment', 'title' => 'Sample weekly wages', 'amount' => 10, 'currency' => 'USD',
+        'paid_dates' => [$first->copy()->addWeek()->toDateString()]]);
+
+    $this->artisan('calendar:send-reminders')->assertSuccessful();
+    $this->artisan('calendar:send-reminders')->assertSuccessful();
+    Notification::assertSentToTimes($owner, CalendarEventReminderNotification::class, 1);
+    Notification::assertSentTo($owner, CalendarEventReminderNotification::class,
+        fn ($notification) => $notification->event->title === 'Sample weekly meeting' && $notification->event->start_at->eq($first->copy()->addWeek()));
+    expect($weekly->refresh()->reminded_for->eq($first->copy()->addWeek()))->toBeTrue();
+
+    // A week later the next repeat of both is reminded.
+    $this->travel(7)->days();
+    $this->artisan('calendar:send-reminders')->assertSuccessful();
+    Notification::assertSentToTimes($owner, CalendarEventReminderNotification::class, 3);
+});

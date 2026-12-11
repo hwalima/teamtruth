@@ -1,7 +1,7 @@
 import { DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { useTranslation } from 'react-i18next';
-import { Calendar, CheckSquare, Clock, Flag, Layers, FileText, Link, Copy, FolderOpen, TrendingUp, Video, Banknote, Bell, Pencil, Trash2, User } from 'lucide-react';
+import { Calendar, CheckSquare, Clock, Flag, Layers, FileText, Link, Copy, FolderOpen, TrendingUp, Video, Banknote, Bell, Pencil, Repeat, Trash2, User } from 'lucide-react';
 import { toast } from '@/components/custom-toast';
 
 interface CalendarEventViewProps {
@@ -205,6 +205,16 @@ export default function CalendarEventView({ event, onEdit, onDelete }: CalendarE
                             <div className="min-w-0">
                                 <p className="text-[10px] text-gray-500 uppercase tracking-wider font-medium">{t('Added by')}</p>
                                 <p className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate">{event.owner_name}</p>
+                            </div>
+                        </div>
+                    )}
+
+                    {isCalendarEvent && event.repeat_label && (
+                        <div className="flex items-center gap-2.5 p-2.5 rounded-lg bg-gray-50 dark:bg-gray-900">
+                            <Repeat className="w-4 h-4 text-gray-400 shrink-0" />
+                            <div>
+                                <p className="text-[10px] text-gray-500 uppercase tracking-wider font-medium">{t('Repeats')}</p>
+                                <p className="text-sm font-medium text-gray-900 dark:text-gray-100">{event.repeat_label}</p>
                             </div>
                         </div>
                     )}
