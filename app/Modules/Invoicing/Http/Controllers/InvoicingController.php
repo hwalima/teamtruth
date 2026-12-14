@@ -10,6 +10,7 @@ use App\Modules\Accounting\Models\AccountingJournal;
 use App\Modules\Accounting\Services\ProjectFinanceService;
 use App\Modules\Core\Services\CompanyContext;
 use App\Modules\Core\Services\DocumentRenderer;
+use App\Modules\Core\Services\ListExporter;
 use App\Modules\Inventory\Models\InventoryProduct;
 use App\Modules\Invoicing\Events\InvoiceCancelled;
 use App\Modules\Invoicing\Http\Requests\StoreInvoiceRequest;
@@ -22,6 +23,7 @@ use App\Modules\Invoicing\Services\CustomerResolver;
 use App\Modules\Invoicing\Services\InvoicingService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -35,43 +37,20 @@ class InvoicingController extends Controller
     {
         $company = app(CompanyContext::class)->requireActiveCompany();
 
-        $query = Invoice::query()
-            ->where('company_id', $company->id)
+        $query = $this->invoiceQuery($request, $company->id)
             ->with(['customer', 'lines'])
             ->withSum('payments as paid_amount_sum', 'base_amount');
 
-        // Filters
-        if ($request->filled('search')) {
-            $search = $request->search;
-            $query->where(function ($q) use ($search) {
-                $q->where('document_number', 'like', "%{$search}%")
-                    ->orWhereHas('customer', fn ($q) => $q->where('name', 'like', "%{$search}%"));
-            });
-        }
-
+        // Tab counts follow every filter except the status itself.
+        $statusCounts = $this->invoiceQuery($request, $company->id)
+            ->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status');
         if ($request->filled('status')) {
             $query->where('status', $request->status);
         }
 
-        if ($request->filled('customer_id')) {
-            $query->where('customer_id', $request->customer_id);
-        }
-
-        if ($request->filled('date_from')) {
-            $query->whereDate('invoice_date', '>=', $request->date_from);
-        }
-
-        if ($request->filled('date_to')) {
-            $query->whereDate('invoice_date', '<=', $request->date_to);
-        }
-
-        if ($request->filled('type')) {
-            $query->where('type', $request->type);
-        }
-
         // Sorting
         $sortBy = $request->get('sort_by', 'invoice_date');
-        $sortOrder = $request->get('sort_order', 'desc');
+        $sortOrder = $request->get('sort_order') === 'asc' ? 'asc' : 'desc';
         $allowedSorts = ['document_number', 'invoice_date', 'due_date', 'total_amount', 'status', 'created_at'];
         if (! in_array($sortBy, $allowedSorts)) {
             $sortBy = 'invoice_date';
@@ -113,10 +92,80 @@ class InvoicingController extends Controller
                 'invoice' => 'Invoice',
                 'proforma' => 'Proforma',
             ],
+            'statusCounts' => $statusCounts,
         ]);
     }
 
-    public function create(): Response
+    public function export(Request $request, string $format, ListExporter $exporter)
+    {
+        $this->authorizeErpPermission('erp.invoicing.view');
+        $company = app(CompanyContext::class)->requireActiveCompany();
+
+        $invoices = $this->invoiceQuery($request, $company->id)
+            ->when($request->filled('status'), fn ($q) => $q->where('status', $request->status))
+            ->with('customer:id,code,name')
+            ->orderByDesc('invoice_date')->orderByDesc('id')
+            ->limit(5000)->get();
+
+        $totals = $invoices->whereNotIn('status', ['cancelled'])->groupBy('currency_code')
+            ->map(fn ($group, $currency) => $currency.' '.number_format((float) $group->sum('balance_due'), 2));
+
+        return $exporter->download(
+            $company,
+            $format,
+            'Invoices',
+            ['Number', 'Type', 'Customer', 'Date', 'Due', 'Status', 'Currency', 'Total', 'Paid', 'Balance'],
+            $invoices->map(fn (Invoice $invoice) => [
+                $invoice->document_number,
+                $invoice->type === 'proforma' ? 'Proforma' : 'Invoice',
+                $invoice->customer?->name,
+                ListExporter::date($invoice->invoice_date),
+                ListExporter::date($invoice->due_date),
+                Str::headline($invoice->status),
+                $invoice->currency_code,
+                number_format((float) $invoice->total_amount, 2, '.', ''),
+                number_format((float) $invoice->paid_amount, 2, '.', ''),
+                number_format((float) $invoice->balance_due, 2, '.', ''),
+            ])->all(),
+            subtitle: implode(' · ', array_filter([
+                $request->filled('status') ? Str::headline($request->status).' invoices' : 'All invoices',
+                $request->filled('search') ? 'Matching "'.$request->search.'"' : null,
+                $request->filled('date_from') ? 'From '.ListExporter::date($request->date_from) : null,
+                $request->filled('date_to') ? 'To '.ListExporter::date($request->date_to) : null,
+            ])),
+            numericColumns: [7, 8, 9],
+            stats: ['Invoices' => number_format($invoices->count()), 'Still owed' => $totals->implode(' · ') ?: '0.00'],
+            landscape: true,
+            emptyMessage: 'No invoices match these filters.',
+        );
+    }
+
+    /** Invoices narrowed by every list filter except status. */
+    private function invoiceQuery(Request $request, int $companyId)
+    {
+        $request->validate([
+            'search' => ['nullable', 'string', 'max:120'],
+            'status' => ['nullable', 'string', 'max:30'],
+            'customer_id' => ['nullable', 'integer'],
+            'date_from' => ['nullable', 'date'],
+            'date_to' => ['nullable', 'date'],
+            'type' => ['nullable', 'in:invoice,proforma'],
+        ]);
+
+        return Invoice::query()
+            ->where('company_id', $companyId)
+            ->when($request->filled('search'), function ($query) use ($request) {
+                $term = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], (string) $request->search).'%';
+                $query->where(fn ($q) => $q->where('document_number', 'like', $term)
+                    ->orWhereHas('customer', fn ($c) => $c->where('name', 'like', $term)));
+            })
+            ->when($request->filled('customer_id'), fn ($q) => $q->where('customer_id', $request->customer_id))
+            ->when($request->filled('date_from'), fn ($q) => $q->whereDate('invoice_date', '>=', $request->date_from))
+            ->when($request->filled('date_to'), fn ($q) => $q->whereDate('invoice_date', '<=', $request->date_to))
+            ->when($request->filled('type'), fn ($q) => $q->where('type', $request->type));
+    }
+
+    public function create(Request $request): Response
     {
         $company = app(CompanyContext::class)->requireActiveCompany();
 
@@ -164,6 +213,8 @@ class InvoicingController extends Controller
             'accounts' => $accounts,
             'journals' => $journals,
             'currencies' => $currencies,
+            // "New invoice" from the customer list opens with that customer chosen.
+            'customerId' => $customers->firstWhere('id', (int) $request->query('customer_id'))?->id,
         ]);
     }
 

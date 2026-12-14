@@ -517,7 +517,7 @@ For each subsidiary, collect before go-live:
 
 ## 14. Progress Tracker
 
-_Last reviewed: 14 December 2026. 488 automated tests pass._
+_Last reviewed: 14 December 2026. 493 automated tests pass._
 
 Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not started
 
@@ -599,6 +599,7 @@ Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not 
   - [x] Low stock on the ERP home, from a reorder level per product (14 Dec 2026)
   - [x] Clean up records: merge duplicate vendors and customers, and a list of odd records to check (14 Dec 2026)
   - [x] Accounting split into overview, journal entries, chart of accounts, journals and fiscal years pages (14 Dec 2026)
+  - [x] Customer and invoice lists: status tabs, icon actions, PDF and Excel export; Excel on vendors (14 Dec 2026)
   - [x] Sales: leads, opportunities, quotations with approval, sales orders, delivery from stock, invoice from what was delivered
     - [x] Quotations: list with search and status tabs, multi-line quotation form with live totals, quotation page, branded PDF, email to the customer
     - [x] Quotation actions: edit a draft, duplicate, cancel (withdraws a pending approval), delete (only quotations with no approval or order history), with buttons on the list and the quotation page
@@ -677,7 +678,7 @@ Found while reviewing the code on 22 November 2026, most valuable first.
 - **Protected file downloads.** Serve HR and finance attachments only through authorised, expiring links.
 
 **Usability**
-- **Consistent list pages.** Search as you type is now on every list. Next, give every list the same pieces the vendor list has: tabs for status, icon actions, a PDF and Excel export, and readable dates.
+- **Consistent list pages.** Search as you type is now on every list. Customers, invoices, vendors, journal entries and the chart of accounts now share one kit (`list-tools.tsx` plus `ListExporter`): tabs for status with counts, icon actions, a PDF and Excel export of what is filtered, and readable dates. Next, the same for credit notes, receipts, products, purchase orders, sales and the HR lists.
 - ~~**Accounting screens.**~~ Split 14 Dec 2026. `/erp/accounting` is now an overview: totals, links to each page, the latest entries, and the trial balance, profit and loss and general ledger. **Journal entries** (`/erp/accounting/entries`) is a list with tabs (All, Posted, Reversed, Reversals), search, journal and date filters, and PDF and Excel export. Each entry has its own page with its lines, where it came from, and a dated *Post reversal*. *New entry* is its own page and shows whether debits equal credits before posting. **Chart of accounts** (`/erp/accounting/accounts`) lists accounts with their balance (normal side positive), tabs for active and inactive, a type filter, export, and view, edit and deactivate buttons. An account's page shows its sub-accounts and latest postings. The edit page fixes the type once the account has postings or sub-accounts, and refuses a parent that is one of its own sub-accounts. **Journals** and **Fiscal years** have their own pages, and a journal can now be deactivated. Invoice and credit-note "Journal" links open the entry itself. The PDF and Excel export is shared (`App\Modules\Core\Services\ListExporter`, `resources/js/components/erp/list-tools.tsx`) so the other lists can use it.
 - ~~**Dashboard.**~~ Done. The ERP home shows cash in the bank, owed by customers, owed to vendors and pending work by role (30 Nov 2026), and low stock (14 Dec 2026): each product has an optional *Reorder level* (product form, *Stock* card); when the quantity on hand in the company's own stores is at or below it, the product counts as low. The *Low stock* tile (Procurement & Stores, for anyone who can see inventory) shows how many, out of how many products are watched, and opens the products list filtered to *Low stock*, where each such row says "Low · reorder at n". Services and inactive products are never counted. Logic in `App\Modules\Inventory\Services\LowStockService`.
 - ~~**Clean-up of imported data.**~~ Built 14 Dec 2026: *Clean up records* (button on Data import, and *Duplicates* on the vendor list; `/erp/data-import/cleanup`), for vendors (needs `erp.purchase.manage`) and customers (needs `erp.invoicing.manage`). **Possible duplicates** groups records with the same name once legal endings and punctuation are ignored ("Sample Hardware (Pvt) Ltd" = "SAMPLE HARDWARE"), the same tax number, or the same email, with how many documents use each; the most used is offered as the one to keep. Merging moves every document that points at the others to the one kept (the links are read from the database's foreign keys, so new tables are covered), points import ids at it so a re-import updates it, fills its empty contact details from the others, then deletes them; a vendor's monthly ratings for the merged ones are dropped and rebuilt by Refresh. A merge that would put two of the same vendor on one RFQ is refused and changes nothing. Each merge is in the audit log. **To check** lists placeholder names ("Test", "Cash", "N/A"), names that are numbers or emails, extra spaces, broken emails, and an email shared with a differently named record. Logic in `App\Modules\DataImport\Services\RecordCleanupService`.
@@ -705,6 +706,8 @@ Found while reviewing the code on 22 November 2026, most valuable first.
 ---
 
 ## 18. Change log
+
+- **14 Dec 2026 — Customer and invoice lists match the vendor list.** The customer list is now a table with Active, Inactive and All tabs, what each customer owes (open invoices less unused credit notes, in two queries rather than one per row), a red mark when they are over their credit limit, icon actions (view, edit, new invoice, deactivate, delete) and links to Import and Duplicates. "New invoice" opens with that customer already chosen. The invoice list gains status tabs with counts that follow the other filters, replacing the status drop-down. Customers and invoices export to PDF or Excel; the vendor list gains Excel next to its PDF. Five new tests.
 
 - **14 Dec 2026 — Accounting pages.** The single long Accounting page is now an overview plus separate pages for journal entries (list, view, new), the chart of accounts (list, view, add, edit), journals and fiscal years. Lists export to PDF and Excel. Details in §16.
 - **14 Dec 2026 — Clean up records.** New page to merge duplicate vendors and customers (same name ignoring Ltd/(Pvt)/punctuation, same tax number or same email) and to review odd records. Merging moves all their documents to the one kept and deletes the rest; it cannot be undone. Details in §16.

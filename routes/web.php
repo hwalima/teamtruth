@@ -111,10 +111,10 @@ use App\Http\Middleware\RetireLegacyInvoicing;
 use App\Http\Middleware\VerifyCsrfToken;
 use App\Modules\Accounting\Http\Controllers\AccountController;
 use App\Modules\Accounting\Http\Controllers\AccountingController;
-use App\Modules\Accounting\Http\Controllers\JournalEntryController;
 use App\Modules\Accounting\Http\Controllers\AccountingReportExportController;
 use App\Modules\Accounting\Http\Controllers\FinancialReportController;
 use App\Modules\Accounting\Http\Controllers\FixedAssetController;
+use App\Modules\Accounting\Http\Controllers\JournalEntryController;
 use App\Modules\Accounting\Http\Controllers\ProjectFinanceController;
 use App\Modules\Banking\Http\Controllers\BankingController;
 use App\Modules\Banking\Http\Controllers\BankingDashboardController;
@@ -450,6 +450,9 @@ Route::middleware(['auth', 'verified'])->prefix('erp')->name('erp.')->group(func
         Route::get('purchase/vendors/export.pdf', [VendorController::class, 'pdf'])
             ->middleware('erp.permission:erp.purchase.view')
             ->name('purchase.vendors.pdf');
+        Route::get('purchase/vendors/export.xlsx', [VendorController::class, 'excel'])
+            ->middleware('erp.permission:erp.purchase.view')
+            ->name('purchase.vendors.excel');
         Route::post('purchase/vendors', [VendorController::class, 'store'])
             ->middleware('erp.permission:erp.purchase.manage')
             ->name('purchase.vendors.store');
@@ -698,6 +701,10 @@ Route::middleware(['auth', 'verified'])->prefix('erp')->name('erp.')->group(func
             Route::get('/', [InvoicingController::class, 'index'])
                 ->middleware('erp.permission:erp.invoicing.view')
                 ->name('index');
+            Route::get('export/{format}', [InvoicingController::class, 'export'])
+                ->whereIn('format', ['pdf', 'xlsx'])
+                ->middleware('erp.permission:erp.invoicing.view')
+                ->name('export');
             Route::get('create', [InvoicingController::class, 'create'])
                 ->middleware('erp.permission:erp.invoicing.manage')
                 ->name('create');
@@ -807,6 +814,13 @@ Route::middleware(['auth', 'verified'])->prefix('erp')->name('erp.')->group(func
                 Route::get('/', [CustomerController::class, 'index'])
                     ->middleware('erp.permission:erp.invoicing.view')
                     ->name('index');
+                Route::get('export/{format}', [CustomerController::class, 'export'])
+                    ->whereIn('format', ['pdf', 'xlsx'])
+                    ->middleware('erp.permission:erp.invoicing.view')
+                    ->name('export');
+                Route::post('{customer}/toggle', [CustomerController::class, 'toggle'])
+                    ->middleware('erp.permission:erp.invoicing.manage')
+                    ->name('toggle');
                 Route::get('create', [CustomerController::class, 'create'])
                     ->middleware('erp.permission:erp.invoicing.manage')
                     ->name('create');

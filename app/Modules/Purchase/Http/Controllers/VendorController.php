@@ -7,6 +7,7 @@ use App\Models\Currency;
 use App\Modules\Core\Services\AuditLogService;
 use App\Modules\Core\Services\CompanyContext;
 use App\Modules\Core\Services\DocumentRenderer;
+use App\Modules\Core\Services\ListExporter;
 use App\Modules\Purchase\Models\PurchaseBill;
 use App\Modules\Purchase\Models\PurchaseOrder;
 use App\Modules\Purchase\Models\PurchasePayment;
@@ -92,6 +93,43 @@ class VendorController extends Controller
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => 'attachment; filename="'.Str::slug('vendors-'.$company->code.'-'.now()->format('Y-m-d')).'.pdf"',
         ]);
+    }
+
+    /** The same list as a spreadsheet, one row per vendor and currency owed. */
+    public function excel(Request $request, ListExporter $exporter)
+    {
+        $this->authorizeErpPermission('erp.purchase.view');
+        $company = app(CompanyContext::class)->requireActiveCompany();
+        [$search, $status] = $this->filters($request);
+
+        $vendors = $this->filtered($search, $status)->limit(5000)->get();
+        $owed = $this->owed($vendors->modelKeys());
+
+        return $exporter->download(
+            $company,
+            'xlsx',
+            'Vendors',
+            ['Code', 'Vendor', 'Tax number', 'Email', 'Phone', 'Terms (days)', 'Currency', 'Owed', 'Status', 'Added'],
+            $vendors->map(fn (PurchaseVendor $vendor) => [
+                $vendor->code,
+                $vendor->name,
+                $vendor->tax_no,
+                $vendor->email,
+                $vendor->phone,
+                $vendor->payment_terms_days,
+                $vendor->currency_code,
+                collect($owed[$vendor->id] ?? [])
+                    ->map(fn ($amount, $currency) => $currency.' '.number_format((float) $amount, 2, '.', ''))
+                    ->implode('; '),
+                $vendor->is_active ? 'Active' : 'Inactive',
+                ListExporter::date($vendor->created_at),
+            ])->all(),
+            subtitle: implode(' · ', array_filter([
+                ['active' => 'Active vendors', 'inactive' => 'Inactive vendors', 'all' => 'All vendors'][$status],
+                $search !== '' ? 'Matching "'.$search.'"' : null,
+            ])),
+            numericColumns: [5],
+        );
     }
 
     public function show(PurchaseVendor $vendor): Response

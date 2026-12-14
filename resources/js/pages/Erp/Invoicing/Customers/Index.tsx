@@ -1,6 +1,21 @@
+import {
+    ExportButtons,
+    ListPager,
+    ListTable,
+    SearchBox,
+    StatusTabs,
+    cleanQuery,
+    readableDate,
+    thClass,
+    theadClass,
+    visitList,
+    type PaginatedList,
+} from '@/components/erp/list-tools';
+import { ActionButton } from '@/components/erp/record-actions';
 import { useLiveSearch } from '@/hooks/use-live-search';
-import { router, useForm } from '@inertiajs/react';
-import type { FormEvent } from 'react';
+import { Link, router } from '@inertiajs/react';
+import { Copy, Eye, FilePlus2, Pencil, Plus, Power, RotateCcw, Trash2, Upload } from 'lucide-react';
+import { useState } from 'react';
 import { route } from 'ziggy-js';
 
 type Customer = {
@@ -13,220 +28,181 @@ type Customer = {
     currency_code: string;
     is_active: boolean;
     credit_limit: string;
+    created_at: string;
     payment_term: { id: number; name: string; net_days: number } | null;
-    outstanding_balance: string;
-    is_over_credit_limit: boolean;
+    outstanding: string;
+    over_limit: boolean;
 };
-type PaymentTerm = { id: number; name: string; net_days: number };
+type Filters = { search: string; status: 'active' | 'inactive' | 'all' };
 type Props = {
     company: { id: number; code: string; name: string; default_currency: string };
-    customers: {
-        data: Customer[];
-        current_page: number;
-        last_page: number;
-        per_page: number;
-        total: number;
-    };
-    filters: { search?: string; is_active?: string };
+    customers: PaginatedList<Customer>;
+    filters: Filters;
+    counts: { active: number; inactive: number };
+    canManage: boolean;
 };
 
-const formatCurrency = (currency: string, amount: string) => {
-    return `${currency} ${Number(amount).toLocaleString(undefined, { minimumFractionDigits: 2 })}`;
-};
+const money = (currency: string, amount: string) =>
+    `${currency} ${Number(amount).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const outlineButton =
+    'border-border/70 bg-background/40 hover:bg-primary/10 inline-flex min-h-10 items-center gap-2 rounded-xl border px-4 text-sm font-medium transition-colors';
 
-export default function CustomersIndex(props: Props) {
-    const filterForm = useForm({
-        search: props.filters.search ?? '',
-        is_active: props.filters.is_active ?? '',
-    });
-    const filterErrors = filterForm.errors as Record<string, string>;
+export default function CustomersIndex({ company, customers, filters, counts, canManage }: Props) {
+    const [search, setSearch] = useState(filters.search);
+    const go = (changes: Partial<Filters> & { page?: number }) =>
+        visitList(route('erp.invoicing.customers.index'), { ...filters, search, page: undefined, ...changes });
+    useLiveSearch(search, () => go({ search }));
 
-    useLiveSearch(filterForm.data.search, () => submitFilters());
-    const submitFilters = (event?: FormEvent<HTMLFormElement>) => {
-        event?.preventDefault();
-        const params: Record<string, string | undefined> = {};
-        Object.entries(filterForm.data).forEach(([key, value]) => {
-            if (value !== '' && value !== undefined) {
-                params[key] = value;
-            }
-        });
-        router.get(route('erp.invoicing.customers.index'), params, { preserveState: true, preserveScroll: true });
+    const toggle = (customer: Customer) => {
+        const message = customer.is_active
+            ? `Deactivate ${customer.name}? Their invoices stay; they are no longer offered on new ones.`
+            : `Reactivate ${customer.name}?`;
+        if (window.confirm(message)) router.post(route('erp.invoicing.customers.toggle', customer.id), {}, { preserveScroll: true });
     };
-
-    const clearFilters = () => {
-        filterForm.reset('search', 'is_active');
-        router.get(route('erp.invoicing.customers.index'), {}, { preserveState: true, preserveScroll: true });
-    };
-
-    const deleteCustomer = (id: number) => {
-        if (window.confirm('Delete this customer? This action cannot be undone.')) {
-            router.delete(route('erp.invoicing.customers.destroy', id), {
-                onSuccess: () => router.visit(route('erp.invoicing.customers.index')),
-            });
+    const remove = (customer: Customer) => {
+        if (window.confirm(`Delete ${customer.name}? Only customers with no invoices or credit notes can be deleted.`)) {
+            router.delete(route('erp.invoicing.customers.destroy', customer.id), { preserveScroll: true });
         }
     };
 
+    const query = cleanQuery({ search: filters.search, status: filters.status === 'active' ? '' : filters.status });
+
     return (
-        <main className="mx-auto max-w-7xl space-y-6 p-6">
-            <header>
-                <p className="text-muted-foreground text-sm">{props.company.code}</p>
-                <h1 className="text-2xl font-semibold">{props.company.name} Customers</h1>
-                <p className="text-muted-foreground mt-2 text-sm">
-                    Manage your customer directory for invoicing.
-                </p>
+        <main className="mx-auto max-w-7xl space-y-6 p-4 sm:p-6">
+            <header className="flex flex-wrap items-end justify-between gap-4">
+                <div>
+                    <p className="text-muted-foreground text-sm">
+                        <Link href={route('erp.invoicing.overview')} className="hover:underline">
+                            Invoicing
+                        </Link>{' '}
+                        · {company.name}
+                    </p>
+                    <h1 className="text-2xl font-semibold">Customers</h1>
+                    <p className="text-muted-foreground mt-1 text-sm">The people and companies you invoice, and what each owes you.</p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                    <ExportButtons href={(format) => route('erp.invoicing.customers.export', { format, ...query })} />
+                    {canManage && (
+                        <>
+                            <a href={route('erp.data-import.index')} className={outlineButton}>
+                                <Upload className="size-4" /> Import
+                            </a>
+                            <a href={route('erp.data-import.cleanup', { type: 'customer' })} className={outlineButton}>
+                                <Copy className="size-4" /> Duplicates
+                            </a>
+                            <Link
+                                href={route('erp.invoicing.customers.create')}
+                                className="bg-primary text-primary-foreground inline-flex min-h-10 items-center gap-2 rounded-xl px-4 text-sm font-semibold shadow-sm transition hover:shadow-md"
+                            >
+                                <Plus className="size-4" /> Add customer
+                            </Link>
+                        </>
+                    )}
+                </div>
             </header>
 
-            <section className="space-y-4 rounded-xl border p-4 sm:p-6">
-                <div className="flex flex-wrap justify-between gap-3 items-center">
-                    <h2 className="text-lg font-medium">Customers</h2>
-                    <a
-                        href={route('erp.invoicing.customers.create')}
-                        className="bg-primary text-primary-foreground inline-flex min-h-10 items-center justify-center rounded-xl px-4 py-2 text-sm font-semibold shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
-                    >
-                        Add Customer
-                    </a>
-                </div>
-
-                <form onSubmit={submitFilters} className="grid gap-3 sm:grid-cols-4">
-                    <div className="sm:col-span-2">
-                        <label className="grid gap-1.5 text-sm">
-                            <span className="text-foreground/85 font-medium">Search</span>
-                            <input
-                                type="text"
-                                value={filterForm.data.search}
-                                onChange={(e) => filterForm.setData('search', e.target.value)}
-                                placeholder="Code, name, tax #, email..."
-                                className="border-input bg-background/70 text-foreground focus:border-primary/60 focus:ring-primary/10 w-full rounded-xl border px-3 py-2.5 shadow-sm transition outline-none focus:ring-4"
-                            />
-                        </label>
-                    </div>
-                    <div>
-                        <label className="grid gap-1.5 text-sm">
-                            <span className="text-foreground/85 font-medium">Status</span>
-                            <select
-                                value={filterForm.data.is_active}
-                                onChange={(e) => filterForm.setData('is_active', e.target.value)}
-                                className="border-input bg-background/70 text-foreground focus:border-primary/60 focus:ring-primary/10 w-full rounded-xl border px-3 py-2.5 shadow-sm transition outline-none focus:ring-4"
-                            >
-                                <option value="">All</option>
-                                <option value="true">Active</option>
-                                <option value="false">Inactive</option>
-                            </select>
-                        </label>
-                    </div>
-                    <div className="flex flex-wrap gap-2 sm:col-span-4">
-                        <button
-                            type="submit"
-                            className="bg-primary text-primary-foreground inline-flex min-h-10 items-center justify-center rounded-xl px-4 py-2 text-sm font-semibold shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
-                        >
-                            Apply Filters
-                        </button>
-                        <button
-                            type="button"
-                            onClick={clearFilters}
-                            className="border-border/70 bg-background/40 hover:bg-primary/10 hover:border-primary/30 inline-flex min-h-10 items-center justify-center rounded-xl border px-4 py-2 text-sm font-medium transition-colors"
-                        >
-                            Clear
-                        </button>
-                    </div>
-                </form>
+            <section className="flex flex-wrap items-center justify-between gap-3">
+                <StatusTabs
+                    tabs={[
+                        { key: 'active', label: 'Active', count: counts.active },
+                        { key: 'inactive', label: 'Inactive', count: counts.inactive },
+                        { key: 'all', label: 'All', count: counts.active + counts.inactive },
+                    ]}
+                    active={filters.status}
+                    onChange={(status) => go({ status })}
+                />
+                <SearchBox
+                    value={search}
+                    onChange={setSearch}
+                    onSubmit={() => go({ search })}
+                    placeholder="Name, code, tax number, email or phone"
+                    label="Search customers"
+                />
             </section>
 
-            <section className="space-y-4">
-                {props.customers.data.map((customer) => (
-                    <article
-                        key={customer.id}
-                        className="space-y-3 rounded-xl border bg-card/70 p-4 shadow-[0_8px_32px_rgba(0,26,77,0.06)] backdrop-blur-xl transition-shadow hover:shadow-[0_12px_40px_rgba(0,26,77,0.09)]"
-                    >
-                        <header className="flex flex-wrap justify-between gap-3 items-start">
-                            <div>
-                                <h3 className="font-semibold text-lg">
-                                    <a href={route('erp.invoicing.customers.show', customer.id)} className="hover:underline">
-                                        {customer.code} — {customer.name}
-                                    </a>
-                                </h3>
-                                <p className="text-muted-foreground text-sm mt-1 flex flex-wrap gap-4">
-                                    {customer.email && <span>{customer.email}</span>}
-                                    {customer.phone && <span>{customer.phone}</span>}
-                                    {customer.tax_no && <span>Tax: {customer.tax_no}</span>}
-                                </p>
-                            </div>
-                            <div className="flex flex-wrap items-center gap-3 text-right">
-                                <span className={`px-2 py-1 rounded text-xs ${customer.is_active ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'}`}>
-                                    {customer.is_active ? 'Active' : 'Inactive'}
-                                </span>
-                                <div className="text-sm">
-                                    <p className="text-muted-foreground">Credit Limit: {formatCurrency(customer.currency_code, customer.credit_limit)}</p>
-                                    <p className={customer.is_over_credit_limit ? 'text-destructive font-medium' : 'font-medium text-green-600'}>
-                                        Outstanding: {formatCurrency(customer.currency_code, customer.outstanding_balance)}
-                                        {customer.is_over_credit_limit && ' ⚠ Over Limit'}
-                                    </p>
-                                </div>
-                            </div>
-                        </header>
-                        <div className="flex flex-wrap gap-4 text-sm text-muted-foreground">
-                            <span>Terms: {customer.payment_term?.name ?? '—'} ({customer.payment_term?.net_days ?? 0} days)</span>
-                            <span>Currency: {customer.currency_code}</span>
-                        </div>
-                        <div className="flex flex-wrap gap-2">
-                            <a
-                                href={route('erp.invoicing.customers.show', customer.id)}
-                                className="text-primary underline text-sm"
-                            >
-                                View
-                            </a>
-                            <a
-                                href={route('erp.invoicing.customers.edit', customer.id)}
-                                className="text-primary underline text-sm"
-                            >
-                                Edit
-                            </a>
-                            <a
-                                href={route('erp.invoicing.create')}
-                                className="text-primary underline text-sm"
-                            >
-                                New Invoice
-                            </a>
-                            <button
-                                onClick={() => deleteCustomer(customer.id)}
-                                className="text-destructive underline text-sm"
-                            >
-                                Delete
-                            </button>
-                        </div>
-                    </article>
-                ))}
-                {props.customers.data.length === 0 && (
-                    <div className="border-border/80 bg-muted/20 text-muted-foreground rounded-xl border border-dashed px-4 py-10 text-center text-sm leading-6">
-                        No customers found. <a href={route('erp.invoicing.customers.create')} className="text-primary underline">Add your first customer</a>.
-                    </div>
-                )}
+            <ListTable
+                empty={customers.data.length === 0}
+                emptyMessage={filters.search ? `No customers match “${filters.search}”.` : 'No customers here yet.'}
+            >
+                <table className="w-full min-w-[820px] text-sm">
+                    <thead className={theadClass}>
+                        <tr>
+                            <th className={thClass}>Customer</th>
+                            <th className={thClass}>Contact</th>
+                            <th className={thClass}>Terms</th>
+                            <th className={thClass}>Since</th>
+                            <th className={`${thClass} text-right`}>Owes</th>
+                            <th className={`${thClass} text-right`}>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody className="divide-y">
+                        {customers.data.map((customer) => (
+                            <tr key={customer.id} className={customer.is_active ? '' : 'opacity-70'}>
+                                <td className="px-4 py-3">
+                                    <Link href={route('erp.invoicing.customers.show', customer.id)} className="font-medium hover:underline">
+                                        {customer.name}
+                                    </Link>
+                                    <div className="text-muted-foreground text-xs">
+                                        {customer.code}
+                                        {customer.tax_no && <> · TIN {customer.tax_no}</>}
+                                        {!customer.is_active && <span className="bg-muted ml-2 rounded px-1.5 py-0.5">Inactive</span>}
+                                    </div>
+                                </td>
+                                <td className="text-muted-foreground px-4 py-3">
+                                    <div className="max-w-[16rem] truncate">{customer.email ?? '—'}</div>
+                                    {customer.phone && <div className="text-xs">{customer.phone}</div>}
+                                </td>
+                                <td className="text-muted-foreground px-4 py-3">
+                                    {customer.payment_term ? `${customer.payment_term.name}` : 'No terms'} · {customer.currency_code}
+                                </td>
+                                <td className="text-muted-foreground px-4 py-3 whitespace-nowrap">{readableDate(customer.created_at)}</td>
+                                <td className="px-4 py-3 text-right tabular-nums">
+                                    <span className={`font-medium ${customer.over_limit ? 'text-destructive' : ''}`}>
+                                        {money(customer.currency_code, customer.outstanding)}
+                                    </span>
+                                    {Number(customer.credit_limit) > 0 && (
+                                        <div className={`text-xs ${customer.over_limit ? 'text-destructive' : 'text-muted-foreground'}`}>
+                                            {customer.over_limit ? 'Over limit of ' : 'Limit '}
+                                            {money(customer.currency_code, customer.credit_limit)}
+                                        </div>
+                                    )}
+                                </td>
+                                <td className="px-4 py-3">
+                                    <div className="flex justify-end gap-1.5">
+                                        <ActionButton icon={Eye} label="View" tone="view" href={route('erp.invoicing.customers.show', customer.id)} />
+                                        {canManage && (
+                                            <>
+                                                <ActionButton
+                                                    icon={Pencil}
+                                                    label="Edit"
+                                                    tone="edit"
+                                                    href={route('erp.invoicing.customers.edit', customer.id)}
+                                                />
+                                                {customer.is_active && (
+                                                    <ActionButton
+                                                        icon={FilePlus2}
+                                                        label="New invoice"
+                                                        href={route('erp.invoicing.create', { customer_id: customer.id })}
+                                                    />
+                                                )}
+                                                <ActionButton
+                                                    icon={customer.is_active ? Power : RotateCcw}
+                                                    label={customer.is_active ? 'Deactivate' : 'Reactivate'}
+                                                    tone="neutral"
+                                                    onClick={() => toggle(customer)}
+                                                />
+                                                <ActionButton icon={Trash2} label="Delete" tone="delete" onClick={() => remove(customer)} />
+                                            </>
+                                        )}
+                                    </div>
+                                </td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </ListTable>
 
-                {/* Pagination */}
-                {props.customers.last_page > 1 && (
-                    <nav className="flex flex-wrap items-center justify-center gap-2" aria-label="Pagination">
-                        {props.customers.current_page > 1 && (
-                            <a
-                                href={route('erp.invoicing.customers.index', { ...props.filters, page: props.customers.current_page - 1 })}
-                                className="border-border/70 bg-background/40 hover:bg-primary/10 hover:border-primary/30 inline-flex min-h-9 items-center gap-2 rounded-xl border px-3 text-sm font-medium transition-colors"
-                            >
-                                Previous
-                            </a>
-                        )}
-                        <span className="text-sm text-muted-foreground">
-                            Page {props.customers.current_page} of {props.customers.last_page}
-                        </span>
-                        {props.customers.current_page < props.customers.last_page && (
-                            <a
-                                href={route('erp.invoicing.customers.index', { ...props.filters, page: props.customers.current_page + 1 })}
-                                className="border-border/70 bg-background/40 hover:bg-primary/10 hover:border-primary/30 inline-flex min-h-9 items-center gap-2 rounded-xl border px-3 text-sm font-medium transition-colors"
-                            >
-                                Next
-                            </a>
-                        )}
-                    </nav>
-                )}
-            </section>
+            <ListPager page={customers} onPage={(page) => go({ page })} />
         </main>
     );
 }

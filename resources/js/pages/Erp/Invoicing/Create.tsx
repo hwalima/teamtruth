@@ -37,6 +37,7 @@ type Props = {
     journals: Journal[];
     currencies: Currency[];
     projects: { id: number; title: string }[];
+    customerId?: number | null;
 };
 
 type LineInput = {
@@ -67,15 +68,16 @@ const blankLine = (index: number): LineInput => ({
 });
 
 export default function InvoicingCreate(props: Props) {
+    const chosen = props.customers.find((customer) => customer.id === props.customerId);
     const form = useForm({
-        customer_id: '',
+        customer_id: chosen ? String(chosen.id) : '',
         customer_name: '',
         customer_email: '',
         customer_phone: '',
         type: 'invoice',
         invoice_date: new Date().toISOString().slice(0, 10),
         due_date: '',
-        currency_code: props.company.default_currency,
+        currency_code: chosen?.currency_code || props.company.default_currency,
         journal_id: '',
         project_id: '',
         notes: '',
