@@ -3,13 +3,16 @@
 namespace App\Http\Controllers;
 
 use App\Models\Project;
+use App\Models\ProjectMilestone;
+use App\Models\Setting;
 use App\Models\Task;
 use App\Models\TaskStage;
-use App\Models\User;
-use App\Models\ProjectMilestone;
 use App\Models\TimesheetEntry;
+use App\Models\User;
 use App\Models\Workspace;
 use App\Traits\HasPermissionChecks;
+use Barryvdh\DomPDF\Facade\Pdf;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -25,7 +28,7 @@ class ProjectReportController extends Controller
         $user = Auth::user();
         $workspace = $user->currentWorkspace;
 
-        if (!$workspace) {
+        if (! $workspace) {
             return redirect()->route('dashboard')->with('error', 'No workspace selected.');
         }
 
@@ -50,11 +53,13 @@ class ProjectReportController extends Controller
             });
         }
 
-        if ($request->search)
+        if ($request->search) {
             $query->search($request->search);
-        if ($request->status)
+        }
+        if ($request->status) {
             $query->byStatus($request->status);
-        if ($request->user_id)
+        }
+        if ($request->user_id) {
             $query->where(function ($q) use ($request) {
                 $q->whereHas('members', function ($memberQuery) use ($request) {
                     $memberQuery->where('user_id', $request->user_id);
@@ -63,31 +68,37 @@ class ProjectReportController extends Controller
                         $clientQuery->where('user_id', $request->user_id);
                     });
             });
+        }
 
         // Date range filters
-        if ($request->filled('start_from'))
+        if ($request->filled('start_from')) {
             $query->where('start_date', '>=', $request->start_from);
-        if ($request->filled('start_to'))
+        }
+        if ($request->filled('start_to')) {
             $query->where('start_date', '<=', $request->start_to);
-        if ($request->filled('deadline_from'))
+        }
+        if ($request->filled('deadline_from')) {
             $query->where('deadline', '>=', $request->deadline_from);
-        if ($request->filled('deadline_to'))
+        }
+        if ($request->filled('deadline_to')) {
             $query->where('deadline', '<=', $request->deadline_to);
+        }
         // Filter projects that contain a specific milestone title
-        if ($request->filled('milestone_search'))
-            $query->whereHas('milestones', fn($q) => $q->where('title', 'like', '%' . $request->milestone_search . '%'));
+        if ($request->filled('milestone_search')) {
+            $query->whereHas('milestones', fn ($q) => $q->where('title', 'like', '%'.$request->milestone_search.'%'));
+        }
 
         // Add sorting
         $sortBy = $request->get('sort_by', 'created_at');
         $sortOrder = $request->get('sort_order', 'desc');
-        
+
         // Validate sort fields
         $allowedSortFields = ['title', 'name', 'status', 'created_at', 'start_date', 'deadline'];
-        if (!in_array($sortBy, $allowedSortFields)) {
+        if (! in_array($sortBy, $allowedSortFields)) {
             $sortBy = 'created_at';
         }
-        
-        if (!in_array($sortOrder, ['asc', 'desc'])) {
+
+        if (! in_array($sortOrder, ['asc', 'desc'])) {
             $sortOrder = 'desc';
         }
 
@@ -102,14 +113,17 @@ class ProjectReportController extends Controller
                         ? get_file($member->user->avatar)
                         : get_file('avatars/avatar.png');
                 }
+
                 return $member;
             });
             $project->clients->transform(function ($client) {
                 $client->avatar = check_file($client->avatar)
                     ? get_file($client->avatar)
                     : get_file('avatars/avatar.png');
+
                 return $client;
             });
+
             return $project;
         });
 
@@ -180,11 +194,11 @@ class ProjectReportController extends Controller
                 'task_stage' => $task->taskStage ? [
                     'id' => $task->taskStage->id,
                     'name' => $task->taskStage->name,
-                    'color' => $task->taskStage->color
+                    'color' => $task->taskStage->color,
                 ] : null,
                 'milestone' => $task->milestone ? [
                     'id' => $task->milestone->id,
-                    'title' => $task->milestone->title
+                    'title' => $task->milestone->title,
                 ] : null,
                 'milestone_title' => $task->milestone ? $task->milestone->title : null,
                 'assigned_users' => $assignedUsers->map(function ($user) {
@@ -192,7 +206,7 @@ class ProjectReportController extends Controller
                         'id' => $user->id,
                         'name' => $user->name,
                         'avatar' => check_file($user->avatar) ? get_file($user->avatar) : get_file('avatars/avatar.png'),
-                        'user' => ['name' => $user->name]
+                        'user' => ['name' => $user->name],
                     ];
                 })->values(),
                 'logged_hours' => round($loggedHours, 2),
@@ -212,9 +226,9 @@ class ProjectReportController extends Controller
             'workspace' => $workspace,
             'tasks' => [
                 'data' => $initialTasks,
-                'total' => Task::where('project_id', $project->id)->count()
+                'total' => Task::where('project_id', $project->id)->count(),
             ],
-            'filters' => request()->only(['search', 'user_id', 'status', 'priority', 'milestone_id', 'per_page'])
+            'filters' => request()->only(['search', 'user_id', 'status', 'priority', 'milestone_id', 'per_page']),
         ]);
     }
 
@@ -228,8 +242,8 @@ class ProjectReportController extends Controller
         // Apply search filter
         if ($request->filled('search')) {
             $tasksQuery->where(function ($query) use ($request) {
-                $query->where('title', 'like', '%' . $request->search . '%')
-                    ->orWhere('description', 'like', '%' . $request->search . '%');
+                $query->where('title', 'like', '%'.$request->search.'%')
+                    ->orWhere('description', 'like', '%'.$request->search.'%');
             });
         }
 
@@ -258,10 +272,12 @@ class ProjectReportController extends Controller
         }
 
         // Date range filters on task start_date / end_date
-        if ($request->filled('date_from'))
-            $tasksQuery->where(fn($q) => $q->where('start_date', '>=', $request->date_from)->orWhere('end_date', '>=', $request->date_from));
-        if ($request->filled('date_to'))
-            $tasksQuery->where(fn($q) => $q->where('start_date', '<=', $request->date_to)->orWhere('end_date', '<=', $request->date_to));
+        if ($request->filled('date_from')) {
+            $tasksQuery->where(fn ($q) => $q->where('start_date', '>=', $request->date_from)->orWhere('end_date', '>=', $request->date_from));
+        }
+        if ($request->filled('date_to')) {
+            $tasksQuery->where(fn ($q) => $q->where('start_date', '<=', $request->date_to)->orWhere('end_date', '<=', $request->date_to));
+        }
 
         // Pagination
         $perPage = $request->get('per_page', 10);
@@ -295,11 +311,11 @@ class ProjectReportController extends Controller
                 'task_stage' => $task->taskStage ? [
                     'id' => $task->taskStage->id,
                     'name' => $task->taskStage->name,
-                    'color' => $task->taskStage->color
+                    'color' => $task->taskStage->color,
                 ] : null,
                 'milestone' => $task->milestone ? [
                     'id' => $task->milestone->id,
-                    'title' => $task->milestone->title
+                    'title' => $task->milestone->title,
                 ] : null,
                 'milestone_title' => $task->milestone ? $task->milestone->title : null,
                 'assigned_users' => $assignedUsers->map(function ($user) {
@@ -307,7 +323,7 @@ class ProjectReportController extends Controller
                         'id' => $user->id,
                         'name' => $user->name,
                         'avatar' => check_file($user->avatar) ? get_file($user->avatar) : get_file('avatars/avatar.png'),
-                        'user' => ['name' => $user->name] // For compatibility
+                        'user' => ['name' => $user->name], // For compatibility
                     ];
                 })->values(),
                 'assignees' => $assignedUsers->pluck('name')->join(', '),
@@ -333,7 +349,7 @@ class ProjectReportController extends Controller
                 'total' => $tasks->total(),
                 'from' => $tasks->firstItem(),
                 'to' => $tasks->lastItem(),
-            ]
+            ],
         ]);
     }
 
@@ -363,17 +379,17 @@ class ProjectReportController extends Controller
 
         // Resolve primary color early for GD charts
         $themeColorMap = [
-            'blue'   => '#3b82f6',
-            'green'  => '#10B77F',
+            'blue' => '#3b82f6',
+            'green' => '#10B77F',
             'purple' => '#8b5cf6',
             'orange' => '#f97316',
-            'red'    => '#ef4444',
+            'red' => '#ef4444',
         ];
         $exportUser = Auth::user();
         $exportWorkspace = $exportUser->currentWorkspace;
         $exportOwnerId = $exportWorkspace->owner_id ?? $exportUser->id;
-        $exportThemeColor  = \App\Models\Setting::where('user_id', $exportOwnerId)->where('workspace_id', $exportWorkspace->id)->where('key', 'themeColor')->value('value') ?? 'green';
-        $exportCustomColor = \App\Models\Setting::where('user_id', $exportOwnerId)->where('workspace_id', $exportWorkspace->id)->where('key', 'customColor')->value('value') ?? '#10B77F';
+        $exportThemeColor = Setting::where('user_id', $exportOwnerId)->where('workspace_id', $exportWorkspace->id)->where('key', 'themeColor')->value('value') ?? 'green';
+        $exportCustomColor = Setting::where('user_id', $exportOwnerId)->where('workspace_id', $exportWorkspace->id)->where('key', 'customColor')->value('value') ?? '#10B77F';
         $primaryHex = $exportThemeColor === 'custom' ? $exportCustomColor : ($themeColorMap[$exportThemeColor] ?? '#10B77F');
         $primaryHex = ltrim($primaryHex, '#');
         $pr = hexdec(substr($primaryHex, 0, 2));
@@ -412,7 +428,7 @@ class ProjectReportController extends Controller
         }
 
         // Add percentage text - draw directly at larger size
-        $text = $completionPercentage . '%';
+        $text = $completionPercentage.'%';
 
         // Try to use TrueType font if available
         $fontPath = $this->resolveFont(true);
@@ -502,7 +518,7 @@ class ProjectReportController extends Controller
         $fontPath = $this->resolveFont(true);
         if ($fontPath) {
             // Percentage text
-            $percentText = $milestonePercentage . '%';
+            $percentText = $milestonePercentage.'%';
             $bbox = imagettfbbox(32, 0, $fontPath, $percentText);
             $textWidth = $bbox[2] - $bbox[0];
             imagettftext($arcImage, 32, 0, $arcCenterX - ($textWidth / 2), $arcCenterY - 50, $arcBlack, $fontPath, $percentText);
@@ -513,7 +529,7 @@ class ProjectReportController extends Controller
             $textWidth2 = $bbox2[2] - $bbox2[0];
             imagettftext($arcImage, 18, 0, $arcCenterX - ($textWidth2 / 2), $arcCenterY - 15, $arcGreen, $fontPath, $progressText);
         } else {
-            $percentText = $milestonePercentage . '%';
+            $percentText = $milestonePercentage.'%';
             $this->gdTextCentered($arcImage, $arcCenterX, $arcCenterY - 60, $percentText, $arcBlack, 5);
             $this->gdTextCentered($arcImage, $arcCenterX, $arcCenterY - 35, 'Progress', $arcGreen, 3);
         }
@@ -535,7 +551,7 @@ class ProjectReportController extends Controller
             'critical' => imagecolorallocate($priorityImage, 220, 38, 38),
             'high' => imagecolorallocate($priorityImage, 249, 115, 22),
             'medium' => imagecolorallocate($priorityImage, 245, 158, 11),
-            'low' => imagecolorallocate($priorityImage, 16, 185, 129)
+            'low' => imagecolorallocate($priorityImage, 16, 185, 129),
         ];
         $trackColor = imagecolorallocate($priorityImage, 241, 245, 249);
         $textColor = imagecolorallocate($priorityImage, 51, 65, 85);
@@ -560,7 +576,7 @@ class ProjectReportController extends Controller
             if ($fontPath) {
                 imagettftext($priorityImage, 10, 0, $labelX, $y + 13, $textColor, $fontPath, $lbl);
             } else {
-                imagestring($priorityImage, 3, $labelX, (int)$y + 2, $lbl, $textColor);
+                imagestring($priorityImage, 3, $labelX, (int) $y + 2, $lbl, $textColor);
             }
 
             // Track (rounded background)
@@ -568,15 +584,15 @@ class ProjectReportController extends Controller
 
             // Filled bar
             if ($barW > 0) {
-                imagefilledrectangle($priorityImage, $barStartX, $y + 2, (int)($barStartX + $barW), $y + $barHeight + 2, $priorityColors[$priority]);
+                imagefilledrectangle($priorityImage, $barStartX, $y + 2, (int) ($barStartX + $barW), $y + $barHeight + 2, $priorityColors[$priority]);
             }
 
             // Value at end
-            $valText = (string)$value;
+            $valText = (string) $value;
             if ($fontPath) {
                 imagettftext($priorityImage, 11, 0, $barStartX + $barMaxWidth + 12, $y + 14, $valueColor, $fontPath, $valText);
             } else {
-                imagestring($priorityImage, 3, $barStartX + $barMaxWidth + 10, (int)$y + 2, $valText, $valueColor);
+                imagestring($priorityImage, 3, $barStartX + $barMaxWidth + 10, (int) $y + 2, $valText, $valueColor);
             }
 
             $i++;
@@ -599,7 +615,7 @@ class ProjectReportController extends Controller
             'In Progress' => imagecolorallocate($statusImage, 59, 130, 246),
             'Review' => imagecolorallocate($statusImage, 139, 92, 246),
             'Done' => imagecolorallocate($statusImage, 16, 185, 129),
-            'Blocked' => imagecolorallocate($statusImage, 239, 68, 68)
+            'Blocked' => imagecolorallocate($statusImage, 239, 68, 68),
         ];
         $textColor = imagecolorallocate($statusImage, 51, 65, 85);
         $whiteColor = imagecolorallocate($statusImage, 255, 255, 255);
@@ -625,14 +641,14 @@ class ProjectReportController extends Controller
             imagefilledellipse($statusImage, $centerX, $centerY, $innerRadius * 2, $innerRadius * 2, $whiteColor);
 
             // Center total text
-            $totalText = (string)$total;
+            $totalText = (string) $total;
             if ($fontPath) {
                 $bbox = imagettfbbox(18, 0, $fontPath, $totalText);
                 $tw = $bbox[2] - $bbox[0];
-                imagettftext($statusImage, 18, 0, $centerX - (int)($tw / 2), $centerY + 7, $centerTextColor, $fontPath, $totalText);
+                imagettftext($statusImage, 18, 0, $centerX - (int) ($tw / 2), $centerY + 7, $centerTextColor, $fontPath, $totalText);
             } else {
                 $tw = strlen($totalText) * imagefontwidth(5);
-                imagestring($statusImage, 5, $centerX - (int)($tw / 2), $centerY - (int)(imagefontheight(5) / 2), $totalText, $centerTextColor);
+                imagestring($statusImage, 5, $centerX - (int) ($tw / 2), $centerY - (int) (imagefontheight(5) / 2), $totalText, $centerTextColor);
             }
 
             // Legend on right side
@@ -646,7 +662,7 @@ class ProjectReportController extends Controller
                 imagefilledellipse($statusImage, $legendX + 6, $legendY + 6, 12, 12, $color);
 
                 // Status name and count
-                $legendText = $status . ' (' . $count . ')';
+                $legendText = $status.' ('.$count.')';
                 if ($fontPath) {
                     imagettftext($statusImage, 10, 0, $legendX + 18, $legendY + 10, $textColor, $fontPath, $legendText);
                 } else {
@@ -679,13 +695,13 @@ class ProjectReportController extends Controller
 
         $hoursImage = imagecreatetruecolor($imgW, $imgH);
         // White background so the PNG renders correctly inside DomPDF
-        $whiteColor   = imagecolorallocate($hoursImage, 255, 255, 255);
+        $whiteColor = imagecolorallocate($hoursImage, 255, 255, 255);
         imagefill($hoursImage, 0, 0, $whiteColor);
 
         $primaryColor = imagecolorallocate($hoursImage, $pr, $pg, $pb);
-        $textColor    = imagecolorallocate($hoursImage, 55, 65, 81);
-        $axisColor    = imagecolorallocate($hoursImage, 209, 213, 219);
-        $gridColor    = imagecolorallocate($hoursImage, 229, 231, 235);
+        $textColor = imagecolorallocate($hoursImage, 55, 65, 81);
+        $axisColor = imagecolorallocate($hoursImage, 209, 213, 219);
+        $gridColor = imagecolorallocate($hoursImage, 229, 231, 235);
 
         $hasHoursData = count($taskHoursData) > 0 && max(array_column($taskHoursData, 'logged_hours')) > 0;
 
@@ -701,15 +717,15 @@ class ProjectReportController extends Controller
             // Draw horizontal grid lines + Y-axis labels
             for ($i = 0; $i <= $maxHours; $i += $step) {
                 $y = $baseY - (($i / $maxHours) * $chartH);
-                imageline($hoursImage, $marginLeft, (int)$y, $imgW - $marginRight, (int)$y, $i === 0 ? $axisColor : $gridColor);
-                $label = (string)$i;
+                imageline($hoursImage, $marginLeft, (int) $y, $imgW - $marginRight, (int) $y, $i === 0 ? $axisColor : $gridColor);
+                $label = (string) $i;
                 if ($fontPath) {
                     $bbox = imagettfbbox(9, 0, $fontPath, $label);
                     $lw = $bbox[2] - $bbox[0];
-                    imagettftext($hoursImage, 9, 0, $marginLeft - $lw - 6, (int)$y + 4, $textColor, $fontPath, $label);
+                    imagettftext($hoursImage, 9, 0, $marginLeft - $lw - 6, (int) $y + 4, $textColor, $fontPath, $label);
                 } else {
                     $lw = strlen($label) * imagefontwidth(3);
-                    imagestring($hoursImage, 3, (int)($marginLeft - $lw - 6), (int)$y - (int)(imagefontheight(3) / 2), $label, $textColor);
+                    imagestring($hoursImage, 3, (int) ($marginLeft - $lw - 6), (int) $y - (int) (imagefontheight(3) / 2), $label, $textColor);
                 }
             }
 
@@ -718,7 +734,7 @@ class ProjectReportController extends Controller
 
             // Bar layout
             $totalBarArea = $chartW / $count;
-            $barWidth = (int)($totalBarArea * 0.55);
+            $barWidth = (int) ($totalBarArea * 0.55);
             $barGap = $totalBarArea - $barWidth;
 
             foreach ($displayTasks as $index => $taskData) {
@@ -728,18 +744,18 @@ class ProjectReportController extends Controller
                 $y = $baseY - $barH;
 
                 // Bar with rounded top feel (draw a filled rect)
-                imagefilledrectangle($hoursImage, (int)$x, (int)$y, (int)($x + $barWidth), $baseY, $primaryColor);
+                imagefilledrectangle($hoursImage, (int) $x, (int) $y, (int) ($x + $barWidth), $baseY, $primaryColor);
 
                 // Value label above bar
                 if ($hours > 0) {
-                    $valLabel = $hours . 'h';
+                    $valLabel = $hours.'h';
                     if ($fontPath) {
                         $bbox = imagettfbbox(9, 0, $fontPath, $valLabel);
                         $lw = $bbox[2] - $bbox[0];
-                        imagettftext($hoursImage, 9, 0, (int)($x + $barWidth / 2 - $lw / 2), (int)$y - 5, $textColor, $fontPath, $valLabel);
+                        imagettftext($hoursImage, 9, 0, (int) ($x + $barWidth / 2 - $lw / 2), (int) $y - 5, $textColor, $fontPath, $valLabel);
                     } else {
                         $lw = strlen($valLabel) * imagefontwidth(3);
-                        imagestring($hoursImage, 3, (int)($x + $barWidth / 2 - $lw / 2), (int)$y - imagefontheight(3) - 2, $valLabel, $textColor);
+                        imagestring($hoursImage, 3, (int) ($x + $barWidth / 2 - $lw / 2), (int) $y - imagefontheight(3) - 2, $valLabel, $textColor);
                     }
                 }
 
@@ -750,7 +766,7 @@ class ProjectReportController extends Controller
                     $lines = [];
                     $currentLine = '';
                     foreach ($words as $word) {
-                        $test = $currentLine === '' ? $word : $currentLine . ' ' . $word;
+                        $test = $currentLine === '' ? $word : $currentLine.' '.$word;
                         $bbox = imagettfbbox(8, 0, $fontPath, $test);
                         if (($bbox[2] - $bbox[0]) > $barWidth + 20 && $currentLine !== '') {
                             $lines[] = $currentLine;
@@ -759,20 +775,22 @@ class ProjectReportController extends Controller
                             $currentLine = $test;
                         }
                     }
-                    if ($currentLine !== '') $lines[] = $currentLine;
+                    if ($currentLine !== '') {
+                        $lines[] = $currentLine;
+                    }
 
                     $lineH = 13;
                     $startLabelY = $baseY + 14;
                     foreach ($lines as $li => $line) {
                         $bbox = imagettfbbox(8, 0, $fontPath, $line);
                         $lw = $bbox[2] - $bbox[0];
-                        imagettftext($hoursImage, 8, 0, (int)($x + $barWidth / 2 - $lw / 2), $startLabelY + ($li * $lineH), $textColor, $fontPath, $line);
+                        imagettftext($hoursImage, 8, 0, (int) ($x + $barWidth / 2 - $lw / 2), $startLabelY + ($li * $lineH), $textColor, $fontPath, $line);
                     }
                 } else {
-                    $maxChars = (int)(($barWidth + 20) / imagefontwidth(2));
-                    $truncated = strlen($taskName) > $maxChars ? substr($taskName, 0, $maxChars - 1) . '..' : $taskName;
+                    $maxChars = (int) (($barWidth + 20) / imagefontwidth(2));
+                    $truncated = strlen($taskName) > $maxChars ? substr($taskName, 0, $maxChars - 1).'..' : $taskName;
                     $lw = strlen($truncated) * imagefontwidth(2);
-                    imagestring($hoursImage, 2, (int)($x + $barWidth / 2 - $lw / 2), $baseY + 8, $truncated, $textColor);
+                    imagestring($hoursImage, 2, (int) ($x + $barWidth / 2 - $lw / 2), $baseY + 8, $truncated, $textColor);
                 }
             }
 
@@ -781,13 +799,13 @@ class ProjectReportController extends Controller
             imagefilledrectangle($hoursImage, $marginLeft, $legendY - 8, $marginLeft + 12, $legendY, $primaryColor);
             if ($fontPath) {
                 imagettftext($hoursImage, 9, 0, $marginLeft + 18, $legendY, $textColor, $fontPath, 'Logged Hours');
-                $totalLabel = 'Total: ' . $totalLoggedHours . 'h';
+                $totalLabel = 'Total: '.$totalLoggedHours.'h';
                 $bbox = imagettfbbox(9, 0, $fontPath, $totalLabel);
                 $lw = $bbox[2] - $bbox[0];
                 imagettftext($hoursImage, 9, 0, $imgW - $marginRight - $lw, $legendY, $textColor, $fontPath, $totalLabel);
             } else {
                 imagestring($hoursImage, 3, $marginLeft + 18, $legendY - 8, 'Logged Hours', $textColor);
-                $totalLabel = 'Total: ' . $totalLoggedHours . 'h';
+                $totalLabel = 'Total: '.$totalLoggedHours.'h';
                 $lw = strlen($totalLabel) * imagefontwidth(3);
                 imagestring($hoursImage, 3, $imgW - $marginRight - $lw, $legendY - 8, $totalLabel, $textColor);
             }
@@ -799,12 +817,12 @@ class ProjectReportController extends Controller
             $msg = 'No hours logged for this project yet.';
             if ($fontPath) {
                 $bbox = imagettfbbox(13, 0, $fontPath, $msg);
-                $mx = (int)(($imgW - ($bbox[2] - $bbox[0])) / 2);
-                $my = (int)($marginTop + $chartH / 2);
+                $mx = (int) (($imgW - ($bbox[2] - $bbox[0])) / 2);
+                $my = (int) ($marginTop + $chartH / 2);
                 imagettftext($hoursImage, 13, 0, $mx, $my, $grayColor, $fontPath, $msg);
             } else {
                 $lw = strlen($msg) * imagefontwidth(4);
-                imagestring($hoursImage, 4, (int)(($imgW - $lw) / 2), (int)($marginTop + $chartH / 2 - imagefontheight(4) / 2), $msg, $grayColor);
+                imagestring($hoursImage, 4, (int) (($imgW - $lw) / 2), (int) ($marginTop + $chartH / 2 - imagefontheight(4) / 2), $msg, $grayColor);
             }
         }
 
@@ -815,28 +833,28 @@ class ProjectReportController extends Controller
         $base64HoursImage = base64_encode($hoursImageData);
 
         $projectStatusColors = [
-            'planning'    => ['bg' => '#dbeafe', 'color' => '#1e40af'],
-            'on_hold'     => ['bg' => '#fef3c7', 'color' => '#92400e'],
+            'planning' => ['bg' => '#dbeafe', 'color' => '#1e40af'],
+            'on_hold' => ['bg' => '#fef3c7', 'color' => '#92400e'],
             'in_progress' => ['bg' => '#fed7aa', 'color' => '#c2410c'],
-            'completed'   => ['bg' => '#dcfce7', 'color' => '#166534'],
-            'cancelled'   => ['bg' => '#fecaca', 'color' => '#dc2626'],
+            'completed' => ['bg' => '#dcfce7', 'color' => '#166534'],
+            'cancelled' => ['bg' => '#fecaca', 'color' => '#dc2626'],
         ];
         $statusStyle = $projectStatusColors[$project->status] ?? ['bg' => '#f3f4f6', 'color' => '#374151'];
         $projectStatusText = ucfirst(str_replace('_', ' ', $project->status));
 
         // Resolve primary color from workspace settings
         $themeColorMap = [
-            'blue'   => '#3b82f6',
-            'green'  => '#10B77F',
+            'blue' => '#3b82f6',
+            'green' => '#10B77F',
             'purple' => '#8b5cf6',
             'orange' => '#f97316',
-            'red'    => '#ef4444',
+            'red' => '#ef4444',
         ];
         $user = Auth::user();
         $workspace = $user->currentWorkspace;
         $ownerId = $workspace->owner_id ?? $user->id;
-        $themeColor  = \App\Models\Setting::where('user_id', $ownerId)->where('workspace_id', $workspace->id)->where('key', 'themeColor')->value('value') ?? 'green';
-        $customColor = \App\Models\Setting::where('user_id', $ownerId)->where('workspace_id', $workspace->id)->where('key', 'customColor')->value('value') ?? '#10B77F';
+        $themeColor = Setting::where('user_id', $ownerId)->where('workspace_id', $workspace->id)->where('key', 'themeColor')->value('value') ?? 'green';
+        $customColor = Setting::where('user_id', $ownerId)->where('workspace_id', $workspace->id)->where('key', 'customColor')->value('value') ?? '#10B77F';
         $primaryColor = $themeColor === 'custom' ? $customColor : ($themeColorMap[$themeColor] ?? '#10B77F');
 
         $html = view('pdf.project-report', compact(
@@ -854,17 +872,17 @@ class ProjectReportController extends Controller
             'primaryColor'
         ))->render();
 
-        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadHTML($html)
+        $pdf = Pdf::loadHTML($html)
             ->setPaper('a4', 'landscape')
             ->setOptions([
-                'dpi'                    => 96,   // keep px→pt correct; chart PNG sizes handle crispness
-                'defaultFont'            => 'DejaVu Sans',
-                'isHtml5ParserEnabled'   => true,
-                'isRemoteEnabled'        => false,
-                'isFontSubsettingEnabled'=> true,
+                'dpi' => 96,   // keep px→pt correct; chart PNG sizes handle crispness
+                'defaultFont' => 'DejaVu Sans',
+                'isHtml5ParserEnabled' => true,
+                'isRemoteEnabled' => false,
+                'isFontSubsettingEnabled' => true,
             ]);
 
-        return $pdf->download('project_report_' . ($project->title ?: $project->name) . '_' . date('Y-m-d') . '.pdf');
+        return $pdf->download('project_report_'.($project->title ?: $project->name).'_'.date('Y-m-d').'.pdf');
     }
 
     private function calculateProjectStats($project)
@@ -878,8 +896,6 @@ class ProjectReportController extends Controller
         $completedMilestones = $project->milestones()->where('status', 'completed')->count();
         // Calculate logged hours from timesheet entries
         $totalLoggedHours = TimesheetEntry::whereIn('task_id', $project->tasks()->pluck('id'))->sum('hours');
-
-
 
         // Task priority distribution
         $priorityStats = $project->tasks()
@@ -903,7 +919,7 @@ class ProjectReportController extends Controller
 
             $taskHoursData[] = [
                 'task_name' => $task->title,
-                'logged_hours' => round($taskLogged, 2)
+                'logged_hours' => round($taskLogged, 2),
             ];
         }
 
@@ -920,7 +936,7 @@ class ProjectReportController extends Controller
             'priority_stats' => $priorityStats,
             'status_stats' => $statusStats,
             'task_hours_data' => $taskHoursData,
-            'days_left' => $project->end_date ? \Carbon\Carbon::now()->diffInDays(\Carbon\Carbon::parse($project->end_date), false) : null,
+            'days_left' => $project->end_date ? Carbon::now()->diffInDays(Carbon::parse($project->end_date), false) : null,
         ];
     }
 
@@ -931,14 +947,14 @@ class ProjectReportController extends Controller
         // Get last 7 days of task updates
         $dates = collect();
         for ($i = 6; $i >= 0; $i--) {
-            $dates->push(\Carbon\Carbon::now()->subDays($i)->format('Y-m-d'));
+            $dates->push(Carbon::now()->subDays($i)->format('Y-m-d'));
         }
 
         $stages = TaskStage::where('workspace_id', $workspace->id)->orderBy('order')->get();
 
         $chartData = [
             'labels' => $dates->map(function ($date) {
-                return \Carbon\Carbon::parse($date)->format('M d');
+                return Carbon::parse($date)->format('M d');
             })->toArray(),
             'datasets' => [],
         ];
@@ -969,7 +985,7 @@ class ProjectReportController extends Controller
         $user = Auth::user();
         $workspace = $user->currentWorkspace;
 
-        if (!$workspace) {
+        if (! $workspace) {
             return redirect()->route('dashboard')->with('error', 'No workspace selected.');
         }
 
@@ -1004,63 +1020,28 @@ class ProjectReportController extends Controller
     public function milestoneStats(Request $request, ProjectMilestone $milestone)
     {
         $this->authorizePermission('project_report_view_any');
+        $data = $this->milestoneReportData($request, $milestone);
 
-        $milestone->load(['project']);
-        $project = $milestone->project;
-
-        $dateFrom = $request->query('date_from');
-        $dateTo = $request->query('date_to');
-
-        $tasksQuery = Task::where('milestone_id', $milestone->id)
-            ->with(['taskStage', 'assignedUser']);
-
-        if ($dateFrom) {
-            $tasksQuery->where(function ($q) use ($dateFrom) {
-                $q->whereDate('end_date', '>=', $dateFrom)
-                  ->orWhere(function ($q2) use ($dateFrom) {
-                      $q2->whereNull('end_date')->whereDate('start_date', '>=', $dateFrom);
-                  });
-            });
-        }
-        if ($dateTo) {
-            $tasksQuery->where(function ($q) use ($dateTo) {
-                $q->whereDate('start_date', '<=', $dateTo)
-                  ->orWhere(function ($q2) use ($dateTo) {
-                      $q2->whereNull('start_date')->whereDate('end_date', '<=', $dateTo);
-                  });
-            });
-        }
-
-        $tasks = $tasksQuery->get();
-
-        $totalTasks = $tasks->count();
-        $completedTasks = $tasks->where('progress', 100)->count();
-        $inProgressTasks = $tasks->where('progress', '>', 0)->where('progress', '<', 100)->count();
-        $totalLoggedHours = round(TimesheetEntry::whereIn('task_id', $tasks->pluck('id'))->sum('hours'), 2);
-
-        $priorityStats = $tasks->groupBy('priority')->map->count()->toArray();
         $statusStats = [];
-        foreach ($tasks as $task) {
-            $stageName = $task->taskStage ? $task->taskStage->name : 'To Do';
-            $statusStats[$stageName] = ($statusStats[$stageName] ?? 0) + 1;
-        }
-
-        $hoursData = [];
-        foreach ($tasks as $task) {
-            $h = round(TimesheetEntry::where('task_id', $task->id)->sum('hours'), 2);
-            $hoursData[] = ['task_name' => $task->title, 'logged_hours' => $h];
+        foreach ($data['stages'] as $stage) {
+            if ($stage['count'] > 0) {
+                $statusStats[$stage['name']] = $stage['count'];
+            }
         }
 
         return response()->json([
-            'total_tasks' => $totalTasks,
-            'completed_tasks' => $completedTasks,
-            'in_progress_tasks' => $inProgressTasks,
-            'pending_tasks' => $totalTasks - $completedTasks - $inProgressTasks,
-            'total_logged_hours' => $totalLoggedHours,
-            'completion_percentage' => $milestone->progress ?? 0,
-            'priority_stats' => $priorityStats,
+            'total_tasks' => $data['stats']['total'],
+            'completed_tasks' => $data['stats']['done'],
+            'in_progress_tasks' => $data['stats']['in_progress'],
+            'pending_tasks' => $data['stats']['total'] - $data['stats']['done'] - $data['stats']['in_progress'],
+            'total_logged_hours' => $data['stats']['hours'],
+            'completion_percentage' => $data['stats']['percent'],
+            'priority_stats' => $data['tasks']->groupBy(fn ($task) => $task->priority ?: 'medium')->map->count()->toArray(),
             'status_stats' => $statusStats,
-            'hours_data' => $hoursData,
+            'hours_data' => $data['tasks']->map(fn ($task) => [
+                'task_name' => $task->title,
+                'logged_hours' => $data['hours'][$task->id] ?? 0,
+            ])->values(),
         ]);
     }
 
@@ -1068,182 +1049,183 @@ class ProjectReportController extends Controller
     {
         $this->authorizePermission('project_report_view_any');
 
-        $user = Auth::user();
-        $workspace = $user->currentWorkspace;
-        $ownerId = $workspace->owner_id ?? $user->id;
+        $workspace = Auth::user()->currentWorkspace;
+        $ownerId = $workspace->owner_id ?? Auth::id();
+        $data = $this->milestoneReportData($request, $milestone);
+        $project = $data['project'];
 
-        $milestone->load(['project', 'creator']);
-        $project = $milestone->project;
+        $setting = fn (string $key) => Setting::where('user_id', $ownerId)
+            ->where('workspace_id', $workspace->id)->where('key', $key)->value('value');
 
-        $dateFrom = $request->query('date_from');
-        $dateTo = $request->query('date_to');
+        $themeColorMap = ['blue' => '#3b82f6', 'green' => '#10B77F', 'purple' => '#8b5cf6', 'orange' => '#f97316', 'red' => '#ef4444'];
+        $themeColor = $setting('themeColor') ?? 'green';
+        $primaryColor = $themeColor === 'custom'
+            ? ($setting('customColor') ?? '#10B77F')
+            : ($themeColorMap[$themeColor] ?? '#10B77F');
 
-        // Load tasks for this milestone
-        $tasksQuery = Task::where('milestone_id', $milestone->id)
-            ->with(['taskStage', 'members.user', 'assignedUser']);
+        $companyName = $setting('titleText') ?? $workspace->name;
+        $companyLogo = $this->milestoneReportLogo($setting('logoLight'));
 
-        if ($dateFrom) {
-            $tasksQuery->where(function ($q) use ($dateFrom) {
-                $q->whereDate('end_date', '>=', $dateFrom)
-                  ->orWhere(function ($q2) use ($dateFrom) {
-                      $q2->whereNull('end_date')->whereDate('start_date', '>=', $dateFrom);
-                  });
-            });
-        }
-        if ($dateTo) {
-            $tasksQuery->where(function ($q) use ($dateTo) {
-                $q->whereDate('start_date', '<=', $dateTo)
-                  ->orWhere(function ($q2) use ($dateTo) {
-                      $q2->whereNull('start_date')->whereDate('end_date', '<=', $dateTo);
-                  });
-            });
-        }
+        $html = view('pdf.milestone-report', [
+            'milestone' => $milestone,
+            'project' => $project,
+            'tasks' => $data['tasks'],
+            'stages' => $data['stages'],
+            'stats' => $data['stats'],
+            'hours' => $data['hours'],
+            'team' => $data['team'],
+            'doneStageIds' => $data['doneStageIds'],
+            'dateFrom' => $data['dateFrom'],
+            'dateTo' => $data['dateTo'],
+            'today' => $data['today'],
+            'companyName' => $companyName,
+            'companyLogo' => $companyLogo,
+            'workspaceName' => $workspace->name,
+            'primaryColor' => $primaryColor,
+        ])->render();
 
-        $tasks = $tasksQuery->get();
-
-        // Calculate stats
-        $totalTasks = $tasks->count();
-        $completedTasks = $tasks->where('progress', 100)->count();
-        $inProgressTasks = $tasks->where('progress', '>', 0)->where('progress', '<', 100)->count();
-        $totalLoggedHours = round(TimesheetEntry::whereIn('task_id', $tasks->pluck('id'))->sum('hours'), 2);
-
-        $priorityStats = $tasks->groupBy('priority')->map->count()->toArray();
-        $statusStats = [];
-        foreach ($tasks as $task) {
-            $stageName = $task->taskStage ? $task->taskStage->name : 'To Do';
-            $statusStats[$stageName] = ($statusStats[$stageName] ?? 0) + 1;
-        }
-
-        $stats = [
-            'total_tasks' => $totalTasks,
-            'completed_tasks' => $completedTasks,
-            'in_progress_tasks' => $inProgressTasks,
-            'total_logged_hours' => $totalLoggedHours,
-            'completion_percentage' => $milestone->progress ?? 0,
-        ];
-
-        // Team stats
-        $teamStats = [];
-        $taskUsers = $tasks->whereNotNull('assigned_to')->groupBy('assigned_to');
-        $doneStageId = DB::table('task_stages')
-            ->where('workspace_id', $project->workspace_id)
-            ->where('name', 'Done')
-            ->value('id');
-
-        foreach ($taskUsers as $userId => $userTasks) {
-            $userName = $userTasks->first()->assignedUser?->name ?? 'Unknown';
-            $assigned = $userTasks->count();
-            $completed = $doneStageId ? $userTasks->where('task_stage_id', $doneStageId)->count() : 0;
-            $hours = round(TimesheetEntry::whereIn('task_id', $userTasks->pluck('id'))->sum('hours'), 2);
-
-            $teamStats[] = [
-                'name' => $userName,
-                'assigned' => $assigned,
-                'completed' => $completed,
-                'hours' => $hours,
-            ];
-        }
-
-        // Resolve theme color
-        $themeColorMap = [
-            'blue'   => '#3b82f6',
-            'green'  => '#10B77F',
-            'purple' => '#8b5cf6',
-            'orange' => '#f97316',
-            'red'    => '#ef4444',
-        ];
-        $themeColor  = \App\Models\Setting::where('user_id', $ownerId)->where('workspace_id', $workspace->id)->where('key', 'themeColor')->value('value') ?? 'green';
-        $customColor = \App\Models\Setting::where('user_id', $ownerId)->where('workspace_id', $workspace->id)->where('key', 'customColor')->value('value') ?? '#10B77F';
-        $primaryColor = $themeColor === 'custom' ? $customColor : ($themeColorMap[$themeColor] ?? '#10B77F');
-        $primaryHex = ltrim($primaryColor, '#');
-        $pr = hexdec(substr($primaryHex, 0, 2));
-        $pg = hexdec(substr($primaryHex, 2, 2));
-        $pb = hexdec(substr($primaryHex, 4, 2));
-
-        // Company info
-        $companyName = \App\Models\Setting::where('user_id', $ownerId)->where('workspace_id', $workspace->id)->where('key', 'titleText')->value('value') ?? $workspace->name;
-        $logoPath = \App\Models\Setting::where('user_id', $ownerId)->where('workspace_id', $workspace->id)->where('key', 'logoLight')->value('value');
-        $companyLogo = null;
-        if ($logoPath) {
-            // Try multiple paths: direct storage, public storage, or absolute
-            $possiblePaths = [
-                storage_path('app/public/' . $logoPath),
-                storage_path('app/public/' . ltrim($logoPath, '/')),
-                public_path($logoPath),
-                public_path(ltrim($logoPath, '/')),
-                public_path('storage/' . ltrim($logoPath, '/')),
-            ];
-            // If path starts with /storage/, strip it for the file lookup
-            if (str_starts_with($logoPath, '/storage/')) {
-                $possiblePaths[] = storage_path('app/public/' . substr($logoPath, 9));
-            }
-            foreach ($possiblePaths as $fullPath) {
-                if (file_exists($fullPath)) {
-                    $ext = strtolower(pathinfo($fullPath, PATHINFO_EXTENSION));
-                    $mime = match($ext) {
-                        'svg' => 'image/svg+xml',
-                        'png' => 'image/png',
-                        'jpg', 'jpeg' => 'image/jpeg',
-                        'gif' => 'image/gif',
-                        'webp' => 'image/webp',
-                        default => 'image/png',
-                    };
-                    $companyLogo = 'data:' . $mime . ';base64,' . base64_encode(file_get_contents($fullPath));
-                    break;
-                }
-            }
-        }
-        $workspaceName = $workspace->name;
-
-        // Generate progress donut chart
-        $progressChartImage = $this->generateProgressDonut($stats['completion_percentage'], $pr, $pg, $pb);
-
-        // Generate priority bar chart
-        $priorityChartImage = $this->generatePriorityChart($priorityStats, $pr, $pg, $pb);
-
-        // Generate status pie chart
-        $statusChartImage = $this->generateStatusPieChart($statusStats);
-
-        // Generate hours bar chart
-        $hoursData = [];
-        foreach ($tasks as $task) {
-            $h = round(TimesheetEntry::where('task_id', $task->id)->sum('hours'), 2);
-            if ($h > 0) {
-                $hoursData[] = ['task_name' => $task->title, 'logged_hours' => $h];
-            }
-        }
-        $hoursChartImage = $this->generateHoursChart($hoursData, $pr, $pg, $pb);
-
-        $html = view('pdf.milestone-report', compact(
-            'milestone',
-            'project',
-            'tasks',
-            'stats',
-            'teamStats',
-            'dateFrom',
-            'dateTo',
-            'companyName',
-            'companyLogo',
-            'workspaceName',
-            'primaryColor',
-            'progressChartImage',
-            'priorityChartImage',
-            'statusChartImage',
-            'hoursChartImage'
-        ))->render();
-
-        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadHTML($html)
+        $pdf = Pdf::loadHTML($html)
             ->setPaper('a4', 'portrait')
             ->setOptions([
-                'dpi'                    => 96,
-                'defaultFont'            => 'DejaVu Sans',
-                'isHtml5ParserEnabled'   => true,
-                'isRemoteEnabled'        => true,
-                'isFontSubsettingEnabled'=> true,
+                'dpi' => 96,
+                'defaultFont' => 'DejaVu Sans',
+                'isHtml5ParserEnabled' => true,
+                'isRemoteEnabled' => false,
+                'isFontSubsettingEnabled' => true,
             ]);
 
-        $filename = 'milestone_report_' . str_replace(' ', '_', $milestone->title) . '_' . date('Y-m-d') . '.pdf';
+        $filename = 'milestone_report_'.preg_replace('/[^A-Za-z0-9_-]+/', '_', $milestone->title).'_'.date('Y-m-d').'.pdf';
+
         return $pdf->download($filename);
+    }
+
+    /**
+     * One reading of a milestone's tasks, shared by the screen and the PDF, so
+     * both always agree. A task's state is its board column; "done" is the Done
+     * column (or the last column when a workspace has renamed it).
+     */
+    private function milestoneReportData(Request $request, ProjectMilestone $milestone): array
+    {
+        $milestone->load(['project', 'creator']);
+        $project = $milestone->project;
+        $user = Auth::user();
+
+        abort_unless(
+            $project && ($user->isSuperAdmin() || (int) $project->workspace_id === (int) $user->current_workspace_id),
+            404
+        );
+
+        $dateFrom = $request->query('date_from') ?: null;
+        $dateTo = $request->query('date_to') ?: null;
+
+        $query = Task::where('milestone_id', $milestone->id)
+            ->with(['taskStage', 'members.user', 'assignedUser']);
+        if ($dateFrom) {
+            $query->where(fn ($q) => $q->whereDate('end_date', '>=', $dateFrom)
+                ->orWhere(fn ($q2) => $q2->whereNull('end_date')->whereDate('start_date', '>=', $dateFrom)));
+        }
+        if ($dateTo) {
+            $query->where(fn ($q) => $q->whereDate('start_date', '<=', $dateTo)
+                ->orWhere(fn ($q2) => $q2->whereNull('start_date')->whereDate('end_date', '<=', $dateTo)));
+        }
+        $tasks = $query->get();
+
+        $boardStages = TaskStage::forWorkspace($project->workspace_id)->ordered()->get();
+        $doneStage = $boardStages->first(fn ($stage) => strtolower(trim($stage->name)) === 'done') ?? $boardStages->last();
+        $firstStage = $boardStages->first();
+        $doneStageIds = $doneStage ? [$doneStage->id] : [];
+
+        $hours = TimesheetEntry::whereIn('task_id', $tasks->pluck('id'))
+            ->groupBy('task_id')
+            ->selectRaw('task_id, SUM(hours) as total')
+            ->pluck('total', 'task_id')
+            ->map(fn ($h) => round((float) $h, 1))
+            ->all();
+
+        $today = now()->startOfDay();
+        $dueOf = fn ($task) => $task->end_date ?? $task->due_date;
+        $isDone = fn ($task) => in_array($task->task_stage_id, $doneStageIds, true);
+        $isOverdue = fn ($task) => ! $isDone($task) && $dueOf($task) && Carbon::parse($dueOf($task))->lt($today);
+
+        // Open work first (earliest due date first, so overdue work leads), finished work last.
+        $tasks = $tasks->sortBy([
+            fn ($a, $b) => (int) $isDone($a) <=> (int) $isDone($b),
+            fn ($a, $b) => ($dueOf($a) ? Carbon::parse($dueOf($a))->timestamp : PHP_INT_MAX)
+                <=> ($dueOf($b) ? Carbon::parse($dueOf($b))->timestamp : PHP_INT_MAX),
+        ])->values();
+
+        $stages = $boardStages->map(fn ($stage) => [
+            'id' => $stage->id,
+            'name' => $stage->name,
+            'color' => preg_match('/^#[0-9a-fA-F]{6}$/', (string) $stage->color) ? $stage->color : '#64748b',
+            'count' => $tasks->where('task_stage_id', $stage->id)->count(),
+        ])->values()->all();
+
+        $total = $tasks->count();
+        $done = $tasks->filter($isDone)->count();
+        $notStarted = $firstStage && ! in_array($firstStage->id, $doneStageIds, true)
+            ? $tasks->where('task_stage_id', $firstStage->id)->count() : 0;
+
+        $team = [];
+        foreach ($tasks as $task) {
+            $people = collect([$task->assignedUser])
+                ->merge($task->members?->pluck('user') ?? [])
+                ->filter()->unique('id');
+            foreach ($people as $person) {
+                $team[$person->id] ??= ['name' => $person->name, 'assigned' => 0, 'done' => 0, 'overdue' => 0, 'hours' => 0.0];
+                $team[$person->id]['assigned']++;
+                $team[$person->id]['done'] += $isDone($task) ? 1 : 0;
+                $team[$person->id]['overdue'] += $isOverdue($task) ? 1 : 0;
+            }
+        }
+        $personHours = TimesheetEntry::whereIn('task_id', $tasks->pluck('id'))
+            ->groupBy('user_id')
+            ->selectRaw('user_id, SUM(hours) as total')
+            ->pluck('total', 'user_id');
+        foreach ($team as $id => $row) {
+            $team[$id]['hours'] = round((float) ($personHours[$id] ?? 0), 1);
+        }
+
+        return [
+            'project' => $project,
+            'tasks' => $tasks,
+            'stages' => $stages,
+            'hours' => $hours,
+            'team' => collect($team)->sortByDesc('assigned')->values()->all(),
+            'doneStageIds' => $doneStageIds,
+            'dateFrom' => $dateFrom,
+            'dateTo' => $dateTo,
+            'today' => $today,
+            'stats' => [
+                'total' => $total,
+                'done' => $done,
+                'in_progress' => $total - $done - $notStarted,
+                'not_started' => $notStarted,
+                'overdue' => $tasks->filter($isOverdue)->count(),
+                'hours' => round(array_sum($hours), 1),
+                'percent' => $total > 0 ? (int) round($done / $total * 100) : 0,
+            ],
+        ];
+    }
+
+    private function milestoneReportLogo(?string $logoPath): ?string
+    {
+        if (! $logoPath) {
+            return null;
+        }
+        $relative = ltrim(preg_replace('#^/?storage/#', '', $logoPath), '/');
+        foreach ([storage_path('app/public/'.$relative), public_path(ltrim($logoPath, '/'))] as $path) {
+            $real = realpath($path);
+            if ($real && is_file($real) && (str_starts_with($real, realpath(storage_path('app/public')) ?: "\0") || str_starts_with($real, realpath(public_path()) ?: "\0"))) {
+                $mime = match (strtolower(pathinfo($real, PATHINFO_EXTENSION))) {
+                    'svg' => 'image/svg+xml', 'jpg', 'jpeg' => 'image/jpeg', 'gif' => 'image/gif', 'webp' => 'image/webp', default => 'image/png',
+                };
+
+                return 'data:'.$mime.';base64,'.base64_encode(file_get_contents($real));
+            }
+        }
+
+        return null;
     }
 
     private function resolveFont($bold = true)
@@ -1262,167 +1244,25 @@ class ProjectReportController extends Controller
             '/usr/local/share/fonts/DejaVuSans.ttf',
         ];
         foreach ($candidates as $path) {
-            if (file_exists($path)) return $path;
+            if (file_exists($path)) {
+                return $path;
+            }
         }
+
         return null;
     }
 
     private function gdText($image, $x, $y, $text, $color, $fontSize = 3)
     {
         $font = min(5, max(1, $fontSize));
-        imagestring($image, $font, (int)$x, (int)$y - (int)(imagefontheight($font) / 2), $text, $color);
+        imagestring($image, $font, (int) $x, (int) $y - (int) (imagefontheight($font) / 2), $text, $color);
     }
 
     private function gdTextCentered($image, $centerX, $y, $text, $color, $fontSize = 3)
     {
         $font = min(5, max(1, $fontSize));
         $tw = strlen($text) * imagefontwidth($font);
-        imagestring($image, $font, (int)($centerX - $tw / 2), (int)$y, $text, $color);
-    }
-
-    private function generateProgressDonut($percentage, $pr, $pg, $pb)
-    {
-        $color = "rgb($pr, $pg, $pb)";
-
-        return '<div style="text-align:center;">
-            <div style="font-size:28px;font-weight:bold;color:#0f172a;margin-bottom:2px;">' . $percentage . '%</div>
-            <div style="font-size:9px;color:#64748b;margin-bottom:8px;">Complete</div>
-            <div style="width:100px;height:8px;background:#e2e8f0;border-radius:4px;margin:0 auto;overflow:hidden;">
-                <div style="width:' . max(2, $percentage) . '%;height:8px;background:' . $color . ';border-radius:4px;"></div>
-            </div>
-            <div style="font-size:8px;color:#94a3b8;margin-top:4px;">' . $percentage . ' of 100</div>
-        </div>';
-    }
-
-    private function generatePriorityChart($priorityStats, $pr, $pg, $pb)
-    {
-        $priorityColors = [
-            'critical' => '#ef4444',
-            'high'     => '#f97316',
-            'medium'   => '#eab308',
-            'low'      => '#22c55e',
-        ];
-        $priorities = ['critical', 'high', 'medium', 'low'];
-        $maxValue = max(array_merge([1], array_values($priorityStats)));
-        $total = array_sum($priorityStats);
-
-        $html = '';
-
-        // Horizontal bar chart - each priority as a row
-        foreach ($priorities as $priority) {
-            $value = $priorityStats[$priority] ?? 0;
-            $widthPct = $maxValue > 0 ? round(($value / $maxValue) * 100) : 0;
-            $color = $priorityColors[$priority];
-            $html .= '<table style="width:100%;border-collapse:collapse;margin-bottom:6px;"><tr>';
-            $html .= '<td style="width:60px;font-size:9px;color:#475569;padding-right:8px;text-align:right;">' . ucfirst($priority) . '</td>';
-            $html .= '<td style="vertical-align:middle;">';
-            $html .= '<div style="width:100%;background:#f1f5f9;border-radius:4px;height:16px;overflow:hidden;">';
-            if ($widthPct > 0) {
-                $html .= '<div style="width:' . max(3, $widthPct) . '%;height:16px;background:' . $color . ';border-radius:4px;"></div>';
-            }
-            $html .= '</div>';
-            $html .= '</td>';
-            $html .= '<td style="width:40px;font-size:10px;font-weight:700;color:#0f172a;padding-left:8px;text-align:center;">' . $value . '</td>';
-            $html .= '</tr></table>';
-        }
-
-        $html .= '<div style="text-align:right;font-size:8px;color:#94a3b8;margin-top:4px;">Total: ' . $total . ' tasks</div>';
-
-        return $html;
-    }
-
-    private function generateStatusPieChart($statusStats)
-    {
-        $statusColorMap = [
-            'To Do'       => '#94a3b8',
-            'In Progress' => '#3b82f6',
-            'Review'      => '#8b5cf6',
-            'Done'        => '#22c55e',
-            'Blocked'     => '#ef4444',
-        ];
-        $defaultColors = ['#6366f1', '#ec4899', '#14b8a6', '#f59e0b', '#64748b'];
-
-        $total = array_sum($statusStats);
-        if ($total === 0) {
-            return '<div style="text-align:center;padding:40px;color:#94a3b8;font-size:11px;">No tasks</div>';
-        }
-
-        $html = '<div style="text-align:center;margin-bottom:10px;">';
-        $html .= '<span style="font-size:20px;font-weight:bold;color:#0f172a;">' . $total . '</span>';
-        $html .= ' <span style="font-size:10px;color:#64748b;">total tasks</span>';
-        $html .= '</div>';
-
-        // Stacked horizontal bar using table cells
-        $html .= '<table style="width:100%;border-collapse:collapse;height:14px;border-radius:7px;overflow:hidden;"><tr>';
-        $colorIdx = 0;
-        foreach ($statusStats as $status => $count) {
-            $pct = round(($count / $total) * 100, 1);
-            $color = $statusColorMap[$status] ?? ($defaultColors[$colorIdx % 5] ?? '#64748b');
-            if ($pct > 0) {
-                $html .= '<td style="width:' . $pct . '%;background:' . $color . ';height:14px;padding:0;"></td>';
-            }
-            $colorIdx++;
-        }
-        $html .= '</tr></table>';
-
-        // Legend items
-        $html .= '<table style="width:100%;border-collapse:collapse;margin-top:10px;"><tr>';
-        $colorIdx = 0;
-        $perRow = min(count($statusStats), 3);
-        $current = 0;
-        foreach ($statusStats as $status => $count) {
-            if ($current > 0 && $current % $perRow === 0) {
-                $html .= '</tr><tr>';
-            }
-            $color = $statusColorMap[$status] ?? ($defaultColors[$colorIdx % 5] ?? '#64748b');
-            $pct = round(($count / $total) * 100);
-            $html .= '<td style="padding:3px 4px;font-size:9px;color:#334155;">';
-            $html .= '<span style="display:inline-block;width:8px;height:8px;background:' . $color . ';border-radius:2px;margin-right:4px;vertical-align:middle;"></span>';
-            $html .= htmlspecialchars($status) . ' <span style="color:#64748b;">' . $count . ' (' . $pct . '%)</span>';
-            $html .= '</td>';
-            $colorIdx++;
-            $current++;
-        }
-        $html .= '</tr></table>';
-
-        return $html;
-    }
-
-    private function generateHoursChart($hoursData, $pr, $pg, $pb)
-    {
-        $color = "rgb($pr, $pg, $pb)";
-        $lightColor = "rgba($pr, $pg, $pb, 0.12)";
-
-        if (count($hoursData) === 0 || max(array_column($hoursData, 'logged_hours')) == 0) {
-            return '<div style="text-align:center;padding:30px;color:#94a3b8;font-size:11px;">No hours logged for this project yet.</div>';
-        }
-
-        $displayTasks = array_slice($hoursData, 0, 8);
-        $maxHours = max(array_column($displayTasks, 'logged_hours'));
-        $totalHours = round(array_sum(array_column($hoursData, 'logged_hours')), 1);
-
-        $html = '';
-        foreach ($displayTasks as $taskData) {
-            $hours = $taskData['logged_hours'];
-            $widthPct = $maxHours > 0 ? round(($hours / $maxHours) * 100) : 0;
-            $name = mb_strlen($taskData['task_name']) > 28 ? mb_substr($taskData['task_name'], 0, 26) . '..' : $taskData['task_name'];
-
-            $html .= '<table style="width:100%;border-collapse:collapse;margin-bottom:5px;"><tr>';
-            $html .= '<td style="width:35%;font-size:9px;color:#334155;padding-right:8px;overflow:hidden;">' . htmlspecialchars($name) . '</td>';
-            $html .= '<td style="vertical-align:middle;">';
-            $html .= '<div style="width:100%;background:#f1f5f9;border-radius:3px;height:12px;overflow:hidden;">';
-            if ($widthPct > 0) {
-                $html .= '<div style="width:' . max(3, $widthPct) . '%;height:12px;background:' . $color . ';border-radius:3px;"></div>';
-            }
-            $html .= '</div>';
-            $html .= '</td>';
-            $html .= '<td style="width:38px;font-size:9px;font-weight:700;color:#0f172a;padding-left:6px;text-align:right;">' . $hours . 'h</td>';
-            $html .= '</tr></table>';
-        }
-
-        $html .= '<div style="text-align:right;font-size:9px;font-weight:600;color:#0f172a;margin-top:6px;padding-top:6px;border-top:1px solid #e2e8f0;">Total: ' . $totalHours . 'h</div>';
-
-        return $html;
+        imagestring($image, $font, (int) ($centerX - $tw / 2), (int) $y, $text, $color);
     }
 
     private function calculateUserStats($project)
@@ -1439,8 +1279,6 @@ class ProjectReportController extends Controller
             ->select('users.id', 'users.name')
             ->distinct()
             ->get();
-
-
 
         // Calculate stats for each user who has tasks assigned
         foreach ($taskUsers as $user) {
@@ -1468,7 +1306,7 @@ class ProjectReportController extends Controller
                 'name' => $user->name,
                 'role' => 'member',
                 'assigned_tasks' => $assignedTasks,
-                'done_tasks' => $doneTasks
+                'done_tasks' => $doneTasks,
             ];
         }
 

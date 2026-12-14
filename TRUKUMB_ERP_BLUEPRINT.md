@@ -517,7 +517,7 @@ For each subsidiary, collect before go-live:
 
 ## 14. Progress Tracker
 
-_Last reviewed: 14 December 2026. 429 automated tests pass._
+_Last reviewed: 14 December 2026. 433 automated tests pass._
 
 Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not started
 
@@ -587,6 +587,7 @@ Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not 
   - [x] Requisition form simplified and made phone-friendly; department, required-by and required justification dropped (11 Dec 2026)
   - [x] Task board: Blocked column removed, columns fit the screen, stage picker on each card; bugs and project budgets removed (14 Dec 2026)
   - [x] Calendar no longer refused to company roles without project management (14 Dec 2026)
+  - [x] Milestone report PDF reworked; screen and PDF figures agree (14 Dec 2026)
   - [x] Sales: leads, opportunities, quotations with approval, sales orders, delivery from stock, invoice from what was delivered
     - [x] Quotations: list with search and status tabs, multi-line quotation form with live totals, quotation page, branded PDF, email to the customer
     - [x] Quotation actions: edit a draft, duplicate, cancel (withdraws a pending approval), delete (only quotations with no approval or order history), with buttons on the list and the quotation page
@@ -690,6 +691,7 @@ Found while reviewing the code on 22 November 2026, most valuable first.
 
 ## 18. Change log
 
+- **14 Dec 2026 — Milestone report reworked.** The PDF now leads with four figures (complete %, tasks done, overdue, hours), a bar of where the work sits on the board, then open tasks (earliest due first, late ones in red with days late), done tasks, a per-person table and the milestone description. Every figure comes from the board column, and the on-screen milestone report uses the same reading, so the numbers agree (before, "in progress" counted progress % and showed 0 next to a breakdown of 5). Page margins and a numbered footer now work (a `*` reset had wiped them). A milestone outside the current workspace now answers 404 for both the stats and the export. The old GD chart images are gone.
 - **14 Dec 2026 — Calendar open to every company role.** The ERP module check treated any page starting with "task" as project management, so "task-calendar" refused people whose company role has no project management (403). The calendar is now exempt (RequireErpModulePermission::OPEN_TO_EVERYONE).
 - **14 Dec 2026 — Simpler task board; bugs and project budgets removed.** The board has four columns (To Do, In Progress, Review, Done) that share the screen width, so cards no longer need dragging across a scroll bar. A migration removes every workspace's Blocked stage, moving its tasks to In Progress. Each card has a stage picker to move it without dragging, and a stage can only be one of the task's own workspace. Bugs are gone from the project page, the dashboard and shared project links; project budgets are gone from the menu (now just Expenses), the project page, the dashboard, shared links and the task form. Their tables are kept untouched.
 - **11 Dec 2026 — Simpler requisition form, phone-friendly.** The form is now three short steps: type, items (each with quantity, unit and estimated price), and an optional "Anything else?" with priority, project, budget and a note for the approvers. Department and required-by date are no longer asked for (older requisitions keep theirs and still show them), and the business justification became the optional note, since the items usually say what is needed. On a phone the total and Save button stay pinned to the bottom, the items read as a stacked list, and the requisitions list shows cards instead of a wide table.
