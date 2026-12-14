@@ -112,4 +112,15 @@ return [
 
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
 
+    /*
+    | Two-factor sign-in (App\Services\Auth\TwoFactorAuthenticator). Company owners
+    | and the super admin must set up an authenticator app before they can use
+    | the system; everyone else may switch it on. TWO_FACTOR_ENFORCE=false lifts
+    | the requirement in an emergency (people who set it up still need a code).
+    */
+
+    'two_factor' => [
+        'enforce' => (bool) env('TWO_FACTOR_ENFORCE', true),
+    ],
+
 ];

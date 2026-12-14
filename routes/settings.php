@@ -28,6 +28,15 @@ use Inertia\Inertia;
 |
 */
 
+// Two-factor sign-in (owners and the super admin must set it up before anything else).
+Route::middleware(['auth'])->prefix('profile/two-factor')->name('two-factor.')->controller(\App\Http\Controllers\Settings\TwoFactorController::class)->group(function () {
+    Route::get('/', 'show')->name('show');
+    Route::post('start', 'start')->name('start');
+    Route::post('confirm', 'confirm')->middleware('throttle:10,1')->name('confirm');
+    Route::post('recovery-codes', 'regenerateRecoveryCodes')->middleware('throttle:10,1')->name('recovery-codes');
+    Route::delete('/', 'destroy')->middleware('throttle:10,1')->name('destroy');
+});
+
 // Payment routes accessible without plan check
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/payment-methods', [PaymentSettingController::class, 'getPaymentMethods'])->name('payment.methods');

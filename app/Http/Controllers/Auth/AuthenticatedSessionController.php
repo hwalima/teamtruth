@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
 use App\Models\LoginHistory;
+use App\Services\Auth\TwoFactorAuthenticator;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -34,9 +35,30 @@ class AuthenticatedSessionController extends Controller
     {
         $request->authenticate();
 
+        // The password was right; someone with two-factor on also gives a code before they are in.
+        $user = $request->user();
+        if (app(TwoFactorAuthenticator::class)->enabled($user)) {
+            Auth::guard('web')->logout();
+            $request->session()->regenerate();
+            $request->session()->put(TwoFactorAuthenticator::SESSION_PENDING, [
+                'id' => $user->id,
+                'remember' => $request->boolean('remember'),
+                'at' => now()->getTimestamp(),
+            ]);
+
+            return redirect()->route('two-factor.challenge');
+        }
+
+        return $this->completeLogin($request);
+    }
+
+    /** The last steps of every sign-in, after the password and (when on) the two-factor code. */
+    protected function completeLogin(Request $request): RedirectResponse
+    {
         $request->session()->regenerate();
         $request->session()->regenerateToken();
-        
+        $request->session()->put(TwoFactorAuthenticator::SESSION_PASSED, $request->user()->id);
+
         $this->logLoginHistory($request);
 
         // Check if email verification is enabled and user is not verified

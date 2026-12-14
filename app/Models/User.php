@@ -80,6 +80,8 @@ class User extends BaseAuthenticatable implements MustVerifyEmail
         'password',
         'remember_token',
         'google2fa_secret',
+        'two_factor_secret',
+        'two_factor_recovery_codes',
     ];
 
     /**
@@ -100,6 +102,9 @@ class User extends BaseAuthenticatable implements MustVerifyEmail
             'is_enable_login' => 'integer',
             'is_trial' => 'integer',
             'google2fa_enable' => 'integer',
+            'two_factor_secret' => 'encrypted',
+            'two_factor_recovery_codes' => 'encrypted',
+            'two_factor_confirmed_at' => 'datetime',
             'storage_limit' => 'float',
             'timer_active' => 'boolean',
             'timer_started_at' => 'datetime',
@@ -122,6 +127,12 @@ class User extends BaseAuthenticatable implements MustVerifyEmail
     /**
      * Check if user is super admin
      */
+    /** @return list<string> unused two-factor recovery codes */
+    public function twoFactorRecoveryCodes(): array
+    {
+        return array_values((array) json_decode((string) $this->two_factor_recovery_codes, true));
+    }
+
     public function isSuperAdmin()
     {
         return $this->type === 'superadmin' || $this->type === 'super admin';

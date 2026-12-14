@@ -27,6 +27,7 @@ return Application::configure(basePath: dirname(__DIR__))
             CheckInstallation::class,
             HandleAppearance::class,
             ShareGlobalSettings::class,
+            \App\Http\Middleware\EnsureTwoFactor::class,
             HandleInertiaRequests::class,
             AddLinkHeadersForPreloadedAssets::class,
             DemoModeMiddleware::class,

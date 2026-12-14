@@ -2,7 +2,7 @@ import { PageTemplate } from '@/components/page-template';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { type NavItem } from '@/types';
-import { Camera, Lock, PenLine, User } from 'lucide-react';
+import { Camera, Lock, PenLine, ShieldCheck, User } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import SignatureSection from './components/signature-section';
 
@@ -15,7 +15,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { type SharedData } from '@/types';
 import { getImagePath } from '@/utils/helpers';
-import { useForm, usePage } from '@inertiajs/react';
+import { router, useForm, usePage } from '@inertiajs/react';
 import { useTranslation } from 'react-i18next';
 
 declare const route: any;
@@ -35,6 +35,11 @@ const sidebarNavItems: NavItem[] = [
         title: 'Signature',
         href: '#signature',
         icon: <PenLine className="mr-2 h-4 w-4" />,
+    },
+    {
+        title: 'Two-factor sign-in',
+        href: '/profile/two-factor',
+        icon: <ShieldCheck className="mr-2 h-4 w-4" />,
     },
 ];
 
@@ -192,6 +197,10 @@ export default function ProfileSettings({
 
     // Handle navigation click
     const handleNavClick = (href: string) => {
+        if (!href.startsWith('#')) {
+            router.visit(href);
+            return;
+        }
         const id = href.replace('#', '');
         const element = document.getElementById(id);
         if (element) {

@@ -1,0 +1,1 @@
+import{r as s,j as a}from"./ui-KsqjVDMd.js";import{Q as n}from"./browser-C-yJtMU3.js";const i=({value:r,size:o=128,className:e=""})=>{const t=s.useRef(null);return s.useEffect(()=>{t.current&&r&&n.toCanvas(t.current,r,{width:o,margin:1,color:{dark:"#000000",light:"#FFFFFF"}})},[r,o]),a.jsx("canvas",{ref:t,className:e})};export{i as Q};

@@ -427,7 +427,7 @@ Implement these with Laravel **Events + Listeners (queued)** so modules stay dec
 ## 10. Security, Compliance & Audit
 
 - Role-based access per company; separate permissions for view/create/edit/approve/post/export on each resource. Segregation of duties (creator cannot approve own document, payroll preparer ≠ approver).
-- 2FA for finance, payroll and admin roles. Password policy, session timeout, login audit, IP restrictions for sensitive modules if needed.
+- 2FA for finance, payroll and admin roles (owners and the super admin done 14 Dec 2026). Password policy, session timeout, login audit, IP restrictions for sensitive modules if needed.
 - Encrypt sensitive HR/payroll fields; protect file downloads with signed, authorised URLs; never expose files via public storage paths.
 - Full activity log with who/what/when/old/new values; immutable accounting and payroll history.
 - Backups: nightly DB + files offsite, tested restore. Staging environment that mirrors production.
@@ -517,7 +517,7 @@ For each subsidiary, collect before go-live:
 
 ## 14. Progress Tracker
 
-_Last reviewed: 14 December 2026. 466 automated tests pass._
+_Last reviewed: 14 December 2026. 475 automated tests pass._
 
 Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not started
 
@@ -595,6 +595,7 @@ Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not 
   - [x] Automatic nightly off-server backups with smart keep and a weekly restore check (14 Dec 2026)
   - [x] Error monitoring: errors kept and counted, new ones emailed at once, a morning digest (14 Dec 2026)
   - [x] Background queue worker from cron; approval, fund-request and invoice emails sent in the background (14 Dec 2026)
+  - [x] Two-factor sign-in with an authenticator app, required for owners and the super admin (14 Dec 2026)
   - [x] Sales: leads, opportunities, quotations with approval, sales orders, delivery from stock, invoice from what was delivered
     - [x] Quotations: list with search and status tabs, multi-line quotation form with live totals, quotation page, branded PDF, email to the customer
     - [x] Quotation actions: edit a draft, duplicate, cancel (withdraws a pending approval), delete (only quotations with no approval or order history), with buttons on the list and the quotation page
@@ -668,7 +669,7 @@ Found while reviewing the code on 22 November 2026, most valuable first.
 - ~~**Error monitoring.**~~ Built 14 Dec 2026. Every unexpected error (not 404s, validation or sign-in failures) is kept in `error_reports`, one row per error and place with a count, who hit it and where (page or command, without the query string). A new error, or one marked fixed that comes back, is emailed at once to `ERROR_NOTIFY` (falls back to `BACKUP_NOTIFY`), at most `ERROR_MAX_ALERTS_PER_HOUR` (10) an hour; `errors:digest` at 07:30 (Harare) emails the last day's open errors, most frequent first, and sends nothing on a clean day. Errors not seen for `ERROR_KEEP_DAYS` (90) are deleted. On the server: `php artisan errors:list` (open errors), `--show=ID` (full trace), `--resolve=ID` or `--resolve=all` (mark fixed). Recording never breaks error handling: if the database is down it still emails once an hour per error. The log file now rotates daily and keeps 14 days (`LOG_DAILY_DAYS`). Turn it off with `ERROR_MONITORING=false`.
 
 **Security**
-- **Two-factor sign-in** for owners, finance and HR roles (the user model already supports it; it needs switching on and enforcing for those roles).
+- ~~**Two-factor sign-in**~~ Built 14 Dec 2026 for **company owners and the super admin** (required); anyone else may switch it on under Profile, *Two-factor sign-in*. Finance and HR roles are still to decide. It uses an authenticator app (Google or Microsoft Authenticator; RFC 6238 codes made in `App\Services\Auth\TwoFactorAuthenticator`, no extra package; the QR code is drawn in the browser). Setup: *Set up two-factor sign-in*, scan the QR code (or type the key), enter a code to confirm, then save the 8 one-time recovery codes shown once. Sign-in: after the password, `/two-factor-challenge` asks for the code (or a recovery code); 5 wrong codes lock it for 5 minutes, and the password step counts for 10 minutes. A code is accepted once only, and the one either side of now is allowed for phone clock drift. `EnsureTwoFactor` checks every signed-in request, so a session that skipped the code (remember-me cookie, invitation, payment return) is sent to the code screen, and an owner without it can only reach the setup page or sign out. Secrets and recovery codes are stored encrypted with `APP_KEY`. Owners cannot switch it off; others can with their password; recovery codes can be renewed with the password. Lost phone and codes: `php artisan two-factor:reset email@...` on the server. Emergency: `TWO_FACTOR_ENFORCE=false` in `.env` lifts the requirement (people who set it up still need their code). The old unused `google2fa_*` columns are left as they were.
 - ~~**Separation of duties.**~~ Done (7 Dec 2026) for approvals and vendor payments. Still open: manual journal entries post at once, so a second person checking them needs a draft-and-approve step first.
 - **Protected file downloads.** Serve HR and finance attachments only through authorised, expiring links.
 
@@ -702,6 +703,7 @@ Found while reviewing the code on 22 November 2026, most valuable first.
 
 ## 18. Change log
 
+- **14 Dec 2026 — Two-factor sign-in.** Company owners and the super admin must now sign in with a password and a 6-digit code from an authenticator app; until they set it up they can only reach Profile, *Two-factor sign-in*, or sign out. Anyone else may switch it on there. Eight one-time recovery codes cover a lost phone; `two-factor:reset` clears it from the server. Every signed-in request is checked, so remember-me and other sign-in routes cannot skip the code. New columns `two_factor_secret`, `two_factor_recovery_codes` (both encrypted) and `two_factor_confirmed_at` on `users`. Details in §16.
 - **14 Dec 2026 — Background jobs.** A queue worker now runs from the every-minute scheduler and stops when the queue is empty, so emails no longer hold up the page. Jobs run inside the company that queued them. Approval and fund-request emails go through the queue (the in-app notice still appears at once). Invoice **Send** was broken whenever the customer had an email address (customers cannot receive notifications, so it failed with an error); it now marks the invoice sent first, then a background job builds the PDF and emails it to the customer's address with the PDF attached (it was never attached before). Invoices that cannot be sent queue nothing. Before the first deploy, any jobs left waiting in the `jobs` table were checked so old emails do not go out in a burst.
 - **14 Dec 2026 — Error monitoring.** Unexpected errors are now kept in a new `error_reports` table (one row per error and place, counted) instead of only the log file. A new error, or a fixed one that comes back, is emailed at once (capped at 10 an hour); `errors:digest` emails the last day's errors at 07:30 and clears ones not seen for 90 days; `errors:list` lists, shows and marks them fixed. The log file rotates daily (14 days kept). Details in §16.
 - **14 Dec 2026 — Automatic off-server backups.** `backup:run` nightly at 01:30: database dump plus uploaded and private files in one zip, sent to a private S3-compatible bucket (new `backups` disk, `config/backup.php`), with smart keep (14 nightly, 8 weekly, 12 monthly) and the newest also kept on the server. `backup:verify` every Sunday at 04:00 proves the newest backup would restore; `backup:list` lists and downloads. Failures email `BACKUP_NOTIFY`. Both jobs only run once `BACKUP_S3_BUCKET` is set; run by hand without the bucket settings, `backup:run` names the missing `.env` keys instead of failing with a type error. Setup and restore steps are in §16.
