@@ -4,7 +4,6 @@
         <th style="width:22%;">Who</th>
         <th style="width:13%;">Due</th>
         @if($showStage)<th style="width:14%;">Stage</th>@endif
-        <th class="num-col" style="width:7%;">Hours</th>
     </tr></thead>
     <tbody>
     @foreach($rows as $task)
@@ -13,7 +12,6 @@
             $stage = $stageById[$task->task_stage_id] ?? null;
             $late = $isOverdue($task);
             $priority = strtolower($task->priority ?? 'medium');
-            $taskHours = $hours[$task->id] ?? 0;
         @endphp
         <tr>
             <td>
@@ -42,7 +40,6 @@
                     @endif
                 </td>
             @endif
-            <td class="num-col">{{ $taskHours > 0 ? rtrim(rtrim(number_format($taskHours, 1), '0'), '.').'h' : '—' }}</td>
         </tr>
     @endforeach
     </tbody>

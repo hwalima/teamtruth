@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import { PageTemplate } from '@/components/page-template';
-import TimesheetDashboardWidget from '@/components/timesheets/TimesheetDashboardWidget';
 import {
   RefreshCw, BarChart3, Download, Users, Activity, UserPlus, DollarSign,
   FolderOpen, CheckSquare, Clock, Bug, Receipt, FileText, Building2,
@@ -167,7 +166,6 @@ export default function Dashboard({ dashboardData, isSuperAdmin, isSaasMode = tr
   const [selectedYear, setSelectedYear] = useState<number>(dashboardData?.revenueYear ?? currentYear);
   const [selectedCompaniesYear, setSelectedCompaniesYear] = useState<number>(dashboardData?.companiesYear ?? currentYear);
   const [selectedChartYear, setSelectedChartYear] = useState<number>(dashboardData?.chartYear ?? currentYear);
-  const [monthlyTimesheetHours, setMonthlyTimesheetHours] = useState(dashboardData?.monthlyTimesheetHours ?? []);
   const [monthlyTaskCompletion, setMonthlyTaskCompletion] = useState(dashboardData?.monthlyTaskCompletion ?? []);
   const [monthlyInvoiceRevenue, setMonthlyInvoiceRevenue] = useState(dashboardData?.monthlyInvoiceRevenue ?? []);
   const [monthlyRevenue, setMonthlyRevenue] = useState<Array<{ month: string; short: string; revenue: number }>>(dashboardData?.monthlyRevenue ?? []);
@@ -176,7 +174,6 @@ export default function Dashboard({ dashboardData, isSuperAdmin, isSaasMode = tr
   useEffect(() => { setMounted(true); }, []);
   useEffect(() => { setMonthlyRevenue(dashboardData?.monthlyRevenue ?? []); }, [dashboardData?.monthlyRevenue]);
   useEffect(() => { setMonthlyCompanies(dashboardData?.monthlyCompanies ?? []); }, [dashboardData?.monthlyCompanies]);
-  useEffect(() => { setMonthlyTimesheetHours(dashboardData?.monthlyTimesheetHours ?? []); }, [dashboardData?.monthlyTimesheetHours]);
   useEffect(() => { setMonthlyTaskCompletion(dashboardData?.monthlyTaskCompletion ?? []); }, [dashboardData?.monthlyTaskCompletion]);
   useEffect(() => { setMonthlyInvoiceRevenue(dashboardData?.monthlyInvoiceRevenue ?? []); }, [dashboardData?.monthlyInvoiceRevenue]);
 
@@ -740,7 +737,6 @@ export default function Dashboard({ dashboardData, isSuperAdmin, isSaasMode = tr
   // Use actual data from backend
   const projects = dashboardData?.projects || { total: 0, active: 0, completed: 0, overdue: 0 };
   const tasks = dashboardData?.tasks || { total: 0, pending: 0, inProgress: 0, completed: 0 };
-  const timesheets = dashboardData?.timesheets || { totalHours: 0, thisWeek: 0, pendingApprovals: 0 };
   const invoices = dashboardData?.invoices || { total: 0, paid: 0, pending: 0, overdue: 0 };
   const recentActivities = dashboardData?.recentActivities || [];
 
@@ -834,7 +830,6 @@ export default function Dashboard({ dashboardData, isSuperAdmin, isSaasMode = tr
                 {[
                   ...(dashboardData?.projects ? [{ icon: FolderOpen, label: t('Projects'), href: safeRoute('projects.index'), color: 'text-blue-300 hover:text-blue-200', bg: 'hover:bg-blue-400/10' }] : []),
                   ...(dashboardData?.tasks ? [{ icon: CheckSquare, label: t('Tasks'), href: safeRoute('tasks.index'), color: 'text-violet-300 hover:text-violet-200', bg: 'hover:bg-violet-400/10' }] : []),
-                  ...(dashboardData?.timesheets ? [{ icon: Clock, label: t('Timesheets'), href: safeRoute('timesheets.index'), color: 'text-emerald-300 hover:text-emerald-200', bg: 'hover:bg-emerald-400/10' }] : []),
                   { icon: SettingsIcon, label: t('Settings'), href: safeRoute('settings'), color: 'text-slate-300 hover:text-slate-200', bg: 'hover:bg-white/10' },
                 ].map(({ icon: Icon, label, href, color, bg }) => (
                   <Link key={label} href={href} className={`flex min-w-0 flex-col items-center gap-1 rounded-xl px-2 py-2 transition-all duration-200 ${bg} group/qa sm:px-3`}>
@@ -1108,68 +1103,6 @@ export default function Dashboard({ dashboardData, isSuperAdmin, isSaasMode = tr
           </div>
         )}
 
-        {/* ── COMPANY CHUNK 4: Secondary Stats ── */}
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-2">
-          {/* Time Tracking */}
-          {dashboardData?.timesheets && (
-            <Card className="group border border-border bg-card hover:shadow-md transition-all duration-300 lg:col-span-2">
-              <CardHeader className="pb-4 pt-5 px-5 border-b">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <div>
-                      <CardTitle className="text-base font-semibold">{t('Time Tracking')}</CardTitle>
-                      <p className="text-xs text-muted-foreground mt-0.5">{t('Pending approval timesheets')}</p>
-                    </div>
-                  </div>
-                  {auth?.permissions?.includes('timesheet_view_any') && (
-                    <Link href={route('timesheets.index')} className="flex items-center gap-1 text-xs font-semibold text-primary hover:gap-1.5 transition-all duration-150">
-                      {t('View all')} <ChevronRight className="h-3.5 w-3.5" />
-                    </Link>
-                  )}
-                </div>
-              </CardHeader>
-              <CardContent className="p-0">
-                {dashboardData?.pendingTimesheets && dashboardData.pendingTimesheets.length > 0 ? (
-                  <div className="overflow-y-auto max-h-[358px]">
-                    {dashboardData.pendingTimesheets.map((ts: any) => (
-                      <div key={ts.id} className="flex items-center justify-between px-5 py-4.5 hover:bg-muted/50 transition-colors duration-150">
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <div className="relative w-9 h-9 shrink-0">
-                            {ts.avatar ? (
-                              <img
-                                src={ts.avatar}
-                                alt={ts.user}
-                                className="w-9 h-9 rounded-full object-cover shadow-sm"
-                                onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; (e.target as HTMLImageElement).nextElementSibling?.classList.remove('hidden'); }}
-                              />
-                            ) : null}
-                            <div className={ts.avatar ? 'hidden' : ''}>
-                              <UserInitials name={ts.user} />
-                            </div>
-                          </div>
-                          <div className="min-w-0">
-                            <p className="text-sm font-semibold text-foreground truncate leading-tight">{ts.user}</p>
-                            <p className="text-xs text-muted-foreground truncate mt-0.5">{ts.period}</p>
-                          </div>
-                        </div>
-                        <div className="flex items-center shrink-0">
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800">{t('Pending')}</span>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="flex flex-col items-center justify-center py-8 text-muted-foreground">
-                    <Clock className="h-8 w-8 opacity-30 mb-2" />
-                    <p className="text-xs">{t('No pending timesheets')}</p>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-          )}
-
-        </div>
-
         {/* ── COMPANY CHUNK 3: Project Status Overview ── */}
         <div className="grid gap-6 lg:grid-cols-2">
           {/* Project Status Overview */}
@@ -1368,67 +1301,10 @@ export default function Dashboard({ dashboardData, isSuperAdmin, isSaasMode = tr
           </div>
         )}
 
-        {/* ── COMPANY CHARTS: Timesheet Hours, Task Completion & Invoice Revenue ── */}
-        {(dashboardData?.monthlyTimesheetHours || dashboardData?.monthlyTaskCompletion || dashboardData?.monthlyInvoiceRevenue) && (
+        {/* ── COMPANY CHARTS: Task Completion & Invoice Revenue ── */}
+        {(dashboardData?.monthlyTaskCompletion || dashboardData?.monthlyInvoiceRevenue) && (
           <div className="grid gap-6 grid-cols-1">
 
-            {/* Timesheet Hours by Month */}
-            {dashboardData?.monthlyTimesheetHours && (
-              <Card className="border border-border shadow-sm bg-card overflow-hidden">
-                <CardHeader className="pb-3 pt-5 px-5 border-b">
-                  <div className="flex items-center justify-between gap-3 flex-wrap">
-                    <div>
-                      <CardTitle className="text-base font-semibold">{t('Timesheet Hours')}</CardTitle>
-                      <p className="text-xs text-muted-foreground mt-0.5">{t('Logged hours per month')} — {selectedChartYear}</p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <span className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium bg-blue-50 dark:bg-blue-900/20 text-blue-700 dark:text-blue-400 ring-1 ring-inset ring-blue-600/20 dark:ring-blue-500/30">
-                        {monthlyTimesheetHours.reduce((s: number, m: any) => s + m.hours, 0)} {t('h total')}
-                      </span>
-                      <Select value={String(selectedChartYear)} onValueChange={(v) => handleChartYearChange(Number(v))}>
-                        <SelectTrigger className="h-7 w-24 text-xs focus:ring-0 focus:ring-offset-0">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {(dashboardData?.availableYears ?? availableYears).map((yr) => (
-                            <SelectItem key={yr} value={String(yr)} className="text-xs">{yr}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  </div>
-                </CardHeader>
-                <CardContent className="p-4 pt-5">
-                  {monthlyTimesheetHours.length > 0 ? (
-                    <ResponsiveContainer width="100%" height={260}>
-                      <BarChart data={monthlyTimesheetHours} margin={{ top: 20, right: 8, left: 0, bottom: 0 }} accessibilityLayer={false}>
-                        <CartesianGrid strokeDasharray="3 3" stroke={primaryColor} strokeOpacity={0.3} vertical={false} />
-                        <XAxis dataKey="short" tick={{ fontSize: 11, fill: 'currentColor' }} className="text-muted-foreground" axisLine={{ stroke: primaryColor }} tickLine={{ stroke: primaryColor }} />
-                        <YAxis tick={{ fontSize: 11, fill: 'currentColor' }} className="text-muted-foreground" axisLine={{ stroke: primaryColor }} tickLine={{ stroke: primaryColor }} allowDecimals={false} width={36} />
-                        <Tooltip
-                          contentStyle={{ fontSize: 12, borderRadius: 8, border: `1px solid ${primaryColor}30`, backgroundColor: 'rgba(255,255,255,0.7)', color: primaryColor }}
-                          formatter={(value: number) => [value, t('Hours')]}
-                          labelFormatter={(label, payload) => payload?.[0]?.payload?.month ?? label}
-                        />
-                        <Bar dataKey="hours" radius={[4, 4, 0, 0]} maxBarSize={30} isAnimationActive={false}>
-                          <LabelList dataKey="hours" position="top" style={{ fontSize: 11, fill: primaryColor, fontWeight: 600 }} formatter={(v: number) => v > 0 ? `${v}h` : ''} />
-                          {monthlyTimesheetHours.map((_: any, i: number) => (
-                            <Cell key={i} fill={primaryColor} fillOpacity={0.7} />
-                          ))}
-                        </Bar>
-                      </BarChart>
-                    </ResponsiveContainer>
-                  ) : (
-                    <div className="flex flex-col items-center justify-center h-40 gap-3">
-                      <div className="rounded-full bg-muted p-4 animate-pulse">
-                        <Clock className="h-6 w-6 text-muted-foreground/50" />
-                      </div>
-                      <p className="text-sm text-muted-foreground">{t('No timesheet data available')}</p>
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-            )}
 
             {/* Task Completion Trend */}
             {dashboardData?.monthlyTaskCompletion && (

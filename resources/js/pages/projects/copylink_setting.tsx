@@ -1,10 +1,9 @@
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Progress } from '@/components/ui/progress';
-import { Users, Calendar, DollarSign, Clock, Pin, Paperclip, ChevronRight, CheckSquare, Timer, Receipt, BarChart3, AlertTriangle, CheckCircle, Eye, User, File, FileText, FileSpreadsheet, FileArchive, FileCode, Image } from 'lucide-react';
+import { Users, Calendar, DollarSign, Clock, Pin, Paperclip, ChevronRight, CheckSquare, Receipt, BarChart3, AlertTriangle, CheckCircle, Eye, User, File, FileText, FileSpreadsheet, FileArchive, FileCode, Image } from 'lucide-react';
 import { formatCurrency } from '@/utils/currency';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { isTimesheetOverdue, getDaysOverdue } from '@/utils/timesheetUtils';
 import { BrandProvider } from '@/contexts/BrandContext';
 import { useBrandTheme } from '@/hooks/use-brand-theme';
 import { Head, usePage } from '@inertiajs/react';
@@ -38,7 +37,6 @@ function ProjectLinkContent({ project, encryptedId }: { project: any; encryptedI
         { id: 'notes', label: t('Notes'), icon: Pin, permission: 'notes' },
         { id: 'expenses', label: t('Expenses'), icon: Receipt, permission: 'expenses' },
         { id: 'task', label: t('Tasks'), icon: CheckSquare, permission: 'task' },
-        { id: 'timesheet', label: t('Timesheets'), icon: Timer, permission: 'timesheet' },
         { id: 'files', label: t('Files'), icon: Paperclip, permission: 'files' },
         { id: 'activity', label: t('Activity'), icon: Clock, permission: 'activity' }
     ];
@@ -64,8 +62,6 @@ function ProjectLinkContent({ project, encryptedId }: { project: any; encryptedI
                 return currentProject?.tasks && currentProject.tasks.length > 0;
             case 'recent_bugs':
                 return currentProject?.bugs && currentProject.bugs.length > 0;
-            case 'timesheet':
-                return currentProject?.timesheets && currentProject.timesheets.length > 0;
             case 'files':
                 return currentProject?.attachments && (currentProject.attachments.data?.length > 0 || currentProject.attachments.length > 0);
             case 'activity':
@@ -180,11 +176,10 @@ function ProjectLinkContent({ project, encryptedId }: { project: any; encryptedI
                                 </div>
                             </div>
                             {/* Stats Grid */}
-                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                 {[
                                     { label: t('Team Members'), value: (currentProject?.members?.length || 0) + (currentProject?.clients?.length || 0), icon: Users, iconBg: 'bg-purple-100 dark:bg-purple-900', iconColor: 'text-purple-600 dark:text-purple-100' },
                                     { label: t('Deadline'), value: currentProject?.deadline ? new Date(currentProject.deadline).toLocaleDateString() : t('Not set'), icon: Calendar, iconBg: 'bg-orange-100 dark:bg-orange-900', iconColor: 'text-orange-600 dark:text-orange-100' },
-                                    { label: t('Est. Hours'), value: `${currentProject?.estimated_hours || 0}h`, icon: Clock, iconBg: 'bg-blue-100 dark:bg-blue-900', iconColor: 'text-blue-600 dark:text-blue-100' }
                                 ].map((item, i) => (
                                     <div key={i} className="p-4 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800">
                                         <div className="flex items-center gap-2 mb-2">
@@ -433,7 +428,7 @@ function ProjectLinkContent({ project, encryptedId }: { project: any; encryptedI
                                         { label: t('Total Tasks'), value: currentProject.tasks.length, icon: CheckSquare, iconBg: 'bg-blue-100 dark:bg-blue-900', iconColor: 'text-blue-600 dark:text-blue-100', valueColor: 'text-gray-900 dark:text-gray-100', sub: null },
                                         { label: t('Completed'), value: currentProject.tasks.filter((t: any) => ['Completed','Done'].includes(t.task_stage?.name)).length, icon: CheckSquare, iconBg: 'bg-green-100 dark:bg-green-900', iconColor: 'text-green-600 dark:text-green-100', valueColor: 'text-gray-900 dark:text-gray-100', sub: `${currentProject.tasks.length > 0 ? ((currentProject.tasks.filter((t: any) => ['Completed','Done'].includes(t.task_stage?.name)).length / currentProject.tasks.length) * 100).toFixed(1) : 0}%` },
                                         { label: t('In Progress'), value: currentProject.tasks.filter((t: any) => ['In Progress','Working'].includes(t.task_stage?.name)).length, icon: Clock, iconBg: 'bg-orange-100 dark:bg-orange-900', iconColor: 'text-orange-600 dark:text-orange-100', valueColor: 'text-gray-900 dark:text-gray-100', sub: `${currentProject.tasks.length > 0 ? ((currentProject.tasks.filter((t: any) => ['In Progress','Working'].includes(t.task_stage?.name)).length / currentProject.tasks.length) * 100).toFixed(1) : 0}%` },
-                                        { label: t('Pending'), value: currentProject.tasks.filter((t: any) => !['Completed','Done','In Progress','Working'].includes(t.task_stage?.name)).length, icon: Timer, iconBg: 'bg-purple-100 dark:bg-purple-900', iconColor: 'text-purple-600 dark:text-purple-100', valueColor: 'text-gray-900 dark:text-gray-100', sub: `${currentProject.tasks.length > 0 ? ((currentProject.tasks.filter((t: any) => !['Completed','Done','In Progress','Working'].includes(t.task_stage?.name)).length / currentProject.tasks.length) * 100).toFixed(1) : 0}%` },
+                                        { label: t('Pending'), value: currentProject.tasks.filter((t: any) => !['Completed','Done','In Progress','Working'].includes(t.task_stage?.name)).length, icon: Clock, iconBg: 'bg-purple-100 dark:bg-purple-900', iconColor: 'text-purple-600 dark:text-purple-100', valueColor: 'text-gray-900 dark:text-gray-100', sub: `${currentProject.tasks.length > 0 ? ((currentProject.tasks.filter((t: any) => !['Completed','Done','In Progress','Working'].includes(t.task_stage?.name)).length / currentProject.tasks.length) * 100).toFixed(1) : 0}%` },
                                     ].map((item, i) => (
                                         <div key={i} className="p-4 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800">
                                             <div className="flex items-center gap-2 mb-2">
@@ -499,116 +494,6 @@ function ProjectLinkContent({ project, encryptedId }: { project: any; encryptedI
                         </section>
                     )}
 
-                    {/* Timesheets Section */}
-                    {sharedSettings.timesheet !== false && currentProject?.timesheets && currentProject.timesheets.length > 0 && (
-                        <section id="timesheet">
-                            <div className="mb-4">
-                                <h2 className="text-xl font-bold text-gray-900 dark:text-gray-100">{t('Time Tracking')}</h2>
-                                <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">{t('Team time tracking and hours logged')}</p>
-                            </div>
-                            <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 shadow-sm p-6 space-y-5">
-                                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                                    {[
-                                        { label: t('Total Hours'), value: `${currentProject.total_project_hours?.toFixed(1) || '0.0'}h`, icon: Clock, iconBg: 'bg-blue-100 dark:bg-blue-900', iconColor: 'text-blue-600 dark:text-blue-100', valueColor: 'text-gray-900 dark:text-gray-100' },
-                                        { label: t('Billable Hours'), value: `${currentProject.total_billable_hours?.toFixed(1) || '0.0'}h`, icon: DollarSign, iconBg: 'bg-green-100 dark:bg-green-900', iconColor: 'text-green-600 dark:text-green-100', valueColor: 'text-gray-900 dark:text-gray-100' },
-                                        { label: t('Team Members'), value: currentProject.total_team_members || 0, icon: Users, iconBg: 'bg-purple-100 dark:bg-purple-900', iconColor: 'text-purple-600 dark:text-purple-100', valueColor: 'text-gray-900 dark:text-gray-100' },
-                                        { label: t('Approved'), value: currentProject.approved_timesheets_count || 0, icon: CheckSquare, iconBg: 'bg-orange-100 dark:bg-orange-900', iconColor: 'text-orange-600 dark:text-orange-100', valueColor: 'text-gray-900 dark:text-gray-100' },
-                                    ].map((item, i) => (
-                                        <div key={i} className="p-4 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800">
-                                            <div className="flex items-center gap-2 mb-2">
-                                                <div className={`p-1.5 ${item.iconBg} rounded-md`}>
-                                                    <item.icon className={`h-3.5 w-3.5 ${item.iconColor}`} />
-                                                </div>
-                                                <span className="text-xs font-medium text-gray-500 dark:text-gray-400">{item.label}</span>
-                                            </div>
-                                            <p className={`text-xl font-bold ${item.valueColor}`}>{item.value}</p>
-                                        </div>
-                                    ))}
-                                </div>
-                                {/* Hours Status */}
-                                {(() => {
-                                    const totalHours = currentProject.total_project_hours || 0;
-                                    const billableHours = currentProject.total_billable_hours || 0;
-                                    const overdueCount = currentProject.timesheets.filter((ts: any) => isTimesheetOverdue(ts.end_date, ts.status)).length;
-                                    return totalHours > 0 ? (
-                                        <div className="p-4 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800">
-                                            <div className="flex items-center justify-between mb-3">
-                                                <span className="text-sm font-semibold text-gray-700 dark:text-gray-300">{t('Hours Status')}</span>
-                                                <div className="flex items-center gap-2">
-                                                    {billableHours === totalHours ? (
-                                                        <span className="inline-flex items-center rounded-md px-2 py-1 text-xs font-medium bg-primary/10 text-primary ring-1 ring-inset ring-primary/20"><CheckCircle className="h-3 w-3 mr-1" />{t('All Hours Billable')}</span>
-                                                    ) : (
-                                                        <span className="inline-flex items-center rounded-md px-2 py-1 text-xs font-medium bg-yellow-50 text-yellow-700 ring-1 ring-inset ring-yellow-600/20"><AlertTriangle className="h-3 w-3 mr-1" />{t('Partial Billable')}</span>
-                                                    )}
-                                                    {overdueCount > 0 && (
-                                                        <span className="inline-flex items-center rounded-md px-2 py-1 text-xs font-medium bg-red-50 text-red-700 ring-1 ring-inset ring-red-600/20"><AlertTriangle className="h-3 w-3 mr-1" />{overdueCount} {t('Overdue')}</span>
-                                                    )}
-                                                </div>
-                                            </div>
-                                            <div className="flex items-center justify-between mb-2">
-                                                <span className="text-xs text-gray-500 dark:text-gray-400">{t('Submitted Progress')}</span>
-                                                <span className="text-sm font-bold text-gray-900 dark:text-gray-100">{currentProject.submitted_timesheets_percentage}%</span>
-                                            </div>
-                                            <Progress value={currentProject.submitted_timesheets_percentage} className="h-1.5" />
-                                        </div>
-                                    ) : null;
-                                })()}
-                                <div>
-                                    <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3">{t('Recent Timesheets')}</h3>
-                                    <div className={`space-y-3 ${currentProject.timesheets.length > 5 ? 'max-h-96 overflow-y-auto pr-1' : ''}`}>
-                                        {currentProject.timesheets.map((timesheet: any) => {
-                                            const isOverdue = isTimesheetOverdue(timesheet.end_date, timesheet.status);
-                                            return (
-                                                <div key={timesheet.id} className="flex items-start gap-3 p-4 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800">
-                                                    <div className="p-2 bg-purple-100 dark:bg-purple-900 rounded-md shrink-0 mt-0.5">
-                                                        <Timer className="h-4 w-4 text-purple-600 dark:text-purple-100" />
-                                                    </div>
-                                                    <div className="flex-1 min-w-0">
-                                                        <div className="flex items-start justify-between gap-2 mb-1">
-                                                            <div className="min-w-0">
-                                                                <div className="flex items-center gap-2">
-                                                                    <h4 className="text-sm font-semibold text-gray-900 dark:text-gray-100">{t('Week of')} {new Date(timesheet.start_date).toLocaleDateString()}</h4>
-                                                                    {isOverdue && (
-                                                                        <span className="inline-flex items-center rounded-md px-2 py-1 text-xs font-medium bg-red-50 text-red-700 ring-1 ring-inset ring-red-600/20">{getDaysOverdue(timesheet.end_date)}d {t('overdue')}</span>
-                                                                    )}
-                                                                </div>
-                                                                <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{new Date(timesheet.start_date).toLocaleDateString()} – {new Date(timesheet.end_date).toLocaleDateString()}</p>
-                                                            </div>
-                                                            <span className={`inline-flex items-center rounded-md px-2 py-1 text-xs font-medium shrink-0 ${
-                                                                timesheet.status === 'approved' ? 'bg-primary/10 text-primary ring-1 ring-inset ring-primary/20' :
-                                                                timesheet.status === 'pending' ? 'bg-yellow-50 text-yellow-700 ring-1 ring-inset ring-yellow-600/20' :
-                                                                timesheet.status === 'draft' ? 'bg-gray-50 text-gray-700 ring-1 ring-inset ring-gray-600/20' :
-                                                                isOverdue ? 'bg-red-50 text-red-700 ring-1 ring-inset ring-red-600/20' :
-                                                                'bg-primary/10 text-primary ring-1 ring-inset ring-primary/20'
-                                                            }`}>
-                                                                {isOverdue ? formatText('overdue') : formatText(timesheet.status)}
-                                                            </span>
-                                                        </div>
-                                                        <div className="flex items-center justify-between text-xs text-gray-500 dark:text-gray-400">
-                                                            <span className="flex items-center gap-1.5">
-                                                                <Avatar className="h-5 w-5">
-                                                                    {timesheet.user?.avatar && <AvatarImage src={timesheet.user.avatar} />}
-                                                                    <AvatarFallback className="text-[10px] bg-purple-100 dark:bg-purple-900 text-purple-600 dark:text-purple-300">
-                                                                        {timesheet.user?.name?.charAt(0)}
-                                                                    </AvatarFallback>
-                                                                </Avatar>
-                                                                {timesheet.user?.name}
-                                                            </span>
-                                                            <div className="flex items-center gap-3">
-                                                                <span className="text-primary font-medium">{timesheet.total_hours || 0}h total</span>
-                                                                <span className="text-primary font-medium">{timesheet.billable_hours || 0}h billable</span>
-                                                                <span>{timesheet.entries_count || 0} {t('entries')}</span>
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            );
-                                        })}
-                                    </div>
-                                </div>
-                            </div>
-                        </section>
-                    )}
 
                     {/* Files Section */}
                     {sharedSettings.files !== false && currentProject?.attachments && (currentProject.attachments.data?.length > 0 || currentProject.attachments.length > 0) && (

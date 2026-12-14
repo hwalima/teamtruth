@@ -55,11 +55,8 @@ export default function UpdatePermissionsModal({
                 { name: 'task_create', label: t('Create Tasks'), description: t('Can create new tasks') },
                 { name: 'task_update', label: t('Edit Tasks'), description: t('Can edit existing tasks') },
                 { name: 'task_delete', label: t('Delete Tasks'), description: t('Can delete tasks') },
-                { name: 'bug_view_any', label: t('View Bugs'), description: t('Can view bug reports') },
-                { name: 'bug_create', label: t('Create Bugs'), description: t('Can create bug reports') },
                 { name: 'expense_view_any', label: t('View Expenses'), description: t('Can view project expenses') },
                 { name: 'expense_create', label: t('Create Expenses'), description: t('Can create expense entries') },
-                { name: 'timesheet_view_any', label: t('View Timesheets'), description: t('Can view timesheet entries') },
                 { name: 'project_manage_attachments', label: t('Manage Files'), description: t('Can upload and manage project files') }
             ];
             

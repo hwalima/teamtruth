@@ -260,12 +260,6 @@
                                     <div class="stat-lbl">Milestones</div>
                                 </div>
                             </td>
-                            <td>
-                                <div class="stat-box">
-                                    <div class="stat-num">{{ $stats['total_logged_hours'] }}h</div>
-                                    <div class="stat-lbl">Logged Hours</div>
-                                </div>
-                            </td>
                         </tr>
                     </table>
                 </td>
@@ -304,11 +298,6 @@
         </tr>
     </table>
 
-    {{-- HOURS CHART --}}
-    <div class="card">
-        <div class="section-title">Logged Hours per Task</div>
-        <img src="data:image/png;base64,{{ $base64HoursImage }}" style="width:100%;height:auto;display:block;" alt="Hours"/>
-    </div>
 
     {{-- TEAM MEMBERS --}}
     @if($userStats && count($userStats) > 0)
@@ -388,7 +377,6 @@
                     <th>Start Date</th>
                     <th>Due Date</th>
                     <th>Assigned To</th>
-                    <th>Logged Hrs</th>
                     <th>Priority</th>
                     <th>Status</th>
                 </tr>
@@ -396,7 +384,6 @@
             <tbody>
                 @foreach($tasks as $task)
                 @php
-                    $loggedHours = \App\Models\TimesheetEntry::where('task_id', $task->id)->sum('hours');
                     $assignedUsers = collect();
                     if ($task->assignedUser) $assignedUsers->push($task->assignedUser);
                     if ($task->members) $assignedUsers = $assignedUsers->merge($task->members->pluck('user')->filter());
@@ -413,7 +400,6 @@
                     <td>{{ $task->start_date ? \Carbon\Carbon::parse($task->start_date)->format('M j, Y') : '—' }}</td>
                     <td>{{ ($task->due_date ?? $task->end_date) ? \Carbon\Carbon::parse($task->due_date ?? $task->end_date)->format('M j, Y') : '—' }}</td>
                     <td>{{ $assignedUsers->pluck('name')->join(', ') ?: '—' }}</td>
-                    <td>{{ round($loggedHours, 2) }}h</td>
                     <td><span class="badge badge-{{ $priority }}">{{ ucfirst($priority) }}</span></td>
                     <td>
                         <span class="badge" style="background:rgba({{ $r }},{{ $g }},{{ $b }},0.12);color:{{ $stageColor }};">

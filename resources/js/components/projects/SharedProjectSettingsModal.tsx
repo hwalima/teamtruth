@@ -114,7 +114,6 @@ export default function SharedProjectSettingsModal({ isOpen, onClose, project }:
         { key: 'notes', label: 'Notes', description: 'Project notes and documentation' },
         { key: 'expenses', label: 'Expenses', description: 'Project expenses and costs' },
         { key: 'task', label: 'Task', description: 'Project tasks and assignments' },
-        { key: 'timesheet', label: 'Timesheet', description: 'Timesheet entries and approvals' },
         { key: 'files', label: 'Files', description: 'Project attachments and documents' },
         { key: 'activity', label: 'Activity', description: 'Project activity log and updates' },
 

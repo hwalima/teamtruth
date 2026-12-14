@@ -7,7 +7,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Progress } from '@/components/ui/progress';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { ArrowLeft, Edit, Plus, Pin, PinOff, Trash2, Users, Calendar, DollarSign, Clock, User, Eye, Receipt, CheckSquare, Timer, CheckCircle, AlertTriangle, BarChart3, CreditCard, Columns, Paperclip, Download, Upload, Search, Link, Settings, Shield, FileText, FileSpreadsheet, FileArchive, FileCode, File } from 'lucide-react';
+import { ArrowLeft, Edit, Plus, Pin, PinOff, Trash2, Users, Calendar, DollarSign, Clock, User, Eye, Receipt, CheckSquare, CheckCircle, AlertTriangle, BarChart3, CreditCard, Columns, Paperclip, Download, Upload, Search, Link, Settings, Shield, FileText, FileSpreadsheet, FileArchive, FileCode, File } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -17,19 +17,17 @@ import { CrudDeleteModal } from '@/components/CrudDeleteModal';
 import { toast } from '@/components/custom-toast';
 import { hasPermission } from '@/utils/authorization';
 import { useTranslation } from 'react-i18next';
-import { getTimesheetLabel, formatHoursDisplay, isTimesheetOverdue, getDaysOverdue } from '@/utils/timesheetUtils';
 import { SearchAndFilterBar } from '@/components/ui/search-and-filter-bar';
 import { Pagination } from '@/components/ui/pagination';
 import { formatCurrency } from '@/utils/currency';
 import MediaPicker from '@/components/MediaPicker';
-import TimesheetFormModal from '@/components/timesheets/TimesheetFormModal';
 import SharedProjectSettingsModal from '@/components/projects/SharedProjectSettingsModal';
 import { getImagePath } from '@/utils/helpers';
 
 
 export default function ProjectShow() {
     const { t } = useTranslation();
-    const { auth, project, members, managers, clients, projectTasks = [], projectTimesheets = [], canDeleteProject, canViewBudget, canManageSharedSettings, attachmentFilters = {}, activityFilters = {} } = usePage().props as any;
+    const { auth, project, members, managers, clients, projectTasks = [], canDeleteProject, canViewBudget, canManageSharedSettings, attachmentFilters = {}, activityFilters = {} } = usePage().props as any;
     const permissions = auth?.permissions || [];
 
     // Get expenses from project relationship
@@ -55,7 +53,6 @@ export default function ProjectShow() {
     const [currentItem, setCurrentItem] = useState<any>(null);
     const [formMode, setFormMode] = useState<'create' | 'edit'>('create');
     const [modalType, setModalType] = useState<'milestone' | 'note' | 'client' | 'member' | 'manager' | 'project' | 'attachment'>('milestone');
-    const [isTimesheetModalOpen, setIsTimesheetModalOpen] = useState(false);
     const [selectedAttachments, setSelectedAttachments] = useState('');
     const [isUploadingAttachment, setIsUploadingAttachment] = useState(false);
     const [isSharedSettingsModalOpen, setIsSharedSettingsModalOpen] = useState(false);
@@ -487,7 +484,6 @@ export default function ProjectShow() {
                         },
                         { name: 'start_date', label: t('Start Date'), type: 'date', placeholder: t('Select start date') },
                         { name: 'deadline', label: t('Deadline'), type: 'date', placeholder: t('Select deadline') },
-                        { name: 'estimated_hours', label: t('Estimated Hours'), type: 'number', min: 0, placeholder: t('Enter estimated hours') },
                         { name: 'is_public', label: t('Make project public'), type: 'checkbox' }
                     ],
                     modalSize: 'xl'
@@ -604,7 +600,7 @@ export default function ProjectShow() {
                     </div>
 
                     {/* Project Stats */}
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
                         <div className="flex items-center gap-3 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 shadow-sm hover:shadow-md transition-shadow duration-200 p-4">
                             <div className="h-10 w-10 rounded-lg bg-blue-100 dark:bg-blue-900 flex items-center justify-center shrink-0">
                                 <Users className="h-5 w-5 text-blue-600 dark:text-blue-100" />
@@ -623,16 +619,6 @@ export default function ProjectShow() {
                                 <p className="text-xs text-gray-500 dark:text-gray-400">{t('Deadline')}</p>
                                 <p className="text-xl font-bold text-gray-900 dark:text-white leading-tight">{window.appSettings.formatDateTime(new Date(project.deadline),false)}</p>
                                 <p className="text-xs text-gray-400 dark:text-gray-500">{t('Due Date')}</p>
-                            </div>
-                        </div>
-                        <div className="flex items-center gap-3 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 shadow-sm hover:shadow-md transition-shadow duration-200 p-4">
-                            <div className="h-10 w-10 rounded-lg bg-violet-100 dark:bg-violet-900 flex items-center justify-center shrink-0">
-                                <Clock className="h-5 w-5 text-violet-600 dark:text-violet-100" />
-                            </div>
-                            <div className="min-w-0">
-                                <p className="text-xs text-gray-500 dark:text-gray-400">{t('Est. Hours')}</p>
-                                <p className="text-xl font-bold text-gray-900 dark:text-white leading-tight">{project.estimated_hours}h</p>
-                                <p className="text-xs text-gray-400 dark:text-gray-500">{t('Estimated Time')}</p>
                             </div>
                         </div>
                     </div>
@@ -723,12 +709,6 @@ export default function ProjectShow() {
                                     {t('Tasks')}
                                 </TabsTrigger>
                             )}
-                            {hasPermission(permissions, 'timesheet_view_any') && (
-                                <TabsTrigger value="timesheet" className="min-w-0 justify-center px-2 py-3 text-xs sm:px-4 sm:py-2 sm:text-sm rounded-lg font-medium transition-all duration-300 data-[state=active]:bg-primary data-[state=active]:text-white data-[state=active]:shadow-lg sm:data-[state=active]:scale-105 hover:bg-primary/10 hover:text-primary dark:text-gray-400 dark:hover:text-primary dark:data-[state=active]:text-white">
-                                    <Timer className="h-4 w-4 shrink-0 mr-1.5 sm:mr-2" />
-                                    {t('Timesheet')}
-                                </TabsTrigger>
-                            )}
                             {hasPermission(permissions, 'project_manage_attachments') && (
                                 <TabsTrigger value="attachments" className="min-w-0 justify-center px-2 py-3 text-xs sm:px-4 sm:py-2 sm:text-sm rounded-lg font-medium transition-all duration-300 data-[state=active]:bg-primary data-[state=active]:text-white data-[state=active]:shadow-lg sm:data-[state=active]:scale-105 hover:bg-primary/10 hover:text-primary dark:text-gray-400 dark:hover:text-primary dark:data-[state=active]:text-white">
                                     <Paperclip className="h-4 w-4 shrink-0 mr-1.5 sm:mr-2" />
@@ -772,10 +752,6 @@ export default function ProjectShow() {
                                             <span className="text-sm text-gray-600">{t('Deadline')}:</span>
                                             <span className="font-medium text-right break-words">{project.deadline ? window.appSettings.formatDateTime(new Date(project.deadline),false) : t('Not set')}</span>
                                         </div>
-                                        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                                            <span className="text-sm text-gray-600">{t('Estimated Hours')}:</span>
-                                            <span className="font-medium text-right break-words">{project.estimated_hours || 0}h</span>
-                                        </div>
                                     </CardContent>
                                 </Card>
 
@@ -805,46 +781,6 @@ export default function ProjectShow() {
 
                             {/* Project Reports */}
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                                <Card>
-                                    <CardHeader>
-                                        <CardTitle className="text-lg flex items-center gap-2">
-                                            <Timer className="h-5 w-5 text-blue-500" />
-                                            {t('Time Tracking Summary')}
-                                        </CardTitle>
-                                    </CardHeader>
-                                    <CardContent>
-                                        <div className="space-y-4">
-                                            <div className="flex justify-between items-center">
-                                                <span className="text-sm text-gray-600">{t('Total Hours Logged')}:</span>
-                                                <span className="font-semibold">
-                                                    {projectTimesheets ?
-                                                        projectTimesheets.reduce((total: number, ts: any) => total + parseFloat(ts.total_hours || 0), 0).toFixed(1)
-                                                        : '0.0'
-                                                    }h
-                                                </span>
-                                            </div>
-                                            <div className="flex justify-between items-center">
-                                                <span className="text-sm text-gray-600">{t('Billable Hours')}:</span>
-                                                <span className="font-semibold text-green-600">
-                                                    {projectTimesheets ?
-                                                        projectTimesheets.reduce((total: number, ts: any) => total + parseFloat(ts.billable_hours || 0), 0).toFixed(1)
-                                                        : '0.0'
-                                                    }h
-                                                </span>
-                                            </div>
-                                            <div className="flex justify-between items-center">
-                                                <span className="text-sm text-gray-600">{t('Team Members Active')}:</span>
-                                                <span className="font-semibold">
-                                                    {projectTimesheets ?
-                                                        new Set(projectTimesheets.map((ts: any) => ts.user?.id)).size
-                                                        : 0
-                                                    }
-                                                </span>
-                                            </div>
-                                        </div>
-                                    </CardContent>
-                                </Card>
-
                                 <Card>
                                     <CardHeader>
                                         <CardTitle className="text-lg flex items-center gap-2">
@@ -892,24 +828,6 @@ export default function ProjectShow() {
                                             <div className="flex justify-between items-center">
                                                 <span className="text-sm text-gray-600">{t('Team Size')}:</span>
                                                 <span className="font-semibold">{project.members?.length || 0}</span>
-                                            </div>
-                                            <div className="flex justify-between items-center">
-                                                <span className="text-sm text-gray-600">{t('Active Members')}:</span>
-                                                <span className="font-semibold text-green-600">
-                                                    {projectTimesheets ?
-                                                        new Set(projectTimesheets.map((ts: any) => ts.user?.id)).size
-                                                        : 0
-                                                    }
-                                                </span>
-                                            </div>
-                                            <div className="flex justify-between items-center">
-                                                <span className="text-sm text-gray-600">{t('Avg Hours/Member')}:</span>
-                                                <span className="font-semibold">
-                                                    {projectTimesheets && project.members?.length ?
-                                                        (projectTimesheets.reduce((total: number, ts: any) => total + parseFloat(ts.total_hours || 0), 0) / project.members.length).toFixed(1)
-                                                        : '0.0'
-                                                    }h
-                                                </span>
                                             </div>
                                             <div className="flex justify-between items-center">
                                                 <span className="text-sm text-gray-600">{t('Project Progress')}:</span>
@@ -1739,244 +1657,6 @@ export default function ProjectShow() {
                             )}
                         </TabsContent>
 
-                        <TabsContent value="timesheet" className="space-y-6 mt-0">
-                            <div className="flex justify-between items-center">
-                                <h3 className="text-lg font-semibold">{t('Time Tracking')}</h3>
-                                <div className="flex gap-2">
-                                    <Button size="sm" onClick={() => router.get(route('timesheets.index', { project_id: project.id }))}>
-                                        <Eye className="h-4 w-4 mr-2" />
-                                        {t('Manage Timesheets')}
-                                    </Button>
-                                </div>
-                            </div>
-
-                            {projectTimesheets && projectTimesheets.length > 0 ? (
-                                <div className="space-y-4">
-                                    {/* Timesheet Stats */}
-                                    {(() => {
-                                        const totalHours = projectTimesheets.reduce((total: number, timesheet: any) => total + parseFloat(timesheet.total_hours || 0), 0);
-                                        const billableHours = projectTimesheets.reduce((total: number, timesheet: any) => total + parseFloat(timesheet.billable_hours || 0), 0);
-                                        const hoursDisplay = formatHoursDisplay(totalHours, billableHours);
-                                        const overdueCount = projectTimesheets.filter((timesheet: any) => isTimesheetOverdue(timesheet.end_date, timesheet.status)).length;
-
-                                        return (
-                                            <>
-                                                <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                                                    <Card>
-                                                        <CardContent className="p-4">
-                                                            <div className="flex items-center gap-2 mb-2">
-                                                                <Timer className="h-4 w-4 text-blue-500" />
-                                                                <span className="text-lg font-medium">{t('Total Hours')}</span>
-                                                                {hoursDisplay.match && totalHours > 0 && (
-                                                                    <CheckCircle className="h-4 w-4 text-green-500" title={t('Hours match')} />
-                                                                )}
-                                                            </div>
-                                                            <p className="text-xl font-bold">{project.total_project_hours?.toFixed(1) || '0.0'}h</p>
-                                                        </CardContent>
-                                                    </Card>
-                                                    <Card>
-                                                        <CardContent className="p-4">
-                                                            <div className="flex items-center gap-2 mb-2">
-                                                                <Clock className="h-4 w-4 text-green-500" />
-                                                                <span className="text-lg font-medium">{t('Billable Hours')}</span>
-                                                            </div>
-                                                            <p className="text-xl font-bold text-green-600">
-                                                                {project.total_billable_hours?.toFixed(1) || '0.0'}h
-                                                            </p>
-                                                            <p className="text-xs text-gray-500 mt-1">{project.submitted_timesheets_percentage || 0}% {t('of total hours')}</p>
-                                                        </CardContent>
-                                                    </Card>
-                                                    <Card>
-                                                        <CardContent className="p-4">
-                                                            <div className="flex items-center gap-2 mb-2">
-                                                                <Users className="h-4 w-4 text-purple-500" />
-                                                                <span className="text-lg font-medium">{t('Team Members')}</span>
-                                                            </div>
-                                                            <p className="text-xl font-bold">
-                                                                {new Set(projectTimesheets.map((timesheet: any) => timesheet.user?.id)).size}
-                                                            </p>
-                                                        </CardContent>
-                                                    </Card>
-                                                    <Card>
-                                                        <CardContent className="p-4">
-                                                            <div className="flex items-center gap-2 mb-2">
-                                                                <CheckSquare className="h-4 w-4 text-orange-500" />
-                                                                <span className="text-lg font-medium">{t('Approved')}</span>
-                                                            </div>
-                                                            <p className="text-xl font-bold">
-                                                                {projectTimesheets.filter((timesheet: any) => timesheet.status === 'approved').length}
-                                                            </p>
-                                                        </CardContent>
-                                                    </Card>
-                                                </div>
-
-                                                {/* Hours Status Summary */}
-                                                <div className="bg-card border rounded-lg p-4">
-                                                    <div className="space-y-4">
-                                                        <div className="flex items-center justify-between">
-                                                            <h4 className="text-sm font-semibold text-gray-700 dark:text-gray-300">{t('Hours Status')}</h4>
-                                                            <div className="flex items-center gap-2">
-                                                                {hoursDisplay.match && totalHours > 0 ? (
-                                                                    <span className="inline-flex items-center rounded-md px-2 py-1 text-xs font-medium bg-green-50 dark:bg-green-900/40 text-green-700 dark:text-green-400 ring-1 ring-inset ring-green-600/20 dark:ring-green-500/30">
-                                                                        {t('All Hours Billable')}
-                                                                    </span>
-                                                                ) : totalHours > 0 ? (
-                                                                    <span className="inline-flex items-center rounded-md px-2 py-1 text-xs font-medium bg-yellow-50 dark:bg-yellow-900/40 text-yellow-700 dark:text-yellow-400 ring-1 ring-inset ring-yellow-600/20 dark:ring-yellow-500/30">
-                                                                        {t('Partial Billable')}
-                                                                    </span>
-                                                                ) : (
-                                                                    <span className="inline-flex items-center rounded-md px-2 py-1 text-xs font-medium bg-gray-50 dark:bg-gray-800 text-gray-700 dark:text-gray-400 ring-1 ring-inset ring-gray-600/20 dark:ring-gray-500/30">{t('No Hours Logged')}</span>
-                                                                )}
-                                                                {overdueCount > 0 && (
-                                                                    <span className="inline-flex items-center rounded-md px-2 py-1 text-xs font-medium bg-red-50 dark:bg-red-900/40 text-red-700 dark:text-red-400 ring-1 ring-inset ring-red-600/20 dark:ring-red-500/30">
-                                                                        {overdueCount} {t('Overdue')}
-                                                                    </span>
-                                                                )}
-                                                            </div>
-                                                        </div>
-                                                        {totalHours > 0 && (
-                                                            <div className="bg-white dark:bg-gray-800/60 rounded-md p-3 border border-gray-200 dark:border-gray-700">
-                                                                <div className="flex items-center justify-between mb-2">
-                                                                    <span className="text-sm font-medium text-gray-700 dark:text-gray-300">{t('Billable Rate')}</span>
-                                                                    <span className="text-lg font-bold text-gray-900 dark:text-white">{project.submitted_timesheets_percentage}%</span>
-                                                                </div>
-                                                                <div className="relative">
-                                                                    <Progress value={project.submitted_timesheets_percentage} className="w-full h-2 bg-gray-200 dark:bg-gray-700" />
-                                                                </div>
-                                                            </div>
-                                                        )}
-                                                    </div>
-                                                </div>
-                                            </>
-                                        );
-                                    })()}
-
-                                    {/* Recent Timesheets */}
-                                    <Card>
-                                        <CardHeader>
-                                            <CardTitle className="text-lg">{t('Recent Timesheets')}</CardTitle>
-                                        </CardHeader>
-                                        <CardContent>
-                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                                                {projectTimesheets.slice(0, 6).map((timesheet: any) => {
-                                                    const hoursDisplay = formatHoursDisplay(timesheet.total_hours || 0, timesheet.billable_hours || 0);
-                                                    const label = getTimesheetLabel({
-                                                        total_hours: timesheet.total_hours || 0,
-                                                        billable_hours: timesheet.billable_hours || 0,
-                                                        end_date: timesheet.end_date,
-                                                        status: timesheet.status
-                                                    });
-                                                    const isOverdue = isTimesheetOverdue(timesheet.end_date, timesheet.status);
-
-                                                    return (
-                                                        <div key={timesheet.id} className="flex flex-col gap-2 p-4 bg-gray-50 dark:bg-gray-800/50 border border-gray-200 dark:border-gray-700 rounded-lg hover:shadow-sm transition-shadow">
-                                                            <div className="flex-1">
-                                                                <div className="flex items-center gap-3">
-                                                                    <div className="flex-1">
-                                                                        <div className="flex items-center gap-2">
-                                                                            <h4 className="font-medium text-sm">
-                                                                                {t('Week of')} {window.appSettings.formatDateTime(new Date(timesheet.start_date),false)}
-                                                                            </h4>
-                                                                            {hoursDisplay.match && timesheet.total_hours > 0 && (
-                                                                                <CheckCircle className="h-3 w-3 text-green-500" title={t('Hours match')} />
-                                                                            )}
-                                                                            {isOverdue && (
-                                                                                <span className="inline-flex items-center rounded-md px-2 py-1 text-xs font-medium bg-red-50 text-red-700 ring-1 ring-inset ring-red-600/20">
-                                                                                    {getDaysOverdue(timesheet.end_date)}{t('d overdue')}
-                                                                                </span>
-                                                                            )}
-                                                                        </div>
-                                                                        <p className="text-xs text-gray-500 mt-1">
-                                                                            {window.appSettings.formatDateTime(new Date(timesheet.start_date),false)} - {window.appSettings.formatDateTime(new Date(timesheet.end_date),false)}
-                                                                        </p>
-                                                                        {label && (
-                                                                            <span className={`inline-flex items-center rounded-md px-2 py-1 text-xs font-medium mt-1 ${label.className}`}>
-                                                                                {label.label}
-                                                                            </span>
-                                                                        )}
-                                                                    </div>
-                                                                    <div className="flex items-center gap-2">
-                                                                        <span
-                                                                            className={`inline-flex items-center rounded-md px-2 py-1 text-xs font-medium ${
-                                                                                timesheet.status === 'approved' ? 'bg-green-50 text-green-700 ring-1 ring-inset ring-green-600/20' :
-                                                                                timesheet.status === 'submitted' ? 'bg-blue-50 text-blue-700 ring-1 ring-inset ring-blue-600/20' :
-                                                                                timesheet.status === 'rejected' ? 'bg-red-50 text-red-700 ring-1 ring-inset ring-red-600/20' :
-                                                                                isOverdue ? 'bg-red-50 text-red-700 ring-1 ring-inset ring-red-600/20' :
-                                                                                'bg-gray-50 text-gray-700 ring-1 ring-inset ring-gray-600/20'
-                                                                            }`}
-                                                                        >
-                                                                            {isOverdue ? formatText('overdue') : formatText(timesheet.status)}
-                                                                        </span>
-                                                                    </div>
-                                                                </div>
-                                                                <div className="flex items-center justify-between mt-2">
-                                                                    <div className="flex items-center gap-2">
-                                                                        {timesheet.user ? (
-                                                                            <div className="flex items-center gap-1">
-                                                                                <Avatar className="h-5 w-5">
-                                                                                    <AvatarImage src={timesheet.user.avatar} />
-                                                                                    <AvatarFallback className="text-xs">
-                                                                                        {timesheet.user.name?.charAt(0)}
-                                                                                    </AvatarFallback>
-                                                                                </Avatar>
-                                                                                <span className="text-xs text-gray-600">{timesheet.user.name}</span>
-                                                                            </div>
-                                                                        ) : (
-                                                                            <span className="text-xs text-gray-400">{t('Unknown User')}</span>
-                                                                        )}
-                                                                    </div>
-                                                                    <div className="flex items-center gap-4">
-                                                                        <div className="flex items-center gap-1">
-                                                                            <Timer className="h-3 w-3 text-blue-500" />
-                                                                            <span className="text-xs text-gray-600">{hoursDisplay.total}</span>
-                                                                        </div>
-                                                                        <div className="flex items-center gap-1">
-                                                                            <DollarSign className="h-3 w-3 text-green-500" />
-                                                                            <span className="text-xs text-green-600">
-                                                                                {hoursDisplay.billable} ({hoursDisplay.percentage}%)
-                                                                            </span>
-                                                                        </div>
-                                                                        <span className="text-xs text-gray-500">
-                                                                            {timesheet.entries?.length || 0} {t('entries')}
-                                                                        </span>
-                                                                    </div>
-                                                                </div>
-                                                            </div>
-                                                        </div>
-                                                    );
-                                                })}
-                                            </div>
-                                            {projectTimesheets.length > 6 && (
-                                                <div className="mt-4 text-center">
-                                                    <Button
-                                                        variant="outline"
-                                                        size="sm"
-                                                        onClick={() => router.get(route('timesheets.index', { project_id: project.id }))}
-                                                    >
-                                                        {t('View All')} {t('timesheets')}
-                                                    </Button>
-                                                </div>
-                                            )}
-                                        </CardContent>
-                                    </Card>
-                                </div>
-                            ) : (
-                                <Card>
-                                    <CardContent className="p-8 text-center">
-                                        <Timer className="h-12 w-12 mx-auto mb-4 text-gray-400" />
-                                        <h3 className="text-lg font-semibold mb-2">{t('No Timesheets Yet')}</h3>
-                                        <p className="text-gray-500 mb-4">{t('Start tracking time on project tasks to see timesheet data here.')}</p>
-                                        {canManageProject && (
-                                            <Button onClick={() => router.get(route('timesheets.index', { project_id: project.id }))}>
-                                                <Plus className="h-4 w-4 mr-2" />
-                                                {t('Create First Timesheet')}
-                                            </Button>
-                                        )}
-                                    </CardContent>
-                                </Card>
-                            )}
-                        </TabsContent>
-
                         <TabsContent value="attachments" className="space-y-6 mt-0">
                             <div className="space-y-4">
                                 <div className="flex justify-between items-center">
@@ -2341,13 +2021,6 @@ export default function ProjectShow() {
                                 t('Download history will be preserved')
                             ] : []
                 }
-            />
-
-            {/* Timesheet Modal */}
-            <TimesheetFormModal
-                isOpen={isTimesheetModalOpen}
-                onClose={() => setIsTimesheetModalOpen(false)}
-                projects={[project]}
             />
 
             {/* Shared Project Settings Modal */}

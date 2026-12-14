@@ -1,7 +1,6 @@
 import { Breadcrumbs } from '@/components/breadcrumbs';
 import { MzitshwaLauncher } from '@/components/Mzitshwa';
 import { ProfileMenu } from '@/components/profile-menu';
-import NavigationTimer from '@/components/timesheets/NavigationTimer';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { SidebarTrigger } from '@/components/ui/sidebar';
 import { WorkspaceSwitcher } from '@/components/workspace-switcher';
@@ -165,11 +164,6 @@ export function AppSidebarHeader({ breadcrumbs = [] }: { breadcrumbs?: Breadcrum
                             >
                                 {t('Return Back')}
                             </button>
-                        )}
-                        {auth?.user?.type !== 'superadmin' && (
-                            <div className="hidden sm:block">
-                                <NavigationTimer />
-                            </div>
                         )}
                         {!erpContext?.activeCompany && (
                             <div className="hidden md:block">

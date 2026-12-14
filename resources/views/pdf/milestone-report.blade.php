@@ -48,7 +48,7 @@
         h2 { font-size: 11px; color: #0f172a; text-transform: uppercase; letter-spacing: 0.6px; margin: 18px 0 7px; }
 
         .kpis { width: 100%; margin-top: 12px; }
-        .kpis td { width: 25%; padding-right: 8px; vertical-align: top; }
+        .kpis td { width: 33.3%; padding-right: 8px; vertical-align: top; }
         .kpis td:last-child { padding-right: 0; }
         .kpi { border: 1px solid #e2e8f0; border-radius: 6px; padding: 8px 10px; }
         .kpi .num { font-size: 18px; font-weight: bold; color: #0f172a; }
@@ -138,10 +138,6 @@
         <div class="num">{{ $stats['overdue'] }}</div>
         <div class="lbl">Overdue</div>
     </div></td>
-    <td><div class="kpi">
-        <div class="num">{{ rtrim(rtrim(number_format($stats['hours'], 1), '0'), '.') }}h</div>
-        <div class="lbl">Hours logged</div>
-    </div></td>
 </tr></table>
 
 {{-- Where the work is --}}
@@ -185,7 +181,6 @@
             <th class="num-col">Tasks</th>
             <th class="num-col">Done</th>
             <th class="num-col">Overdue</th>
-            <th class="num-col">Hours</th>
         </tr></thead>
         <tbody>
         @foreach($team as $person)
@@ -194,7 +189,6 @@
                 <td class="num-col">{{ $person['assigned'] }}</td>
                 <td class="num-col">{{ $person['done'] }}</td>
                 <td class="num-col {{ $person['overdue'] > 0 ? 'late' : '' }}">{{ $person['overdue'] }}</td>
-                <td class="num-col">{{ rtrim(rtrim(number_format($person['hours'], 1), '0'), '.') }}h</td>
             </tr>
         @endforeach
         </tbody>

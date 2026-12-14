@@ -367,12 +367,11 @@ export default function Show({ project, stats, userStats, users, stages, workspa
                     </div>
 
                     {/* Stat bar */}
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-6 pt-5 border-t border-white/10">
+                    <div className="grid grid-cols-3 gap-3 mt-6 pt-5 border-t border-white/10">
                         {[
                             { label: t('Total Tasks'), value: stats.total_tasks || 0, icon: '📋' },
                             { label: t('Completed'), value: stats.completed_tasks || 0, icon: '✅' },
                             { label: t('Milestones'), value: `${stats.completed_milestones || 0}/${stats.total_milestones || 0}`, icon: '🏁' },
-                            { label: t('Logged Hours'), value: `${stats.total_logged_hours || 0}h`, icon: '⏱️' },
                         ].map(s => (
                             <div key={s.label} className="rounded-xl px-4 py-3" style={{ background: 'rgba(255,255,255,0.07)' }}>
                                 <div className="text-lg mb-0.5">{s.icon}</div>
@@ -511,64 +510,6 @@ export default function Show({ project, stats, userStats, users, stages, workspa
                     </CardContent>
                 </Card>
             </div>
-
-            {/* ── Hours Logged ── */}
-            <Card className="rounded-2xl border-0 shadow-lg mb-6 overflow-hidden" style={{ background: 'linear-gradient(145deg, #ffffff 0%, #f8fafc 100%)' }}>
-                <CardContent className="p-6">
-                    <div className="flex items-center justify-between mb-5">
-                        <h3 className="text-xs font-bold text-slate-500 uppercase tracking-widest flex items-center gap-2">
-                            <span className="w-2 h-2 rounded-full inline-block" style={{ background: 'linear-gradient(135deg, #E3B448, #f59e0b)' }} />
-                            {t('Hours Logged')}
-                        </h3>
-                        <span className="text-sm font-bold px-3 py-1 rounded-full" style={{ background: 'linear-gradient(135deg, #E3B44815, #f59e0b15)', color: '#b8892a' }}>{stats.total_logged_hours || 0}h {t('total')}</span>
-                    </div>
-                    {(() => {
-                        const hoursData = (stats.task_hours_data || [])
-                            .filter((d: any) => d.logged_hours > 0)
-                            .sort((a: any, b: any) => b.logged_hours - a.logged_hours)
-                            .slice(0, 10)
-                            .map((d: any) => ({
-                                ...d,
-                                task_name: d.task_name.length > 28 ? d.task_name.slice(0, 26) + '...' : d.task_name
-                            }));
-
-                        if (hoursData.length === 0) {
-                            return (
-                                <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
-                                    <div className="w-16 h-16 rounded-2xl flex items-center justify-center mb-3" style={{ background: 'linear-gradient(135deg, #f1f5f9, #e2e8f0)' }}>
-                                        <Clock className="h-7 w-7 text-slate-300" />
-                                    </div>
-                                    <p className="text-sm font-medium text-slate-400">{t('No hours logged yet')}</p>
-                                    <p className="text-xs text-slate-300 mt-1">{t('Timesheet entries will appear here')}</p>
-                                </div>
-                            );
-                        }
-
-                        const maxHours = Math.max(...hoursData.map((d: any) => d.logged_hours), 1);
-                        return (
-                            <div className="space-y-2.5">
-                                {hoursData.map((item: any, i: number) => {
-                                    const pct = (item.logged_hours / maxHours) * 100;
-                                    return (
-                                        <div key={i} className="group">
-                                            <div className="flex justify-between items-center mb-1">
-                                                <span className="text-xs font-medium text-slate-600 truncate max-w-[200px]">{item.task_name}</span>
-                                                <span className="text-xs font-bold text-amber-600">{item.logged_hours}h</span>
-                                            </div>
-                                            <div className="h-2.5 rounded-full bg-slate-100 overflow-hidden">
-                                                <div
-                                                    className="h-full rounded-full transition-all duration-700 ease-out"
-                                                    style={{ width: `${pct}%`, background: 'linear-gradient(90deg, #E3B448, #f59e0b)', boxShadow: '0 2px 8px #E3B44840' }}
-                                                />
-                                            </div>
-                                        </div>
-                                    );
-                                })}
-                            </div>
-                        );
-                    })()}
-                </CardContent>
-            </Card>
 
             {/* ── Users & Milestones ── */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6">
@@ -722,7 +663,6 @@ export default function Show({ project, stats, userStats, users, stages, workspa
                                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 tracking-wider">{t('Start Date')}</th>
                                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 tracking-wider">{t('Due Date')}</th>
                                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 tracking-wider">{t('Assigned To')}</th>
-                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 tracking-wider">{t('Total Logged Hours')}</th>
                                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 tracking-wider">{t('Priority')}</th>
                                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 tracking-wider">{t('Status')}</th>
                             </tr>
@@ -730,7 +670,7 @@ export default function Show({ project, stats, userStats, users, stages, workspa
                         <tbody className="bg-white divide-y divide-gray-200">
                             {loading ? (
                                 <tr>
-                                    <td colSpan={8} className="px-6 py-12 text-center">
+                                    <td colSpan={7} className="px-6 py-12 text-center">
                                         <div className="text-gray-500">
                                             <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mx-auto mb-2"></div>
                                             <p>{t('Loading tasks...')}</p>
@@ -739,7 +679,7 @@ export default function Show({ project, stats, userStats, users, stages, workspa
                                 </tr>
                             ) : error ? (
                                 <tr>
-                                    <td colSpan={8} className="px-6 py-12 text-center">
+                                    <td colSpan={7} className="px-6 py-12 text-center">
                                         <div className="text-red-500">
                                             <p className="text-lg mb-2">{error}</p>
                                             <Button
@@ -819,9 +759,6 @@ export default function Show({ project, stats, userStats, users, stages, workspa
                                             <span className="text-sm text-gray-500">-</span>
                                         )}
                                     </td>
-                                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                                        {task.logged_hours || task.total_logged_hours || 0}h
-                                    </td>
                                     <td className="px-6 py-4 whitespace-nowrap">
                                         <span className={`inline-flex items-center rounded-md px-2 py-1 text-xs font-medium ${getPriorityBadgeColor(task.priority || 'medium')}`}>
                                             {formatText(task.priority || 'medium')}
@@ -842,7 +779,7 @@ export default function Show({ project, stats, userStats, users, stages, workspa
                                 </tr>
                             )) : (
                                 <tr>
-                                    <td colSpan={8} className="px-6 py-12 text-center">
+                                    <td colSpan={7} className="px-6 py-12 text-center">
                                         <div className="text-gray-500">
                                             <p className="text-lg mb-2">{t('No tasks found matching your criteria.')}</p>
                                             <p className="text-sm">{t('Try adjusting your search or filter criteria.')}</p>

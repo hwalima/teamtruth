@@ -7,7 +7,6 @@ import { NavigationMenu, NavigationMenuItem, NavigationMenuList, navigationMenuT
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { UserMenuContent } from '@/components/user-menu-content';
 import { NotificationDropdown } from '@/components/notification-dropdown';
-import NavigationTimer from '@/components/timesheets/NavigationTimer';
 import { MzitshwaLauncher } from '@/components/Mzitshwa';
 import { useInitials } from '@/hooks/use-initials';
 import { useNavigation } from '@/hooks/use-navigation';
@@ -101,7 +100,6 @@ export function AppHeader({ breadcrumbs = [], sidebarDrawerOpen, setSidebarDrawe
                     </div>
 
                     <div className="ml-auto flex items-center space-x-2">
-                        <NavigationTimer />
                         <MzitshwaLauncher />
                         <div className="relative flex items-center space-x-1">
                             <div className="hidden lg:flex">

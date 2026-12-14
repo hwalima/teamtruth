@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
     AlertTriangle, ArrowLeft, ArrowRight, Calendar, ChevronDown,
-    Clock, Flame, Minus, Target, TrendingUp, Users, Zap
+    Clock, Flame, Minus, Target, Users, Zap
 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -214,7 +214,7 @@ export default function WorkloadIndex() {
                                                             <td key={i} className={`px-0.5 py-1 ${isWeekend ? 'opacity-30' : ''}`}>
                                                                 <div
                                                                     className={`w-full h-7 rounded flex items-center justify-center text-[9px] font-bold ${getHeatColor(dl.tasks, dl.estimated_hours)} ${intensity > 8 ? 'text-white dark:text-white' : intensity > 0 ? 'text-foreground/80' : ''}`}
-                                                                    title={`${dl.date}: ${dl.tasks} tasks, ${dl.estimated_hours}h est, ${dl.logged_hours}h logged`}
+                                                                    title={`${dl.date}: ${dl.tasks} tasks`}
                                                                 >
                                                                     {dl.tasks > 0 ? dl.tasks : ''}
                                                                 </div>
@@ -237,11 +237,6 @@ export default function WorkloadIndex() {
                                                                     <span className="text-muted-foreground">{t('Estimated')}:</span>
                                                                     <span className="font-semibold">{member.total_estimated}h</span>
                                                                     <span className="text-muted-foreground">/ {member.capacity_hours}h capacity</span>
-                                                                </div>
-                                                                <div className="flex items-center gap-2 text-sm">
-                                                                    <TrendingUp className="w-4 h-4 text-muted-foreground" />
-                                                                    <span className="text-muted-foreground">{t('Logged')}:</span>
-                                                                    <span className="font-semibold">{member.total_logged}h</span>
                                                                 </div>
                                                                 <div className="flex items-center gap-2 text-sm">
                                                                     <Target className="w-4 h-4 text-muted-foreground" />

@@ -2,13 +2,21 @@
 
 namespace App\Http\Controllers;
 
+use App\Events\ProjectCreated;
+use App\Events\ProjectMemberAssigned;
+use App\Models\Bug;
 use App\Models\Project;
+use App\Models\ProjectBudget;
+use App\Models\ProjectClient;
+use App\Models\ProjectExpense;
 use App\Models\ProjectMember;
+use App\Models\Task;
+use App\Models\Timesheet;
 use App\Models\User;
 use App\Services\PlanLimitService;
 use App\Traits\HasPermissionChecks;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -16,9 +24,9 @@ use Inertia\Response;
 class ProjectController extends Controller
 {
     use HasPermissionChecks;
-    public function __construct(private PlanLimitService $planLimitService)
-    {
-    }
+
+    public function __construct(private PlanLimitService $planLimitService) {}
+
     public function index(Request $request): Response
     {
         $this->authorizePermission('project_view_any');
@@ -26,7 +34,7 @@ class ProjectController extends Controller
         $user = auth()->user();
         $workspace = $user->currentWorkspace;
 
-        if (!$workspace) {
+        if (! $workspace) {
             abort(404, __('No workspace found. Please select a workspace.'));
         }
 
@@ -38,7 +46,7 @@ class ProjectController extends Controller
         // Access control based on workspace role
         if ($userWorkspaceRole === 'owner') {
             // Owner: Full access to all projects
-        } else if ($userWorkspaceRole === 'manager') {
+        } elseif ($userWorkspaceRole === 'manager') {
             // Manager: Assigned projects + self-created projects + public projects
             $query->where(function ($q) use ($user) {
                 $q->whereHas('members', function ($memberQuery) use ($user) {
@@ -68,28 +76,31 @@ class ProjectController extends Controller
             });
         }
 
-        if ($request->search)
+        if ($request->search) {
             $query->search($request->search);
-        if ($request->status)
+        }
+        if ($request->status) {
             $query->byStatus($request->status);
-        if ($request->priority)
+        }
+        if ($request->priority) {
             $query->byPriority($request->priority);
+        }
 
         // Apply sorting with field validation
         $allowedSortFields = ['title', 'priority', 'deadline', 'status', 'created_at'];
         $sortField = $request->input('sort_field', 'created_at');
         $sortDirection = $request->input('sort_direction', 'desc');
-        
+
         // Validate sort field
-        if (!in_array($sortField, $allowedSortFields)) {
+        if (! in_array($sortField, $allowedSortFields)) {
             $sortField = 'created_at';
         }
-        
+
         // Validate sort direction
-        if (!in_array($sortDirection, ['asc', 'desc'])) {
+        if (! in_array($sortDirection, ['asc', 'desc'])) {
             $sortDirection = 'desc';
         }
-        
+
         // Apply sorting
         if ($sortField === 'created_at') {
             $query->latest();
@@ -128,11 +139,9 @@ class ProjectController extends Controller
             'clients' => $clients,
             'filters' => $request->only(['search', 'status', 'priority', 'sort_field', 'sort_direction', 'per_page', 'view']),
             'userWorkspaceRole' => $userWorkspaceRole,
-            'permissions' => $this->getModuleCrudPermissions('project')
+            'permissions' => $this->getModuleCrudPermissions('project'),
         ]);
     }
-
-
 
     public function store(Request $request)
     {
@@ -141,13 +150,13 @@ class ProjectController extends Controller
         $user = auth()->user();
         $workspace = $user->currentWorkspace;
 
-        if (!$workspace) {
+        if (! $workspace) {
             return back()->withErrors(['error' => __('No workspace found. Please select a workspace.')]);
         }
 
         // Check plan limits before creating project
         $limitCheck = $this->planLimitService->canCreateProject($workspace);
-        if (!$limitCheck['allowed']) {
+        if (! $limitCheck['allowed']) {
             return back()->withErrors(['error' => $limitCheck['message']])->withInput();
         }
 
@@ -164,7 +173,7 @@ class ProjectController extends Controller
             'budget' => 'nullable|numeric|min:0',
             'is_public' => 'boolean',
             'member_ids' => 'array',
-            'member_ids.*' => 'exists:users,id'
+            'member_ids.*' => 'exists:users,id',
         ]);
 
         $clientIds = $validated['client_ids'] ?? [];
@@ -175,34 +184,34 @@ class ProjectController extends Controller
             'workspace_id' => auth()->user()->current_workspace_id,
             'created_by' => auth()->id(),
             'budget' => $validated['budget'] ?? 0,
-            'estimated_hours' => $validated['estimated_hours'] ?? 0
+            'estimated_hours' => $validated['estimated_hours'] ?? 0,
         ]);
 
         // Assign clients
         foreach ($clientIds as $clientId) {
-            \App\Models\ProjectClient::create([
+            ProjectClient::create([
                 'project_id' => $project->id,
                 'user_id' => $clientId,
-                'assigned_by' => auth()->id()
+                'assigned_by' => auth()->id(),
             ]);
         }
 
         // Assign members
-        if (!empty($validated['member_ids'])) {
+        if (! empty($validated['member_ids'])) {
             foreach ($validated['member_ids'] as $userId) {
                 ProjectMember::create([
                     'project_id' => $project->id,
                     'user_id' => $userId,
                     'role' => 'member',
-                    'assigned_by' => auth()->id()
+                    'assigned_by' => auth()->id(),
                 ]);
             }
         }
 
         $project->logActivity('created', "Project '{$project->title}' was created");
         // Fire event for Slack notification
-        if (!config('app.is_demo', true)) {
-            event(new \App\Events\ProjectCreated($project));
+        if (! config('app.is_demo', true)) {
+            event(new ProjectCreated($project));
         }
 
         return redirect()->route('projects.show', $project);
@@ -215,7 +224,7 @@ class ProjectController extends Controller
         $user = auth()->user();
         $workspace = $user->currentWorkspace;
 
-        if (!$workspace) {
+        if (! $workspace) {
             abort(404, 'No workspace found. Please select a workspace.');
         }
 
@@ -226,7 +235,7 @@ class ProjectController extends Controller
 
         $userWorkspaceRole = $workspace->getMemberRole($user);
 
-        if (!$userWorkspaceRole) {
+        if (! $userWorkspaceRole) {
             abort(403, 'You are not a member of this workspace.');
         }
 
@@ -252,7 +261,7 @@ class ProjectController extends Controller
             'milestones',
             'expenses' => function ($query) {
                 $query->with(['budgetCategory', 'submitter'])->get();
-            }
+            },
         ]);
 
         // Handle attachments with pagination and search
@@ -261,10 +270,10 @@ class ProjectController extends Controller
         if ($request->attachment_search) {
             $attachmentsQuery->where(function ($query) use ($request) {
                 $query->whereHas('mediaItem', function ($q) use ($request) {
-                    $q->where('name', 'like', '%' . $request->attachment_search . '%');
+                    $q->where('name', 'like', '%'.$request->attachment_search.'%');
                 })
                     ->orWhereHas('uploadedBy', function ($q) use ($request) {
-                        $q->where('name', 'like', '%' . $request->attachment_search . '%');
+                        $q->where('name', 'like', '%'.$request->attachment_search.'%');
                     });
             });
         }
@@ -282,7 +291,7 @@ class ProjectController extends Controller
         $activitiesQuery = $project->activities()->with('user');
 
         if ($request->activity_search) {
-            $activitiesQuery->where('description', 'like', '%' . $request->activity_search . '%');
+            $activitiesQuery->where('description', 'like', '%'.$request->activity_search.'%');
         }
 
         $activityPerPage = in_array($request->activity_per_page, [5, 10, 20, 50]) ? $request->activity_per_page : 10;
@@ -291,7 +300,7 @@ class ProjectController extends Controller
         $project->setRelation('activities', $activities);
 
         // Load project tasks with related data
-        $projectTasks = \App\Models\Task::with(['taskStage', 'assignedTo', 'creator'])
+        $projectTasks = Task::with(['taskStage', 'assignedTo', 'creator'])
             ->where('project_id', $project->id)
             ->latest()
             ->get();
@@ -306,13 +315,13 @@ class ProjectController extends Controller
             }
         });
         // Load project bugs with related data
-        $projectBugs = \App\Models\Bug::with(['bugStatus', 'assignedTo', 'reportedBy'])
+        $projectBugs = Bug::with(['bugStatus', 'assignedTo', 'reportedBy'])
             ->where('project_id', $project->id)
             ->latest()
             ->get();
-        
+
         $projectBugs->each(function ($bug) {
-            foreach (['assignedTo','reportedBy'] as $relation) {
+            foreach (['assignedTo', 'reportedBy'] as $relation) {
                 if ($bug->$relation) {
                     $bug->$relation->avatar = check_file($bug->$relation->avatar)
                         ? get_file($bug->$relation->avatar)
@@ -322,13 +331,13 @@ class ProjectController extends Controller
         });
 
         // Load project timesheets with related data
-        $projectTimesheets = \App\Models\Timesheet::with([
+        $projectTimesheets = Timesheet::with([
             'user',
             'entries' => function ($query) use ($project) {
                 $query->whereHas('task', function ($taskQuery) use ($project) {
                     $taskQuery->where('project_id', $project->id);
                 });
-            }
+            },
         ])
             ->whereHas('entries.task', function ($query) use ($project) {
                 $query->where('project_id', $project->id);
@@ -348,6 +357,7 @@ class ProjectController extends Controller
                         ? get_file($timesheet->user->avatar)
                         : get_file('avatars/avatar.png');
                 }
+
                 return $timesheet;
             });
 
@@ -395,7 +405,7 @@ class ProjectController extends Controller
         });
 
         // Load single budget for this project
-        $budget = \App\Models\ProjectBudget::with(['categories', 'creator'])
+        $budget = ProjectBudget::with(['categories', 'creator'])
             ->where('project_id', $project->id)
             ->first();
 
@@ -406,7 +416,7 @@ class ProjectController extends Controller
             $budget->utilization_percentage = $budget->utilization_percentage;
 
             // Load recent expenses for this budget
-            $budget->expenses = \App\Models\ProjectExpense::with('submitter')
+            $budget->expenses = ProjectExpense::with('submitter')
                 ->where('project_id', $project->id)
                 ->latest()
                 ->limit(4)
@@ -414,7 +424,7 @@ class ProjectController extends Controller
         }
 
         // Calculate total task budgets for this project
-        $taskBudgetTotal = \App\Models\Task::where('project_id', $project->id)
+        $taskBudgetTotal = Task::where('project_id', $project->id)
             ->whereNotNull('budget')
             ->sum('budget');
 
@@ -448,7 +458,6 @@ class ProjectController extends Controller
             'clients' => $clients,
             'projectTasks' => $projectTasks,
             'projectBugs' => $projectBugs,
-            'projectTimesheets' => $projectTimesheets,
             'userWorkspaceRole' => $userWorkspaceRole,
             'canManageBudget' => $this->checkPermission('project_manage_budget'),
             'canDeleteProject' => $this->checkPermission('project_delete'),
@@ -461,11 +470,9 @@ class ProjectController extends Controller
             'canManageSharedSettings' => $this->checkPermission('project_manage_shared_settings'),
             'attachmentFilters' => $request->only(['attachment_search', 'attachments_per_page']),
 
-            'activityFilters' => $request->only(['activity_search', 'activity_per_page'])
+            'activityFilters' => $request->only(['activity_search', 'activity_per_page']),
         ]);
     }
-
-
 
     public function update(Request $request, Project $project)
     {
@@ -474,7 +481,7 @@ class ProjectController extends Controller
         $user = auth()->user();
         $workspace = $user->currentWorkspace;
 
-        if (!$workspace || $project->workspace_id != $workspace->id) {
+        if (! $workspace || $project->workspace_id != $workspace->id) {
             abort(403, 'Project not found in current workspace.');
         }
         $validated = $request->validate([
@@ -486,12 +493,12 @@ class ProjectController extends Controller
             'deadline' => 'nullable|date|after:start_date',
             'estimated_hours' => 'nullable|integer|min:1',
             'budget' => 'nullable|numeric|min:0',
-            'is_public' => 'boolean'
+            'is_public' => 'boolean',
         ]);
 
         $project->update([
             ...$validated,
-            'updated_by' => auth()->id()
+            'updated_by' => auth()->id(),
         ]);
 
         $project->logActivity('updated', "Project '{$project->title}' was updated");
@@ -506,7 +513,7 @@ class ProjectController extends Controller
         $user = auth()->user();
         $workspace = $user->currentWorkspace;
 
-        if (!$workspace || $project->workspace_id != $workspace->id) {
+        if (! $workspace || $project->workspace_id != $workspace->id) {
             abort(403, 'Project not found in current workspace.');
         }
 
@@ -517,12 +524,12 @@ class ProjectController extends Controller
             $userWorkspaceRole = 'owner';
         }
 
-        if (!$userWorkspaceRole) {
+        if (! $userWorkspaceRole) {
             abort(403, 'You are not a member of this workspace.');
         }
 
         // Only owner and managers can delete projects
-        if (!in_array($userWorkspaceRole, ['owner', 'manager'])) {
+        if (! in_array($userWorkspaceRole, ['owner', 'manager'])) {
             abort(403);
         }
 
@@ -540,18 +547,18 @@ class ProjectController extends Controller
         $user = auth()->user();
         $workspace = $user->currentWorkspace;
 
-        if (!$workspace || $project->workspace_id != $workspace->id) {
+        if (! $workspace || $project->workspace_id != $workspace->id) {
             abort(403, 'Project not found in current workspace.');
         }
 
         $userWorkspaceRole = $workspace->getMemberRole($user);
 
-        if (!$userWorkspaceRole) {
+        if (! $userWorkspaceRole) {
             abort(403, 'You are not a member of this workspace.');
         }
 
         // Only owner and managers can create/manage budgets
-        if (!in_array($userWorkspaceRole, ['owner', 'manager'])) {
+        if (! in_array($userWorkspaceRole, ['owner', 'manager'])) {
             abort(403);
         }
 
@@ -566,11 +573,12 @@ class ProjectController extends Controller
             'categories.*.name' => 'required|string',
             'categories.*.allocated_amount' => 'required|numeric|min:0',
             'categories.*.color' => 'nullable|string',
-            'categories.*.description' => 'nullable|string'
+            'categories.*.description' => 'nullable|string',
         ]);
 
-        if ($project->budget)
+        if ($project->budget) {
             return back()->withErrors(['budget' => 'Budget exists']);
+        }
 
         $budget = $project->budget()->create([
             'workspace_id' => $project->workspace_id,
@@ -580,7 +588,7 @@ class ProjectController extends Controller
             'start_date' => $validated['start_date'],
             'end_date' => $validated['end_date'],
             'description' => $validated['description'],
-            'created_by' => $user->id
+            'created_by' => $user->id,
         ]);
 
         foreach ($validated['categories'] as $index => $category) {
@@ -589,7 +597,7 @@ class ProjectController extends Controller
                 'allocated_amount' => $category['allocated_amount'],
                 'color' => $category['color'] ?? '#3B82F6',
                 'description' => $category['description'],
-                'sort_order' => $index + 1
+                'sort_order' => $index + 1,
             ]);
         }
 
@@ -603,12 +611,12 @@ class ProjectController extends Controller
         $user = auth()->user();
         $workspace = $user->currentWorkspace;
 
-        if (!$workspace || $project->workspace_id != $workspace->id) {
+        if (! $workspace || $project->workspace_id != $workspace->id) {
             abort(403, 'Project not found in current workspace.');
         }
         $validated = $request->validate([
             'user_id' => 'required|exists:users,id',
-            'role' => 'required|in:owner,manager,member,client'
+            'role' => 'required|in:owner,manager,member,client',
         ]);
 
         ProjectMember::updateOrCreate(
@@ -629,7 +637,7 @@ class ProjectController extends Controller
         $currentUser = auth()->user();
         $workspace = $currentUser->currentWorkspace;
 
-        if (!$workspace || $project->workspace_id != $workspace->id) {
+        if (! $workspace || $project->workspace_id != $workspace->id) {
             abort(403, 'Project not found in current workspace.');
         }
         $project->members()->where('user_id', $user->id)->delete();
@@ -645,11 +653,11 @@ class ProjectController extends Controller
         $user = auth()->user();
         $workspace = $user->currentWorkspace;
 
-        if (!$workspace || $project->workspace_id != $workspace->id) {
+        if (! $workspace || $project->workspace_id != $workspace->id) {
             abort(403, 'Project not found in current workspace.');
         }
         $validated = $request->validate([
-            'progress' => 'required|integer|min:0|max:100'
+            'progress' => 'required|integer|min:0|max:100',
         ]);
 
         $project->update($validated);
@@ -665,14 +673,14 @@ class ProjectController extends Controller
         $user = auth()->user();
         $workspace = $user->currentWorkspace;
 
-        if (!$workspace || $project->workspace_id != $workspace->id) {
+        if (! $workspace || $project->workspace_id != $workspace->id) {
             abort(403, 'Project not found in current workspace.');
         }
         $validated = $request->validate([
-            'user_id' => 'required|exists:users,id'
+            'user_id' => 'required|exists:users,id',
         ]);
 
-        \App\Models\ProjectClient::updateOrCreate(
+        ProjectClient::updateOrCreate(
             ['project_id' => $project->id, 'user_id' => $validated['user_id']],
             ['assigned_by' => auth()->id()]
         );
@@ -690,10 +698,10 @@ class ProjectController extends Controller
         $currentUser = auth()->user();
         $workspace = $currentUser->currentWorkspace;
 
-        if (!$workspace || $project->workspace_id != $workspace->id) {
+        if (! $workspace || $project->workspace_id != $workspace->id) {
             abort(403, 'Project not found in current workspace.');
         }
-        \App\Models\ProjectClient::where('project_id', $project->id)
+        ProjectClient::where('project_id', $project->id)
             ->where('user_id', $user->id)
             ->delete();
 
@@ -709,16 +717,16 @@ class ProjectController extends Controller
         $user = auth()->user();
         $workspace = $user->currentWorkspace;
 
-        if (!$workspace || $project->workspace_id != $workspace->id) {
+        if (! $workspace || $project->workspace_id != $workspace->id) {
             abort(403, 'Project not found in current workspace.');
         }
         $validated = $request->validate([
             'client_ids' => 'required|array',
-            'client_ids.*' => 'exists:users,id'
+            'client_ids.*' => 'exists:users,id',
         ]);
 
         foreach ($validated['client_ids'] as $clientId) {
-            \App\Models\ProjectClient::updateOrCreate(
+            ProjectClient::updateOrCreate(
                 ['project_id' => $project->id, 'user_id' => $clientId],
                 ['assigned_by' => auth()->id()]
             );
@@ -726,13 +734,13 @@ class ProjectController extends Controller
             // Fire event for email notification
             $assignedUser = User::find($clientId);
 
-            if (!config('app.is_demo', true)) {
-                event(new \App\Events\ProjectMemberAssigned($project, $assignedUser, auth()->user(), 'client'));
+            if (! config('app.is_demo', true)) {
+                event(new ProjectMemberAssigned($project, $assignedUser, auth()->user(), 'client'));
             }
         }
 
         $clientNames = User::whereIn('id', $validated['client_ids'])->pluck('name')->toArray();
-        $project->logActivity('clients_assigned', "Clients '" . implode(', ', $clientNames) . "' were assigned to project");
+        $project->logActivity('clients_assigned', "Clients '".implode(', ', $clientNames)."' were assigned to project");
 
         return back();
     }
@@ -744,12 +752,12 @@ class ProjectController extends Controller
         $user = auth()->user();
         $workspace = $user->currentWorkspace;
 
-        if (!$workspace || $project->workspace_id != $workspace->id) {
+        if (! $workspace || $project->workspace_id != $workspace->id) {
             abort(403, 'Project not found in current workspace.');
         }
         $validated = $request->validate([
             'member_ids' => 'required|array',
-            'member_ids.*' => 'exists:users,id'
+            'member_ids.*' => 'exists:users,id',
         ]);
 
         foreach ($validated['member_ids'] as $memberId) {
@@ -760,13 +768,13 @@ class ProjectController extends Controller
 
             // Fire event for email notification
             $assignedUser = User::find($memberId);
-            if (!config('app.is_demo', true)) {
-                event(new \App\Events\ProjectMemberAssigned($project, $assignedUser, auth()->user(), 'member'));
+            if (! config('app.is_demo', true)) {
+                event(new ProjectMemberAssigned($project, $assignedUser, auth()->user(), 'member'));
             }
         }
 
         $memberNames = User::whereIn('id', $validated['member_ids'])->pluck('name')->toArray();
-        $project->logActivity('members_assigned', "Members '" . implode(', ', $memberNames) . "' were assigned to project");
+        $project->logActivity('members_assigned', "Members '".implode(', ', $memberNames)."' were assigned to project");
 
         return back();
     }
@@ -778,12 +786,12 @@ class ProjectController extends Controller
         $user = auth()->user();
         $workspace = $user->currentWorkspace;
 
-        if (!$workspace || $project->workspace_id != $workspace->id) {
+        if (! $workspace || $project->workspace_id != $workspace->id) {
             abort(403, 'Project not found in current workspace.');
         }
         $validated = $request->validate([
             'manager_ids' => 'required|array',
-            'manager_ids.*' => 'exists:users,id'
+            'manager_ids.*' => 'exists:users,id',
         ]);
 
         foreach ($validated['manager_ids'] as $managerId) {
@@ -794,13 +802,13 @@ class ProjectController extends Controller
 
             // Fire event for email notification
             $assignedUser = User::find($managerId);
-            if (!config('app.is_demo', true)) {
-                event(new \App\Events\ProjectMemberAssigned($project, $assignedUser, auth()->user(), 'manager'));
+            if (! config('app.is_demo', true)) {
+                event(new ProjectMemberAssigned($project, $assignedUser, auth()->user(), 'manager'));
             }
         }
 
         $managerNames = User::whereIn('id', $validated['manager_ids'])->pluck('name')->toArray();
-        $project->logActivity('managers_assigned', "Managers '" . implode(', ', $managerNames) . "' were assigned to project");
+        $project->logActivity('managers_assigned', "Managers '".implode(', ', $managerNames)."' were assigned to project");
 
         return back();
     }
@@ -812,7 +820,7 @@ class ProjectController extends Controller
         $user = auth()->user();
         $workspace = $user->currentWorkspace;
 
-        if (!$workspace || $project->workspace_id != $workspace->id) {
+        if (! $workspace || $project->workspace_id != $workspace->id) {
             abort(403, 'Project not found in current workspace.');
         }
         $project->updateProgressFromMilestones();
@@ -829,7 +837,7 @@ class ProjectController extends Controller
         $user = auth()->user();
         $workspace = $user->currentWorkspace;
 
-        if (!$workspace || $project->workspace_id != $workspace->id) {
+        if (! $workspace || $project->workspace_id != $workspace->id) {
             abort(403, 'Project not found in current workspace.');
         }
 
@@ -839,12 +847,13 @@ class ProjectController extends Controller
                 'id' => $member->user->id,
                 'name' => $member->user->name,
                 'email' => $member->user->email,
-                'role' => $member->role
+                'role' => $member->role,
             ];
         });
 
         return response()->json($members);
     }
+
     public function updateSharedSettings(Request $request, Project $project)
     {
         $this->authorizePermission('project_manage_shared_settings');
@@ -852,7 +861,7 @@ class ProjectController extends Controller
         $user = auth()->user();
         $workspace = $user->currentWorkspace;
 
-        if (!$workspace || $project->workspace_id != $workspace->id) {
+        if (! $workspace || $project->workspace_id != $workspace->id) {
             abort(403, 'Project not found in current workspace.');
         }
 
@@ -871,16 +880,16 @@ class ProjectController extends Controller
             'shared_settings.files' => 'boolean',
             'shared_settings.activity' => 'boolean',
 
-            'password' => 'nullable|string'
+            'password' => 'nullable|string',
         ]);
 
         $project->update([
             'shared_settings' => $validated['shared_settings'],
             'password' => $validated['password'] ? Hash::make($validated['password']) : null,
-            'updated_by' => auth()->id()
+            'updated_by' => auth()->id(),
         ]);
 
-        $project->logActivity('shared_settings_updated', "Project shared settings were updated");
+        $project->logActivity('shared_settings_updated', 'Project shared settings were updated');
 
         return back()->with('success', 'Shared settings updated successfully.');
     }
@@ -892,19 +901,19 @@ class ProjectController extends Controller
         $user = auth()->user();
         $workspace = $user->currentWorkspace;
 
-        if (!$workspace || $project->workspace_id != $workspace->id) {
+        if (! $workspace || $project->workspace_id != $workspace->id) {
             abort(403, 'Project not found in current workspace.');
         }
 
         // Create encrypted project ID with timestamp for security
-        $encryptedId = encrypt($project->id . ':' . $project->created_at->timestamp);
+        $encryptedId = encrypt($project->id.':'.$project->created_at->timestamp);
 
         $shareUrl = route('projects.public-view', [
-            'encryptedId' => $encryptedId
+            'encryptedId' => $encryptedId,
         ]);
 
         return response()->json([
-            'share_url' => $shareUrl
+            'share_url' => $shareUrl,
         ]);
     }
 
@@ -913,7 +922,7 @@ class ProjectController extends Controller
         $objUser = auth()->user();
         $currentWorkspace = $objUser->currentWorkspace;
 
-        if (!$currentWorkspace) {
+        if (! $currentWorkspace) {
             abort(404, 'Workspace not found.');
         }
 
@@ -939,10 +948,10 @@ class ProjectController extends Controller
         $tasks = [];
 
         foreach ($project->tasks as $task) {
-            $dependencyIds = $task->dependencies->map(fn($dep) => 'task_' . $dep->id)->implode(', ');
+            $dependencyIds = $task->dependencies->map(fn ($dep) => 'task_'.$dep->id)->implode(', ');
 
             $tasks[] = [
-                'id' => 'task_' . $task->id,
+                'id' => 'task_'.$task->id,
                 'name' => $task->title,
                 'start' => $task->start_date,
                 'end' => $task->end_date,
@@ -954,8 +963,8 @@ class ProjectController extends Controller
                     'comments' => $task->comments()->count(),
                     'is_blocked' => $task->isBlocked(),
                     'duration' => $task->start_date && $task->end_date ?
-                        \Carbon\Carbon::parse($task->start_date)->format('M d, Y') . ' - ' .
-                        \Carbon\Carbon::parse($task->end_date)->format('M d, Y') : 'No dates set',
+                        Carbon::parse($task->start_date)->format('M d, Y').' - '.
+                        Carbon::parse($task->end_date)->format('M d, Y') : 'No dates set',
                 ],
             ];
         }
@@ -964,7 +973,7 @@ class ProjectController extends Controller
             'project' => $project,
             'tasks' => $tasks,
             'duration' => $duration,
-            'permissions' => $this->getModuleCrudPermissions('project')
+            'permissions' => $this->getModuleCrudPermissions('project'),
         ]);
     }
 
@@ -973,7 +982,7 @@ class ProjectController extends Controller
         $objUser = auth()->user();
         $currentWorkspace = $objUser->currentWorkspace;
 
-        if (!$currentWorkspace) {
+        if (! $currentWorkspace) {
             return response()->json(['is_success' => false, 'message' => 'Workspace not found'], 404);
         }
 
@@ -988,24 +997,24 @@ class ProjectController extends Controller
         if ($userWorkspaceRole !== 'owner') {
             $hasAccess = $project->members()->where('user_id', $objUser->id)->exists();
 
-            if (!$hasAccess) {
+            if (! $hasAccess) {
                 return response()->json(['is_success' => false, 'message' => 'Access denied'], 403);
             }
         }
 
         $taskId = str_replace('task_', '', $request->task_id);
-        $task = \App\Models\Task::where('id', $taskId)
+        $task = Task::where('id', $taskId)
             ->where('project_id', $project->id)
             ->first();
 
-        if (!$task) {
+        if (! $task) {
             return response()->json(['is_success' => false, 'message' => 'Task not found'], 404);
         }
 
         // Only allow owners or assigned users to update
         if ($userWorkspaceRole !== 'owner') {
             $assignedUsers = explode(',', $task->assign_to ?? '');
-            if (!in_array($objUser->id, $assignedUsers)) {
+            if (! in_array($objUser->id, $assignedUsers)) {
                 return response()->json(['is_success' => false, 'message' => 'Not authorized to update this task'], 403);
             }
         }
@@ -1018,7 +1027,7 @@ class ProjectController extends Controller
 
         return response()->json([
             'is_success' => true,
-            'message' => 'Task dates updated successfully'
+            'message' => 'Task dates updated successfully',
         ]);
     }
 
@@ -1043,7 +1052,8 @@ class ProjectController extends Controller
 
             // If we have a project ID in session, redirect to copylink
             if ($projectId && $project = Project::find($projectId)) {
-                $newEncryptedId = encrypt($project->id . ':' . $project->created_at->timestamp);
+                $newEncryptedId = encrypt($project->id.':'.$project->created_at->timestamp);
+
                 return redirect()->route('projects.public-view', $newEncryptedId)
                     ->with('error', 'Share link was corrupted. Redirected to valid link.');
             }
@@ -1062,11 +1072,11 @@ class ProjectController extends Controller
             'activities.user',
             'attachments.mediaItem',
             'attachments.uploadedBy',
-            'expenses.submitter'
+            'expenses.submitter',
         ])->findOrFail($projectId);
 
         // Load budget with computed attributes
-        $budget = \App\Models\ProjectBudget::with(['categories', 'creator'])
+        $budget = ProjectBudget::with(['categories', 'creator'])
             ->where('project_id', $project->id)
             ->first();
 
@@ -1079,7 +1089,7 @@ class ProjectController extends Controller
         $project->setRelation('budget', $budget);
 
         // Load all expenses for this project
-        $expenses = \App\Models\ProjectExpense::with(['submitter', 'budgetCategory'])
+        $expenses = ProjectExpense::with(['submitter', 'budgetCategory'])
             ->where('project_id', $project->id)
             ->latest()
             ->get();
@@ -1090,25 +1100,25 @@ class ProjectController extends Controller
         $project->setRelation('expenses', $expenses);
 
         // Load project tasks
-        $project->tasks = \App\Models\Task::with(['taskStage', 'assignedTo', 'creator'])
+        $project->tasks = Task::with(['taskStage', 'assignedTo', 'creator'])
             ->where('project_id', $project->id)
             ->latest()
             ->get();
 
         // Load project bugs
-        $project->bugs = \App\Models\Bug::with(['bugStatus', 'assignedTo', 'reportedBy'])
+        $project->bugs = Bug::with(['bugStatus', 'assignedTo', 'reportedBy'])
             ->where('project_id', $project->id)
             ->latest()
             ->get();
 
         // Load project timesheets with detailed entries
-        $timesheets = \App\Models\Timesheet::with([
+        $timesheets = Timesheet::with([
             'user',
             'entries' => function ($query) use ($project) {
                 $query->whereHas('task', function ($taskQuery) use ($project) {
                     $taskQuery->where('project_id', $project->id);
                 });
-            }
+            },
         ])
             ->whereHas('entries.task', function ($query) use ($project) {
                 $query->where('project_id', $project->id);
@@ -1122,6 +1132,7 @@ class ProjectController extends Controller
                     ? round(($timesheet->billable_hours / $timesheet->total_hours) * 100)
                     : 0;
                 $timesheet->entries_count = $timesheet->entries->count();
+
                 return $timesheet;
             });
 
@@ -1215,7 +1226,7 @@ class ProjectController extends Controller
         }
 
         // Check if project has shared settings
-        if (!$project->shared_settings) {
+        if (! $project->shared_settings) {
             abort(404, 'Project sharing is not enabled');
         }
 
@@ -1223,17 +1234,17 @@ class ProjectController extends Controller
         if ($project->password) {
             if ($request->isMethod('post')) {
                 $password = $request->input('password');
-                if (!$password || !Hash::check($password, $project->password)) {
+                if (! $password || ! Hash::check($password, $project->password)) {
                     return back()->withErrors(['password' => 'Invalid password']);
                 }
                 // Store in session that password is verified
-                session(['project_' . $project->id . '_verified' => true]);
+                session(['project_'.$project->id.'_verified' => true]);
             } else {
                 // Check if already verified
-                if (!session('project_' . $project->id . '_verified')) {
+                if (! session('project_'.$project->id.'_verified')) {
                     return Inertia::render('projects/PublicPasswordPrompt', [
                         'project' => $project,
-                        'encryptedId' => $encryptedId
+                        'encryptedId' => $encryptedId,
                     ]);
                 }
             }
@@ -1264,11 +1275,7 @@ class ProjectController extends Controller
         return Inertia::render('projects/copylink_setting', [
             'project' => $project,
             'encryptedId' => $encryptedId,
-            'globalSettings' => $workspaceSettings
+            'globalSettings' => $workspaceSettings,
         ]);
     }
-
-
-
-
 }

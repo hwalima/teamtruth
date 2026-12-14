@@ -7,7 +7,6 @@ use App\Models\ProjectMilestone;
 use App\Models\Setting;
 use App\Models\Task;
 use App\Models\TaskStage;
-use App\Models\TimesheetEntry;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Traits\HasPermissionChecks;
@@ -168,7 +167,6 @@ class ProjectReportController extends Controller
             ->limit(10);
 
         $initialTasks = $initialTasksQuery->get()->map(function ($task) {
-            $loggedHours = TimesheetEntry::where('task_id', $task->id)->sum('hours');
 
             // Get assigned users
             $assignedUsers = collect();
@@ -209,10 +207,7 @@ class ProjectReportController extends Controller
                         'user' => ['name' => $user->name],
                     ];
                 })->values(),
-                'logged_hours' => round($loggedHours, 2),
-                'total_logged_hours' => round($loggedHours, 2),
                 'progress' => $task->progress ?: 0,
-                'estimated_hours' => $task->estimated_hours ?: 0,
             ];
         });
 
@@ -285,7 +280,6 @@ class ProjectReportController extends Controller
 
         // Transform tasks data
         $transformedTasks = $tasks->getCollection()->map(function ($task) {
-            $loggedHours = TimesheetEntry::where('task_id', $task->id)->sum('hours');
 
             // Get assigned users
             $assignedUsers = collect();
@@ -327,11 +321,8 @@ class ProjectReportController extends Controller
                     ];
                 })->values(),
                 'assignees' => $assignedUsers->pluck('name')->join(', '),
-                'logged_hours' => round($loggedHours, 2),
-                'total_logged_hours' => round($loggedHours, 2),
                 'is_completed' => $task->progress >= 100,
                 'progress' => $task->progress ?: 0,
-                'estimated_hours' => $task->estimated_hours ?: 0,
                 'created_at' => $task->created_at,
                 'updated_at' => $task->updated_at,
             ];
@@ -678,160 +669,6 @@ class ProjectReportController extends Controller
         imagedestroy($statusImage);
         $base64StatusImage = base64_encode($statusImageData);
 
-        // Generate Hours Estimation bar chart
-        $taskHoursData = $stats['task_hours_data'] ?? [];
-        $totalLoggedHours = $stats['total_logged_hours'] ?? 0;
-
-        // Canvas dimensions with generous left margin for Y-axis labels
-        $imgW = 900;
-        $imgH = 320;
-        $marginLeft = 70;   // space for Y-axis labels
-        $marginRight = 30;
-        $marginTop = 30;
-        $marginBottom = 90; // space for X-axis labels
-        $chartW = $imgW - $marginLeft - $marginRight;
-        $chartH = $imgH - $marginTop - $marginBottom;
-        $baseY = $marginTop + $chartH;
-
-        $hoursImage = imagecreatetruecolor($imgW, $imgH);
-        // White background so the PNG renders correctly inside DomPDF
-        $whiteColor = imagecolorallocate($hoursImage, 255, 255, 255);
-        imagefill($hoursImage, 0, 0, $whiteColor);
-
-        $primaryColor = imagecolorallocate($hoursImage, $pr, $pg, $pb);
-        $textColor = imagecolorallocate($hoursImage, 55, 65, 81);
-        $axisColor = imagecolorallocate($hoursImage, 209, 213, 219);
-        $gridColor = imagecolorallocate($hoursImage, 229, 231, 235);
-
-        $hasHoursData = count($taskHoursData) > 0 && max(array_column($taskHoursData, 'logged_hours')) > 0;
-
-        if ($hasHoursData) {
-            $displayTasks = array_slice($taskHoursData, 0, 6);
-            $count = count($displayTasks);
-            $maxHours = max(array_merge([1], array_column($displayTasks, 'logged_hours')));
-
-            // Round maxHours up to a nice step
-            $step = max(1, ceil($maxHours / 5));
-            $maxHours = $step * ceil($maxHours / $step);
-
-            // Draw horizontal grid lines + Y-axis labels
-            for ($i = 0; $i <= $maxHours; $i += $step) {
-                $y = $baseY - (($i / $maxHours) * $chartH);
-                imageline($hoursImage, $marginLeft, (int) $y, $imgW - $marginRight, (int) $y, $i === 0 ? $axisColor : $gridColor);
-                $label = (string) $i;
-                if ($fontPath) {
-                    $bbox = imagettfbbox(9, 0, $fontPath, $label);
-                    $lw = $bbox[2] - $bbox[0];
-                    imagettftext($hoursImage, 9, 0, $marginLeft - $lw - 6, (int) $y + 4, $textColor, $fontPath, $label);
-                } else {
-                    $lw = strlen($label) * imagefontwidth(3);
-                    imagestring($hoursImage, 3, (int) ($marginLeft - $lw - 6), (int) $y - (int) (imagefontheight(3) / 2), $label, $textColor);
-                }
-            }
-
-            // Draw vertical axis line
-            imageline($hoursImage, $marginLeft, $marginTop, $marginLeft, $baseY, $axisColor);
-
-            // Bar layout
-            $totalBarArea = $chartW / $count;
-            $barWidth = (int) ($totalBarArea * 0.55);
-            $barGap = $totalBarArea - $barWidth;
-
-            foreach ($displayTasks as $index => $taskData) {
-                $hours = $taskData['logged_hours'];
-                $barH = $maxHours > 0 ? ($hours / $maxHours) * $chartH : 0;
-                $x = $marginLeft + ($index * $totalBarArea) + ($barGap / 2);
-                $y = $baseY - $barH;
-
-                // Bar with rounded top feel (draw a filled rect)
-                imagefilledrectangle($hoursImage, (int) $x, (int) $y, (int) ($x + $barWidth), $baseY, $primaryColor);
-
-                // Value label above bar
-                if ($hours > 0) {
-                    $valLabel = $hours.'h';
-                    if ($fontPath) {
-                        $bbox = imagettfbbox(9, 0, $fontPath, $valLabel);
-                        $lw = $bbox[2] - $bbox[0];
-                        imagettftext($hoursImage, 9, 0, (int) ($x + $barWidth / 2 - $lw / 2), (int) $y - 5, $textColor, $fontPath, $valLabel);
-                    } else {
-                        $lw = strlen($valLabel) * imagefontwidth(3);
-                        imagestring($hoursImage, 3, (int) ($x + $barWidth / 2 - $lw / 2), (int) $y - imagefontheight(3) - 2, $valLabel, $textColor);
-                    }
-                }
-
-                // X-axis task name (word-wrapped)
-                $taskName = $taskData['task_name'];
-                if ($fontPath) {
-                    $words = explode(' ', $taskName);
-                    $lines = [];
-                    $currentLine = '';
-                    foreach ($words as $word) {
-                        $test = $currentLine === '' ? $word : $currentLine.' '.$word;
-                        $bbox = imagettfbbox(8, 0, $fontPath, $test);
-                        if (($bbox[2] - $bbox[0]) > $barWidth + 20 && $currentLine !== '') {
-                            $lines[] = $currentLine;
-                            $currentLine = $word;
-                        } else {
-                            $currentLine = $test;
-                        }
-                    }
-                    if ($currentLine !== '') {
-                        $lines[] = $currentLine;
-                    }
-
-                    $lineH = 13;
-                    $startLabelY = $baseY + 14;
-                    foreach ($lines as $li => $line) {
-                        $bbox = imagettfbbox(8, 0, $fontPath, $line);
-                        $lw = $bbox[2] - $bbox[0];
-                        imagettftext($hoursImage, 8, 0, (int) ($x + $barWidth / 2 - $lw / 2), $startLabelY + ($li * $lineH), $textColor, $fontPath, $line);
-                    }
-                } else {
-                    $maxChars = (int) (($barWidth + 20) / imagefontwidth(2));
-                    $truncated = strlen($taskName) > $maxChars ? substr($taskName, 0, $maxChars - 1).'..' : $taskName;
-                    $lw = strlen($truncated) * imagefontwidth(2);
-                    imagestring($hoursImage, 2, (int) ($x + $barWidth / 2 - $lw / 2), $baseY + 8, $truncated, $textColor);
-                }
-            }
-
-            // Legend + total
-            $legendY = $imgH - 18;
-            imagefilledrectangle($hoursImage, $marginLeft, $legendY - 8, $marginLeft + 12, $legendY, $primaryColor);
-            if ($fontPath) {
-                imagettftext($hoursImage, 9, 0, $marginLeft + 18, $legendY, $textColor, $fontPath, 'Logged Hours');
-                $totalLabel = 'Total: '.$totalLoggedHours.'h';
-                $bbox = imagettfbbox(9, 0, $fontPath, $totalLabel);
-                $lw = $bbox[2] - $bbox[0];
-                imagettftext($hoursImage, 9, 0, $imgW - $marginRight - $lw, $legendY, $textColor, $fontPath, $totalLabel);
-            } else {
-                imagestring($hoursImage, 3, $marginLeft + 18, $legendY - 8, 'Logged Hours', $textColor);
-                $totalLabel = 'Total: '.$totalLoggedHours.'h';
-                $lw = strlen($totalLabel) * imagefontwidth(3);
-                imagestring($hoursImage, 3, $imgW - $marginRight - $lw, $legendY - 8, $totalLabel, $textColor);
-            }
-        } else {
-            // No hours data — render a simple "No hours logged" placeholder
-            $grayColor = imagecolorallocate($hoursImage, 156, 163, 175);
-            imageline($hoursImage, $marginLeft, $baseY, $imgW - $marginRight, $baseY, $axisColor);
-            imageline($hoursImage, $marginLeft, $marginTop, $marginLeft, $baseY, $axisColor);
-            $msg = 'No hours logged for this project yet.';
-            if ($fontPath) {
-                $bbox = imagettfbbox(13, 0, $fontPath, $msg);
-                $mx = (int) (($imgW - ($bbox[2] - $bbox[0])) / 2);
-                $my = (int) ($marginTop + $chartH / 2);
-                imagettftext($hoursImage, 13, 0, $mx, $my, $grayColor, $fontPath, $msg);
-            } else {
-                $lw = strlen($msg) * imagefontwidth(4);
-                imagestring($hoursImage, 4, (int) (($imgW - $lw) / 2), (int) ($marginTop + $chartH / 2 - imagefontheight(4) / 2), $msg, $grayColor);
-            }
-        }
-
-        ob_start();
-        imagepng($hoursImage);
-        $hoursImageData = ob_get_clean();
-        imagedestroy($hoursImage);
-        $base64HoursImage = base64_encode($hoursImageData);
-
         $projectStatusColors = [
             'planning' => ['bg' => '#dbeafe', 'color' => '#1e40af'],
             'on_hold' => ['bg' => '#fef3c7', 'color' => '#92400e'],
@@ -866,7 +703,6 @@ class ProjectReportController extends Controller
             'base64ArcImage',
             'base64PriorityImage',
             'base64StatusImage',
-            'base64HoursImage',
             'statusStyle',
             'projectStatusText',
             'primaryColor'
@@ -894,8 +730,6 @@ class ProjectReportController extends Controller
 
         $totalMilestones = $project->milestones()->count();
         $completedMilestones = $project->milestones()->where('status', 'completed')->count();
-        // Calculate logged hours from timesheet entries
-        $totalLoggedHours = TimesheetEntry::whereIn('task_id', $project->tasks()->pluck('id'))->sum('hours');
 
         // Task priority distribution
         $priorityStats = $project->tasks()
@@ -912,17 +746,6 @@ class ProjectReportController extends Controller
             ->pluck('count', 'name')
             ->toArray();
 
-        // Get task-wise hours data for chart
-        $taskHoursData = [];
-        foreach ($project->tasks as $task) {
-            $taskLogged = TimesheetEntry::where('task_id', $task->id)->sum('hours');
-
-            $taskHoursData[] = [
-                'task_name' => $task->title,
-                'logged_hours' => round($taskLogged, 2),
-            ];
-        }
-
         $milestoneProgress = $totalMilestones > 0 ? ($completedMilestones / $totalMilestones) * 100 : 0;
 
         return [
@@ -932,10 +755,8 @@ class ProjectReportController extends Controller
             'total_milestones' => $totalMilestones,
             'completed_milestones' => $completedMilestones,
             'milestone_completion_percentage' => round($milestoneProgress, 2),
-            'total_logged_hours' => round($totalLoggedHours, 2),
             'priority_stats' => $priorityStats,
             'status_stats' => $statusStats,
-            'task_hours_data' => $taskHoursData,
             'days_left' => $project->end_date ? Carbon::now()->diffInDays(Carbon::parse($project->end_date), false) : null,
         ];
     }
@@ -1034,14 +855,10 @@ class ProjectReportController extends Controller
             'completed_tasks' => $data['stats']['done'],
             'in_progress_tasks' => $data['stats']['in_progress'],
             'pending_tasks' => $data['stats']['total'] - $data['stats']['done'] - $data['stats']['in_progress'],
-            'total_logged_hours' => $data['stats']['hours'],
+            'overdue_tasks' => $data['stats']['overdue'],
             'completion_percentage' => $data['stats']['percent'],
             'priority_stats' => $data['tasks']->groupBy(fn ($task) => $task->priority ?: 'medium')->map->count()->toArray(),
             'status_stats' => $statusStats,
-            'hours_data' => $data['tasks']->map(fn ($task) => [
-                'task_name' => $task->title,
-                'logged_hours' => $data['hours'][$task->id] ?? 0,
-            ])->values(),
         ]);
     }
 
@@ -1072,7 +889,6 @@ class ProjectReportController extends Controller
             'tasks' => $data['tasks'],
             'stages' => $data['stages'],
             'stats' => $data['stats'],
-            'hours' => $data['hours'],
             'team' => $data['team'],
             'doneStageIds' => $data['doneStageIds'],
             'dateFrom' => $data['dateFrom'],
@@ -1135,13 +951,6 @@ class ProjectReportController extends Controller
         $firstStage = $boardStages->first();
         $doneStageIds = $doneStage ? [$doneStage->id] : [];
 
-        $hours = TimesheetEntry::whereIn('task_id', $tasks->pluck('id'))
-            ->groupBy('task_id')
-            ->selectRaw('task_id, SUM(hours) as total')
-            ->pluck('total', 'task_id')
-            ->map(fn ($h) => round((float) $h, 1))
-            ->all();
-
         $today = now()->startOfDay();
         $dueOf = fn ($task) => $task->end_date ?? $task->due_date;
         $isDone = fn ($task) => in_array($task->task_stage_id, $doneStageIds, true);
@@ -1172,25 +981,17 @@ class ProjectReportController extends Controller
                 ->merge($task->members?->pluck('user') ?? [])
                 ->filter()->unique('id');
             foreach ($people as $person) {
-                $team[$person->id] ??= ['name' => $person->name, 'assigned' => 0, 'done' => 0, 'overdue' => 0, 'hours' => 0.0];
+                $team[$person->id] ??= ['name' => $person->name, 'assigned' => 0, 'done' => 0, 'overdue' => 0];
                 $team[$person->id]['assigned']++;
                 $team[$person->id]['done'] += $isDone($task) ? 1 : 0;
                 $team[$person->id]['overdue'] += $isOverdue($task) ? 1 : 0;
             }
-        }
-        $personHours = TimesheetEntry::whereIn('task_id', $tasks->pluck('id'))
-            ->groupBy('user_id')
-            ->selectRaw('user_id, SUM(hours) as total')
-            ->pluck('total', 'user_id');
-        foreach ($team as $id => $row) {
-            $team[$id]['hours'] = round((float) ($personHours[$id] ?? 0), 1);
         }
 
         return [
             'project' => $project,
             'tasks' => $tasks,
             'stages' => $stages,
-            'hours' => $hours,
             'team' => collect($team)->sortByDesc('assigned')->values()->all(),
             'doneStageIds' => $doneStageIds,
             'dateFrom' => $dateFrom,
@@ -1202,7 +1003,6 @@ class ProjectReportController extends Controller
                 'in_progress' => $total - $done - $notStarted,
                 'not_started' => $notStarted,
                 'overdue' => $tasks->filter($isOverdue)->count(),
-                'hours' => round(array_sum($hours), 1),
                 'percent' => $total > 0 ? (int) round($done / $total * 100) : 0,
             ],
         ];

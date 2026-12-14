@@ -167,22 +167,6 @@ export function useNavigation() {
                 items.push({ title: t('Team Workload'), href: route('workload.index'), icon: Activity, group: t('Project Management') });
             }
 
-            // Time Tracking
-            if (hasPermission(permissions, 'timesheet_view_any') || hasPermission(permissions, 'timesheet_view')) {
-                const timesheetChildren = [
-                    { title: t('My Timesheets'), href: route('timesheets.index') },
-                    { title: t('Calendar View'), href: route('timesheets.calendar-view') },
-                    { title: t('Daily View'), href: route('timesheets.daily-view') },
-                    { title: t('Weekly View'), href: route('timesheets.weekly-view') },
-                    { title: t('Monthly View'), href: route('timesheets.monthly-view') },
-                ];
-                if (hasPermission(permissions, 'timesheet_approve'))
-                    timesheetChildren.push({ title: t('Approvals'), href: route('timesheet-approvals.index') });
-                if (hasPermission(permissions, 'timesheet_generate_reports'))
-                    timesheetChildren.push({ title: t('Reports'), href: route('timesheet-reports.index') });
-                items.push({ title: t('Timesheets'), icon: Clock, group: t('Time Tracking'), children: timesheetChildren });
-            }
-
             // Finance
             if (hasPermission(permissions, 'invoice_view_any') || hasPermission(permissions, 'invoice_view')) {
                 items.push({ title: t('Invoices'), href: route('invoices.index'), icon: FileText, group: t('Finance') });

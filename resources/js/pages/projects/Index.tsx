@@ -629,12 +629,6 @@ export default function ProjectIndex() {
                                     <span className={`inline-flex items-center capitalize rounded-md px-2 py-1 text-xs font-medium ${getPriorityColor(project.priority)}`}>
                                         {project.priority}
                                     </span>
-                                    {project.estimated_hours ? (
-                                        <div className="flex items-center gap-1">
-                                            <Clock className="h-3 w-3" />
-                                            <span>{project.estimated_hours}h</span>
-                                        </div>
-                                    ) : <span />}
                                 </div>
                                 
                                 <div className="flex items-center justify-between pt-1 border-t">
@@ -834,7 +828,6 @@ export default function ProjectIndex() {
                         },
                         { name: 'start_date', label: t('Start Date'), type: 'date', required: true },
                         { name: 'deadline', label: t('Deadline'), type: 'date', required: true },
-                        { name: 'estimated_hours', label: t('Estimated Hours'), type: 'number', min: 0, placeholder: t('e.g. 40') },
                         { name: 'is_public', label: '', type: 'checkbox', placeholder: t('Make project public') }
                     ],
                     modalSize: 'xl'

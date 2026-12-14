@@ -450,7 +450,6 @@ export default function ProjectReportsIndex() {
                         },
                         { name: 'start_date', label: t('Start Date'), type: 'date', required:true, placeholder: t('Select start date') },
                         { name: 'deadline', label: t('Deadline'), type: 'date', required:true, placeholder: t('Select deadline') },
-                        { name: 'estimated_hours', label: t('Estimated Hours'), type: 'number', min: 0, placeholder: t('Enter estimated hours') },
                         { name: 'is_public', label: t('Make project public'), type: 'checkbox' }
                     ],
                     modalSize: 'xl'

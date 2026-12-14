@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Download, FileText, Calendar, Target, FolderOpen, TrendingUp, Clock, CheckCircle2, ListTodo } from 'lucide-react';
+import { Download, FileText, Calendar, Target, FolderOpen, TrendingUp, AlertTriangle, CheckCircle2, ListTodo } from 'lucide-react';
 import { PageTemplate } from '@/components/page-template';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -31,11 +31,10 @@ interface MilestoneStats {
     completed_tasks: number;
     in_progress_tasks: number;
     pending_tasks: number;
-    total_logged_hours: number;
+    overdue_tasks: number;
     completion_percentage: number;
     priority_stats: Record<string, number>;
     status_stats: Record<string, number>;
-    hours_data: Array<{ task_name: string; logged_hours: number }>;
 }
 
 interface Props {
@@ -109,11 +108,6 @@ export default function MilestoneReport({ projects, filters }: Props) {
         name,
         value,
         fill: STATUS_COLORS[i % STATUS_COLORS.length]
-    })) : [];
-
-    const hoursData = stats ? stats.hours_data.filter(d => d.logged_hours > 0).slice(0, 8).map(d => ({
-        name: d.task_name.length > 18 ? d.task_name.slice(0, 16) + '..' : d.task_name,
-        hours: d.logged_hours
     })) : [];
 
     const breadcrumbs = [
@@ -267,12 +261,12 @@ export default function MilestoneReport({ projects, filters }: Props) {
                             </Card>
                             <Card className="border shadow-sm">
                                 <CardContent className="p-4 flex items-center gap-3">
-                                    <div className="rounded-lg bg-amber-100 dark:bg-amber-900/30 p-2.5">
-                                        <Clock className="h-5 w-5 text-amber-600 dark:text-amber-400" />
+                                    <div className="rounded-lg bg-red-100 dark:bg-red-900/30 p-2.5">
+                                        <AlertTriangle className="h-5 w-5 text-red-600 dark:text-red-400" />
                                     </div>
                                     <div>
-                                        <p className="text-2xl font-bold">{stats.total_logged_hours}h</p>
-                                        <p className="text-xs text-muted-foreground">{t('Hours Logged')}</p>
+                                        <p className={`text-2xl font-bold ${stats.overdue_tasks > 0 ? 'text-red-600 dark:text-red-400' : ''}`}>{stats.overdue_tasks}</p>
+                                        <p className="text-xs text-muted-foreground">{t('Overdue')}</p>
                                     </div>
                                 </CardContent>
                             </Card>
@@ -390,31 +384,6 @@ export default function MilestoneReport({ projects, filters }: Props) {
                                 </Card>
                             )}
 
-                            {/* Hours Logged Bar Chart */}
-                            {hoursData.length > 0 && (
-                                <Card className="border shadow-sm overflow-hidden">
-                                    <CardHeader className="pb-2 pt-5 px-5 border-b">
-                                        <CardTitle className="text-base font-semibold">{t('Hours Logged')}</CardTitle>
-                                        <p className="text-xs text-muted-foreground">{t('Time spent per task')}</p>
-                                    </CardHeader>
-                                    <CardContent className="p-4">
-                                        <ResponsiveContainer width="100%" height={200}>
-                                            <BarChart data={hoursData} margin={{ top: 15, right: 5, bottom: 40, left: -20 }}>
-                                                <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
-                                                <XAxis dataKey="name" tick={{ fontSize: 9, fill: 'currentColor' }} axisLine={false} tickLine={false} angle={-30} textAnchor="end" interval={0} />
-                                                <YAxis tick={{ fontSize: 11, fill: 'currentColor' }} axisLine={false} tickLine={false} />
-                                                <ChartTooltip
-                                                    contentStyle={{ fontSize: 12, borderRadius: 8, border: '1px solid hsl(var(--border))', background: 'hsl(var(--popover))', color: 'hsl(var(--popover-foreground))' }}
-                                                    formatter={(v: any) => [`${v}h`]}
-                                                />
-                                                <Bar dataKey="hours" radius={[6, 6, 0, 0]} maxBarSize={35} fill="hsl(var(--primary))">
-                                                    <LabelList dataKey="hours" position="top" style={{ fontSize: 9, fontWeight: 600, fill: 'currentColor' }} formatter={(v: number) => v > 0 ? `${v}h` : ''} />
-                                                </Bar>
-                                            </BarChart>
-                                        </ResponsiveContainer>
-                                    </CardContent>
-                                </Card>
-                            )}
                         </div>
                     </>
                 )}
@@ -441,15 +410,15 @@ export default function MilestoneReport({ projects, filters }: Props) {
                             </div>
                             <div className="flex items-center gap-2">
                                 <div className="w-1.5 h-1.5 rounded-full bg-primary" />
-                                {t('Task priority & status charts')}
+                                {t('Where the work sits on the board')}
                             </div>
                             <div className="flex items-center gap-2">
                                 <div className="w-1.5 h-1.5 rounded-full bg-primary" />
-                                {t('Hours logged per task')}
+                                {t('Overdue tasks flagged with days late')}
                             </div>
                             <div className="flex items-center gap-2">
                                 <div className="w-1.5 h-1.5 rounded-full bg-primary" />
-                                {t('Complete task listing with descriptions')}
+                                {t('Open and done tasks, earliest due first')}
                             </div>
                             <div className="flex items-center gap-2">
                                 <div className="w-1.5 h-1.5 rounded-full bg-primary" />
