@@ -3,8 +3,8 @@
 namespace App\Modules\Invoicing\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Jobs\SendInvoiceEmail;
 use App\Models\Currency;
-use App\Models\User;
 use App\Modules\Accounting\Models\AccountingAccount;
 use App\Modules\Accounting\Models\AccountingJournal;
 use App\Modules\Accounting\Services\ProjectFinanceService;
@@ -20,7 +20,6 @@ use App\Modules\Invoicing\Models\InvoiceLine;
 use App\Modules\Invoicing\Models\PaymentTerm;
 use App\Modules\Invoicing\Services\CustomerResolver;
 use App\Modules\Invoicing\Services\InvoicingService;
-use App\Notifications\InvoiceCreatedNotification;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -328,43 +327,18 @@ class InvoicingController extends Controller
     {
         $this->authorizeErpPermission('erp.invoicing.manage');
 
-        // Send invoice via email with PDF attachment
-        $this->sendInvoiceEmail($request->user(), $invoice, $request->input('message'));
-
-        // Update status to sent
+        // Mark it sent first, so an invoice that cannot be sent never emails the customer.
         $this->invoicingService->sendInvoice($request->user(), $invoice);
 
-        return back()->with('success', 'Invoice sent successfully.');
-    }
-
-    /**
-     * Send invoice email with PDF attachment.
-     */
-    private function sendInvoiceEmail($user, Invoice $invoice, ?string $message = null): void
-    {
-        $invoice->load(['customer', 'company.branding']);
-
-        if (! $invoice->customer->email) {
-            // Log warning but don't fail - invoice status still changes to 'sent'
-            \Log::warning('Cannot send invoice email: customer has no email address', [
-                'invoice_id' => $invoice->id,
-                'customer_id' => $invoice->customer_id,
-            ]);
-
-            return;
+        $invoice->loadMissing('customer');
+        if (! $invoice->customer?->email) {
+            return back()->with('success', 'Invoice marked as sent. The customer has no email address, so nothing was emailed.');
         }
 
-        // Generate PDF
-        $renderer = app(DocumentRenderer::class);
-        $pdf = $renderer->render($invoice, 'pdf.documents.invoice', [
-            'company' => $invoice->company->load('branding', 'signatories'),
-        ]);
+        // The PDF is built and emailed in the background, so this page does not wait for the mail server.
+        SendInvoiceEmail::dispatch($invoice->id, $request->input('message'))->afterCommit();
 
-        // Send notification with PDF attachment
-        $invoice->customer->notify(new InvoiceCreatedNotification(
-            $invoice,
-            $message // Optional custom message from user
-        ));
+        return back()->with('success', 'Invoice sent. The email with the PDF goes to '.$invoice->customer->email.' within a minute or two.');
     }
 
     public function post(Request $request, Invoice $invoice)

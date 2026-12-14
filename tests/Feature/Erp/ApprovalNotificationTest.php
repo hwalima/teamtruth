@@ -16,6 +16,7 @@ use App\Modules\Core\Services\ErpRoleService;
 use App\Modules\Requisitions\Enums\RequisitionStatus;
 use App\Modules\Requisitions\Models\Requisition;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Notifications\ChannelManager;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 
@@ -201,4 +202,30 @@ test('whoever prepared a document cannot decide on it, even when someone else su
         'starts_at' => now()->subHour(), 'ends_at' => now()->addDay(), 'created_by' => $finance->id]);
     $approvals->act($approval, $director, ApprovalActionType::Approve);
     expect($approval->fresh()->current_step)->toBe(2);
+});
+
+test('the approval email waits for the background queue while the in-app notice shows at once', function () {
+    Notification::swap(new ChannelManager(app()));
+    config(['queue.default' => 'database', 'mail.default' => 'array']);
+    app('mail.manager')->forgetMailers();
+    ['company' => $company, 'requester' => $requester, 'finance' => $finance, 'requisition' => $requisition] = notifySetup();
+
+    notifyAs($requester, $company);
+    $this->post(route('erp.requisitions.submit', $requisition))->assertRedirect();
+
+    expect($finance->notifications()->count())->toBe(1)
+        ->and(DB::table('jobs')->count())->toBe(1)
+        ->and(app('mailer')->getSymfonyTransport()->messages())->toHaveCount(0);
+
+    // The worker has no session: the job brings its company with it.
+    app(CompanyContext::class)->setActiveCompany(null);
+    $this->artisan('queue:work', ['--stop-when-empty' => true, '--tries' => 1, '--memory' => 4096])->assertSuccessful();
+
+    $sent = app('mailer')->getSymfonyTransport()->messages();
+    expect(DB::table('jobs')->count())->toBe(0)
+        ->and(DB::table('failed_jobs')->count())->toBe(0)
+        ->and($sent)->toHaveCount(1)
+        ->and($sent[0]->getOriginalMessage()->getTo()[0]->getAddress())->toBe($finance->email)
+        ->and($sent[0]->getOriginalMessage()->getSubject())->toContain('Awaiting your approval')->toContain('NTF-A/REQ/2026/00001')
+        ->and($finance->notifications()->count())->toBe(1);
 });

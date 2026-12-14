@@ -32,3 +32,11 @@ Schedule::command('backup:verify')->timezone('Africa/Harare')->sundays()->at('04
 
 // Errors: a morning email of the last day's errors (none sent if there were none), and old ones cleared.
 Schedule::command('errors:digest')->timezone('Africa/Harare')->dailyAt('07:30')->withoutOverlapping()->onOneServer();
+
+// Background jobs (emails, invoice PDFs): shared hosting has no always-on worker, so the
+// every-minute scheduler starts one that works through the queue and stops when it is empty.
+Schedule::command('queue:work --stop-when-empty --max-time=55 --tries=3 --backoff=60 --timeout=50')
+    ->everyMinute()->withoutOverlapping(5)->runInBackground()->onOneServer()
+    ->when(fn (): bool => config('queue.default') !== 'sync');
+// Failed jobs older than a month are cleared.
+Schedule::command('queue:prune-failed --hours=720')->timezone('Africa/Harare')->dailyAt('03:15');

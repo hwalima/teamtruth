@@ -4,6 +4,7 @@ namespace App\Modules\Core\Notifications;
 
 use App\Modules\Core\Models\ApprovalRequest;
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 use Illuminate\Support\Str;
@@ -14,7 +15,7 @@ use Illuminate\Support\Str;
  * "overdue" goes to approvers, and "escalated" to the company owner, once a
  * document has sat at one office longer than that office's target hours.
  */
-class ApprovalNotification extends Notification
+class ApprovalNotification extends Notification implements ShouldQueue
 {
     use Queueable;
 
@@ -26,6 +27,12 @@ class ApprovalNotification extends Notification
         public ?string $comment = null,
         public ?string $waited = null,
     ) {}
+
+    /** The in-app notice is saved at once; only the email waits for the queue. */
+    public function viaConnections(): array
+    {
+        return ['database' => 'sync'];
+    }
 
     public function via(object $notifiable): array
     {

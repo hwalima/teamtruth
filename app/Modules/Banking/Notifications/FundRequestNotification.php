@@ -5,6 +5,7 @@ namespace App\Modules\Banking\Notifications;
 use App\Modules\Banking\Models\FundRequest;
 use App\Modules\Banking\Models\Money;
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
@@ -13,7 +14,7 @@ use Illuminate\Notifications\Notification;
  * is submitted or withdrawn, the requester when it is approved or rejected,
  * and the approver when the money has been moved.
  */
-class FundRequestNotification extends Notification
+class FundRequestNotification extends Notification implements ShouldQueue
 {
     use Queueable;
 
@@ -23,6 +24,12 @@ class FundRequestNotification extends Notification
         public string $event,
         public string $actorName,
     ) {}
+
+    /** The in-app notice is saved at once; only the email waits for the queue. */
+    public function viaConnections(): array
+    {
+        return ['database' => 'sync'];
+    }
 
     public function via(object $notifiable): array
     {

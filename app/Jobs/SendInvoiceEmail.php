@@ -8,71 +8,54 @@ use App\Notifications\InvoiceCreatedNotification;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 
+/**
+ * Builds the invoice PDF and emails it to the customer, in the background.
+ * Runs inside the company that queued it (App\Support\Queue\CompanyAwareQueue).
+ */
 class SendInvoiceEmail implements ShouldQueue
 {
     use Queueable;
 
+    public int $tries = 3;
+
+    public array $backoff = [60, 300];
+
     public function __construct(
-        private int $invoiceId,
-        private ?string $customMessage = null,
+        public int $invoiceId,
+        public ?string $customMessage = null,
     ) {}
 
     public function handle(DocumentRenderer $renderer): void
     {
-        $invoice = Invoice::query()
-            ->with(['customer', 'company.branding'])
-            ->find($this->invoiceId);
+        $invoice = Invoice::query()->with(['customer', 'company.branding', 'company.signatories'])->find($this->invoiceId);
 
         if (! $invoice) {
-            Log::error('Invoice not found for email job', ['invoice_id' => $this->invoiceId]);
+            Log::warning('Invoice email skipped: the invoice no longer exists', ['invoice_id' => $this->invoiceId]);
+
+            return;
+        }
+        if (! $invoice->customer?->email) {
+            Log::warning('Invoice email skipped: the customer has no email address', ['invoice_id' => $invoice->id]);
+
             return;
         }
 
-        if (! $invoice->customer->email) {
-            Log::warning('Cannot send invoice email: customer has no email address', [
-                'invoice_id' => $invoice->id,
-                'customer_id' => $invoice->customer_id,
-            ]);
-            return;
-        }
+        $pdfPath = 'temp/invoice-'.$invoice->id.'-'.uniqid().'.pdf';
+        Storage::disk('local')->put($pdfPath, $renderer->render($invoice, 'pdf.documents.invoice', ['company' => $invoice->company]));
 
         try {
-            // Generate PDF
-            $pdf = $renderer->render($invoice, 'pdf.documents.invoice', [
-                'company' => $invoice->company->load('branding', 'signatories'),
-            ]);
-
-            // Store PDF temporarily for attachment
-            $pdfPath = 'temp/invoice-' . $invoice->document_number . '.pdf';
-            Storage::disk('local')->put($pdfPath, $pdf);
-
-            // Send notification with PDF attachment
-            $invoice->customer->notify(new InvoiceCreatedNotification(
-                $invoice,
-                $this->customMessage,
-                $pdfPath
-            ));
-
-            // Clean up temp file
+            // Sent now, inside this job: queuing it again would remove the PDF before it is attached.
+            Notification::route('mail', [$invoice->customer->email => $invoice->customer->name])->notifyNow(new InvoiceCreatedNotification($invoice, $this->customMessage, $pdfPath));
+        } finally {
             Storage::disk('local')->delete($pdfPath);
-
-            Log::info('Invoice email sent successfully', [
-                'invoice_id' => $invoice->id,
-                'customer_email' => $invoice->customer->email,
-            ]);
-        } catch (\Throwable $e) {
-            Log::error('Failed to send invoice email', [
-                'invoice_id' => $invoice->id,
-                'error' => $e->getMessage(),
-            ]);
-            throw $e; // Re-throw to trigger queue retry
         }
     }
 
     public function tags(): array
     {
-        return ['invoice-email', 'invoice-' . $this->invoiceId];
+        return ['invoice-email', 'invoice-'.$this->invoiceId];
     }
 }

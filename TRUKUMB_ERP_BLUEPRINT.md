@@ -517,7 +517,7 @@ For each subsidiary, collect before go-live:
 
 ## 14. Progress Tracker
 
-_Last reviewed: 14 December 2026. 461 automated tests pass._
+_Last reviewed: 14 December 2026. 466 automated tests pass._
 
 Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not started
 
@@ -594,6 +594,7 @@ Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not 
   - [x] Totals on the calendar PDF and print exports (14 Dec 2026)
   - [x] Automatic nightly off-server backups with smart keep and a weekly restore check (14 Dec 2026)
   - [x] Error monitoring: errors kept and counted, new ones emailed at once, a morning digest (14 Dec 2026)
+  - [x] Background queue worker from cron; approval, fund-request and invoice emails sent in the background (14 Dec 2026)
   - [x] Sales: leads, opportunities, quotations with approval, sales orders, delivery from stock, invoice from what was delivered
     - [x] Quotations: list with search and status tabs, multi-line quotation form with live totals, quotation page, branded PDF, email to the customer
     - [x] Quotation actions: edit a draft, duplicate, cancel (withdraws a pending approval), delete (only quotations with no approval or order history), with buttons on the list and the quotation page
@@ -657,7 +658,7 @@ These are ordered so each step builds on the one before it and finishes work tha
 Found while reviewing the code on 22 November 2026, most valuable first.
 
 **Reliability and operations**
-- **Background jobs.** PDFs, imports and emails run while the user waits. Move them to a queue with a cron-driven worker (the database queue works on cPanel).
+- ~~**Background jobs.**~~ Built 14 Dec 2026. The database queue now has a worker: the every-minute scheduler starts `queue:work --stop-when-empty --max-time=55 --tries=3` (no always-on process is needed on cPanel), and failed jobs older than 30 days are cleared nightly. Each job carries the company that queued it and runs inside it (`App\Support\Queue\CompanyAwareQueue`), since company records are only readable inside an active company. Moved to the queue: approval and fund-request emails (the in-app notice is still saved at once; only the email waits), and the invoice **Send** email, whose PDF is now built in the background and attached. A failed job is caught by error monitoring. Quotation and purchase-order emails stay immediate on purpose, so the person sending sees at once if the mail server refuses them. Still to do: imports and payroll PDFs.
 - **Scheduler.** Started (1 Dec 2026): `routes/console.php` schedules the HR expiry alerts daily at 07:00 Zimbabwe time; the server cron entry running `php artisan schedule:run` every minute is in place. Added 7 Dec 2026: recurring invoices daily at 06:00 (drafts only), payment reminders weekdays at 08:00, approval escalation hourly. Still to schedule: task due reminders.
 - ~~**Automatic backups.**~~ Built 14 Dec 2026. Every night at 01:30 (Harare) `backup:run` dumps the database (mysqldump when the host allows it, otherwise from PHP), zips it with `storage/app/public` and `storage/app/private`, and sends the zip to a private S3-compatible bucket (Cloudflare R2 or Backblaze B2). Smart keep prunes old ones: every night for 14 days, one a week for 8 weeks, one a month for 12 months; the newest is always kept, and the newest one also stays on the server in `storage/app/backups`. Every Sunday at 04:00 `backup:verify` downloads the newest backup and checks it would restore (zip opens, dump complete, every table created, every file there). A failed backup or check emails `BACKUP_NOTIFY`. The test suite restores a dump into an empty database. Nothing runs until the bucket is set in `.env`:
   - `.env` on the server: `BACKUP_S3_KEY`, `BACKUP_S3_SECRET`, `BACKUP_S3_BUCKET`, `BACKUP_S3_ENDPOINT` (R2: `https://<account id>.r2.cloudflarestorage.com`; B2: `https://s3.<region>.backblazeb2.com` and `BACKUP_S3_REGION=<region>`), `BACKUP_NOTIFY=you@example.com`. Optional: `BACKUP_FOLDER` (default `erp`), `BACKUP_KEEP_DAILY/WEEKLY/MONTHLY`, `BACKUP_KEEP_LOCAL` (default 1).
@@ -687,7 +688,7 @@ Found while reviewing the code on 22 November 2026, most valuable first.
 ## 17. Open questions (decide early)
 
 1. ~~Frontend stack~~ **Decided:** Inertia + React + TypeScript, Tailwind.
-2. ~~Hosting~~ **Decided:** cPanel shared hosting with LiteSpeed and MySQL; deploy by `git pull` with the built assets committed. Cron jobs are available (confirmed 1 Dec 2026); a queue worker is still to confirm.
+2. ~~Hosting~~ **Decided:** cPanel shared hosting with LiteSpeed and MySQL; deploy by `git pull` with the built assets committed. Cron jobs are available (confirmed 1 Dec 2026); a queue worker runs from the scheduler cron (14 Dec 2026).
 3. ~~**Biometric device brand/model.**~~ Answered: ZKTeco SpeedFace M4, pushing to the server over ADMS. Still open: the network layout between sites and the server.
 4. **Currency policy**: USD and ZWG are in use. Still to confirm: the reporting currency and where exchange rates come from.
 5. **ZIMRA fiscalisation** requirements for invoicing and POS (devices/FDMS), confirmed with your accountant.
@@ -701,6 +702,7 @@ Found while reviewing the code on 22 November 2026, most valuable first.
 
 ## 18. Change log
 
+- **14 Dec 2026 — Background jobs.** A queue worker now runs from the every-minute scheduler and stops when the queue is empty, so emails no longer hold up the page. Jobs run inside the company that queued them. Approval and fund-request emails go through the queue (the in-app notice still appears at once). Invoice **Send** was broken whenever the customer had an email address (customers cannot receive notifications, so it failed with an error); it now marks the invoice sent first, then a background job builds the PDF and emails it to the customer's address with the PDF attached (it was never attached before). Invoices that cannot be sent queue nothing. Before the first deploy, any jobs left waiting in the `jobs` table were checked so old emails do not go out in a burst.
 - **14 Dec 2026 — Error monitoring.** Unexpected errors are now kept in a new `error_reports` table (one row per error and place, counted) instead of only the log file. A new error, or a fixed one that comes back, is emailed at once (capped at 10 an hour); `errors:digest` emails the last day's errors at 07:30 and clears ones not seen for 90 days; `errors:list` lists, shows and marks them fixed. The log file rotates daily (14 days kept). Details in §16.
 - **14 Dec 2026 — Automatic off-server backups.** `backup:run` nightly at 01:30: database dump plus uploaded and private files in one zip, sent to a private S3-compatible bucket (new `backups` disk, `config/backup.php`), with smart keep (14 nightly, 8 weekly, 12 monthly) and the newest also kept on the server. `backup:verify` every Sunday at 04:00 proves the newest backup would restore; `backup:list` lists and downloads. Failures email `BACKUP_NOTIFY`. Both jobs only run once `BACKUP_S3_BUCKET` is set; run by hand without the bucket settings, `backup:run` names the missing `.env` keys instead of failing with a type error. Setup and restore steps are in §16.
 - **14 Dec 2026 — Totals on the calendar PDFs.** The month PDF (*PDF* button) opens with a totals table per currency: payments paid, still due and in total (with the count), income received, and, where there is income, the income expected and income received minus payments. The printed period (*Print*) opens with *Totals for this period* (income received, payments, difference per currency, shortfalls in red); the payments table ends with total paid, total still due and total payments; the income table ends with total expected and total received and how many dates have an amount recorded.

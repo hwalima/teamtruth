@@ -18,6 +18,7 @@ use App\Services\StorageConfigService;
 use App\Services\WebhookService;
 use App\Support\GlobalPermissions;
 use App\Support\Inertia\TwoDecimalResponseFactory;
+use App\Support\Queue\CompanyAwareQueue;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -63,6 +64,9 @@ class AppServiceProvider extends ServiceProvider
         if ($this->app->runningInConsole()) {
             $this->commands([OdooImportCommand::class]);
         }
+
+        // Background jobs run inside the company that queued them.
+        CompanyAwareQueue::register();
 
         // Register the UserObserver
         User::observe(UserObserver::class);
