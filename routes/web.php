@@ -109,7 +109,9 @@ use App\Http\Controllers\YooKassaPaymentController;
 use App\Http\Controllers\ZoomMeetingController;
 use App\Http\Middleware\RetireLegacyInvoicing;
 use App\Http\Middleware\VerifyCsrfToken;
+use App\Modules\Accounting\Http\Controllers\AccountController;
 use App\Modules\Accounting\Http\Controllers\AccountingController;
+use App\Modules\Accounting\Http\Controllers\JournalEntryController;
 use App\Modules\Accounting\Http\Controllers\AccountingReportExportController;
 use App\Modules\Accounting\Http\Controllers\FinancialReportController;
 use App\Modules\Accounting\Http\Controllers\FixedAssetController;
@@ -587,9 +589,53 @@ Route::middleware(['auth', 'verified'])->prefix('erp')->name('erp.')->group(func
         Route::get('accounting/reports/{report}/{format}', AccountingReportExportController::class)
             ->middleware('erp.permission:erp.accounting.view')
             ->name('accounting.reports.export');
-        Route::post('accounting/accounts', [AccountingController::class, 'storeAccount'])
+        Route::get('accounting/entries', [JournalEntryController::class, 'index'])
+            ->middleware('erp.permission:erp.accounting.view')
+            ->name('accounting.entries.index');
+        Route::get('accounting/entries/export/{format}', [JournalEntryController::class, 'export'])
+            ->whereIn('format', ['pdf', 'xlsx'])
+            ->middleware('erp.permission:erp.accounting.view')
+            ->name('accounting.entries.export');
+        Route::get('accounting/entries/create', [JournalEntryController::class, 'create'])
+            ->middleware('erp.permission:erp.accounting.manage')
+            ->name('accounting.entries.create');
+        Route::get('accounting/entries/{entry}', [JournalEntryController::class, 'show'])
+            ->middleware('erp.permission:erp.accounting.view')
+            ->name('accounting.entries.show');
+        Route::get('accounting/accounts', [AccountController::class, 'index'])
+            ->middleware('erp.permission:erp.accounting.view')
+            ->name('accounting.accounts.index');
+        Route::get('accounting/accounts/export/{format}', [AccountController::class, 'export'])
+            ->whereIn('format', ['pdf', 'xlsx'])
+            ->middleware('erp.permission:erp.accounting.view')
+            ->name('accounting.accounts.export');
+        Route::get('accounting/accounts/create', [AccountController::class, 'create'])
+            ->middleware('erp.permission:erp.accounting.manage')
+            ->name('accounting.accounts.create');
+        Route::get('accounting/accounts/{account}', [AccountController::class, 'show'])
+            ->middleware('erp.permission:erp.accounting.view')
+            ->name('accounting.accounts.show');
+        Route::get('accounting/accounts/{account}/edit', [AccountController::class, 'edit'])
+            ->middleware('erp.permission:erp.accounting.manage')
+            ->name('accounting.accounts.edit');
+        Route::put('accounting/accounts/{account}', [AccountController::class, 'update'])
+            ->middleware('erp.permission:erp.accounting.manage')
+            ->name('accounting.accounts.update');
+        Route::post('accounting/accounts/{account}/toggle', [AccountController::class, 'toggle'])
+            ->middleware('erp.permission:erp.accounting.manage')
+            ->name('accounting.accounts.toggle');
+        Route::post('accounting/accounts', [AccountController::class, 'store'])
             ->middleware('erp.permission:erp.accounting.manage')
             ->name('accounting.accounts.store');
+        Route::get('accounting/journals', [AccountingController::class, 'journals'])
+            ->middleware('erp.permission:erp.accounting.view')
+            ->name('accounting.journals.index');
+        Route::post('accounting/journals/{journal}/toggle', [AccountingController::class, 'toggleJournal'])
+            ->middleware('erp.permission:erp.accounting.manage')
+            ->name('accounting.journals.toggle');
+        Route::get('accounting/fiscal-years', [AccountingController::class, 'fiscalYears'])
+            ->middleware('erp.permission:erp.accounting.view')
+            ->name('accounting.fiscal-years.index');
         Route::post('accounting/journals', [AccountingController::class, 'storeJournal'])
             ->middleware('erp.permission:erp.accounting.manage')
             ->name('accounting.journals.store');

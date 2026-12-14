@@ -440,7 +440,7 @@ export default function InvoicingShow(props: Props) {
                                                     </a>
                                                 )}
                                                 {payment.journal_entry && (
-                                                    <a href={route('erp.accounting.index')} className="text-primary text-xs underline">
+                                                    <a href={route('erp.accounting.entries.show', payment.journal_entry.id)} className="text-primary text-xs underline">
                                                         Journal: {payment.journal_entry.document_number}
                                                     </a>
                                                 )}
@@ -603,7 +603,7 @@ export default function InvoicingShow(props: Props) {
                         <section className="bg-card/70 space-y-4 rounded-xl border p-5 shadow-[0_8px_32px_rgba(0,26,77,0.06)] backdrop-blur-xl">
                             <div className="flex flex-wrap items-center justify-between gap-3">
                                 <h2 className="text-lg font-medium">Journal Entry</h2>
-                                <a href={route('erp.accounting.index')} className="text-primary text-sm underline">
+                                <a href={route('erp.accounting.entries.show', invoice.journal_entry.id)} className="text-primary text-sm underline">
                                     View Full Entry
                                 </a>
                             </div>

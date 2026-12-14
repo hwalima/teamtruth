@@ -1,4 +1,5 @@
-import { router, useForm } from '@inertiajs/react';
+import { readableDate } from '@/components/erp/list-tools';
+import { Link, router } from '@inertiajs/react';
 import {
     BookOpenCheck,
     Building2,
@@ -11,61 +12,17 @@ import {
     FileText,
     Landmark,
 } from 'lucide-react';
-import type { FormEvent, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';
 import { route } from 'ziggy-js';
 
-type Account = {
+type RecentEntry = {
     id: number;
-    code: string;
-    name: string;
-    account_type: string;
-    is_group: boolean;
-    is_active: boolean;
-    allow_reconciliation: boolean;
-    parent: { id: number; code: string; name: string } | null;
-};
-type Period = {
-    id: number;
-    name: string;
-    starts_on: string;
-    ends_on: string;
-    status: string;
-};
-type FiscalYear = {
-    id: number;
-    name: string;
-    starts_on: string;
-    ends_on: string;
-    status: string;
-    periods: Period[];
-};
-type Journal = { id: number; code: string; name: string; journal_type: string; is_active: boolean };
-type Entry = {
-    id: number;
-    reversal_of_id: number | null;
     document_number: string;
     entry_date: string;
-    currency_code: string;
-    exchange_rate: string;
     description: string;
-    reference: string | null;
     debit_total: string;
-    credit_total: string;
-    posted_at: string;
-    journal: { id: number; code: string; name: string };
-    reversal: { id: number; reversal_of_id: number; document_number: string } | null;
-    creator: { name: string } | null;
-    lines: Array<{
-        id: number;
-        description: string | null;
-        currency_debit: string;
-        currency_credit: string;
-        debit: string;
-        credit: string;
-        account: { id: number; code: string; name: string };
-        project: { id: number; title: string } | null;
-    }>;
+    journal: { id: number; code: string } | null;
 };
 type TrialBalance = {
     asOf: string;
@@ -118,38 +75,20 @@ type Props = {
     trialBalance: TrialBalance;
     generalLedger: GeneralLedger;
     profitAndLoss: ProfitAndLoss;
-    currencies: Array<{ code: string; name: string }>;
-    accounts: Account[];
-    journals: Journal[];
-    fiscalYears: FiscalYear[];
-    entries: Entry[];
-    projects: Array<{ id: number; title: string }>;
+    ledgerAccounts: Array<{ id: number; code: string; name: string }>;
+    stats: { accounts: number; journals: number; openPeriods: number; entries: number };
+    recentEntries: RecentEntry[];
+    canManage: boolean;
 };
-type AccountInput = {
-    code: string;
-    name: string;
-    account_type: string;
-    parent_id: string;
-    is_group: boolean;
-    allow_reconciliation: boolean;
-};
-type JournalInput = { code: string; name: string; journal_type: string };
-type EntryLineInput = { account_id: string; description: string; debit: string; credit: string; project_id: string };
-const accountTypes = ['asset', 'liability', 'equity', 'income', 'expense'];
-const journalTypes = ['general', 'sales', 'purchase', 'bank', 'cash', 'stock', 'payroll'];
-const emptyLine = (): EntryLineInput => ({ account_id: '', description: '', debit: '0', credit: '0', project_id: '' });
-
 export default function AccountingIndex({
     company,
     trialBalance,
     generalLedger,
     profitAndLoss,
-    currencies,
-    accounts,
-    journals,
-    fiscalYears,
-    entries,
-    projects,
+    ledgerAccounts,
+    stats,
+    recentEntries,
+    canManage,
 }: Props) {
     const [asOf, setAsOf] = useState(trialBalance.asOf);
     const [ledgerFrom, setLedgerFrom] = useState(generalLedger.from);
@@ -167,36 +106,6 @@ export default function AccountingIndex({
         setProfitFrom(profitAndLoss.from);
         setProfitTo(profitAndLoss.to);
     }, [profitAndLoss]);
-    const accountForm = useForm<AccountInput>({
-        code: '',
-        name: '',
-        account_type: 'asset',
-        parent_id: '',
-        is_group: false,
-        allow_reconciliation: false,
-    });
-    const journalForm = useForm<JournalInput>({ code: '', name: '', journal_type: 'general' });
-    const fiscalForm = useForm({
-        name: '',
-        starts_on: `${new Date().getFullYear()}-01-01`,
-        ends_on: `${new Date().getFullYear()}-12-31`,
-    });
-    const accountErrors = accountForm.errors as Record<string, string>;
-    const journalErrors = journalForm.errors as Record<string, string>;
-    const fiscalErrors = fiscalForm.errors as Record<string, string>;
-    const postingAccounts = accounts.filter((account) => account.is_active && !account.is_group);
-    const groupAccounts = accounts.filter((account) => account.is_active && account.is_group);
-    const entryForm = useForm({
-        journal_id: journals.find((journal) => journal.is_active)?.id.toString() ?? '',
-        entry_date: new Date().toISOString().slice(0, 10),
-        currency_code: company.default_currency,
-        description: '',
-        reference: '',
-        lines: [emptyLine(), emptyLine()],
-    });
-    const entryErrors = entryForm.errors as Record<string, string>;
-    const activeJournalCount = journals.filter((journal) => journal.is_active).length;
-    const openPeriodCount = fiscalYears.flatMap((year) => year.periods).filter((period) => period.status === 'open').length;
 
     return (
         <main className="relative isolate mx-auto w-full max-w-[1500px] space-y-6 overflow-hidden p-4 sm:p-6 xl:p-8">
@@ -218,10 +127,19 @@ export default function AccountingIndex({
                             <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{company.name}</h1>
                             <p className="mt-2 text-lg font-medium text-white/90">Accounting</p>
                             <p className="mt-3 max-w-2xl text-sm leading-6 text-white/65 sm:text-base">
-                                Manage the chart of accounts, journals, fiscal periods, and company ledger from one place.
+                                The ledger at a glance: post entries, keep the chart of accounts, and run the trial balance, profit and loss and general ledger.
                             </p>
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
+                            {canManage && (
+                                <Link
+                                    href={route('erp.accounting.entries.create')}
+                                    className="bg-primary text-primary-foreground inline-flex items-center gap-2 rounded-2xl px-4 py-3 text-sm font-semibold shadow-sm transition hover:shadow-md"
+                                >
+                                    <FilePlus2 className="h-5 w-5" />
+                                    New journal entry
+                                </Link>
+                            )}
                             <a
                                 href={route('erp.accounting.financial-reports.index')}
                                 className="inline-flex items-center gap-2 rounded-2xl border border-white/15 bg-white/10 px-4 py-3 text-sm font-medium shadow-inner shadow-white/5 backdrop-blur-xl transition hover:bg-white/20"
@@ -236,322 +154,67 @@ export default function AccountingIndex({
                             </div>
                         </div>
                     </div>
-                    <div className="mt-7 grid gap-3 sm:grid-cols-3">
-                        <OverviewStat icon={<Landmark className="h-4 w-4" />} label="Ledger accounts" value={accounts.length} />
-                        <OverviewStat icon={<BookOpenCheck className="h-4 w-4" />} label="Active journals" value={activeJournalCount} />
-                        <OverviewStat icon={<CalendarDays className="h-4 w-4" />} label="Open periods" value={openPeriodCount} />
+                    <div className="mt-7 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                        <OverviewStat icon={<FilePlus2 className="h-4 w-4" />} label="Journal entries" value={stats.entries} />
+                        <OverviewStat icon={<Landmark className="h-4 w-4" />} label="Active accounts" value={stats.accounts} />
+                        <OverviewStat icon={<BookOpenCheck className="h-4 w-4" />} label="Active journals" value={stats.journals} />
+                        <OverviewStat icon={<CalendarDays className="h-4 w-4" />} label="Open periods" value={stats.openPeriods} />
                     </div>
                 </div>
             </header>
 
-            <section className="grid gap-6 lg:grid-cols-3">
-                <Panel title="Add account" icon={<Landmark className="h-4 w-4" />}>
-                    <form
-                        onSubmit={(event: FormEvent<HTMLFormElement>) => {
-                            event.preventDefault();
-                            accountForm.post(route('erp.accounting.accounts.store'), {
-                                onSuccess: () => accountForm.reset('code', 'name', 'parent_id'),
-                            });
-                        }}
-                        className="space-y-3"
-                    >
-                        <TextField
-                            label="Account code"
-                            value={accountForm.data.code}
-                            onChange={(value) => accountForm.setData('code', value)}
-                            error={accountErrors.code}
-                            required
-                        />
-                        <TextField
-                            label="Account name"
-                            value={accountForm.data.name}
-                            onChange={(value) => accountForm.setData('name', value)}
-                            error={accountErrors.name}
-                            required
-                        />
-                        <SelectField
-                            label="Account type"
-                            value={accountForm.data.account_type}
-                            options={accountTypes.map((type) => ({ value: type, label: titleCase(type) }))}
-                            onChange={(value) => accountForm.setData('account_type', value)}
-                            error={accountErrors.account_type}
-                        />
-                        <SelectField
-                            label="Parent group (optional)"
-                            value={accountForm.data.parent_id}
-                            options={[
-                                { value: '', label: 'No parent' },
-                                ...groupAccounts.map((account) => ({ value: account.id.toString(), label: `${account.code} — ${account.name}` })),
-                            ]}
-                            onChange={(value) => accountForm.setData('parent_id', value)}
-                            error={accountErrors.parent_id}
-                        />
-                        <CheckboxField
-                            label="Group account (not directly postable)"
-                            checked={accountForm.data.is_group}
-                            onChange={(value) => accountForm.setData('is_group', value)}
-                        />
-                        <CheckboxField
-                            label="Allow reconciliation"
-                            checked={accountForm.data.allow_reconciliation}
-                            onChange={(value) => accountForm.setData('allow_reconciliation', value)}
-                        />
-                        {accountErrors.allow_reconciliation && <ErrorText>{accountErrors.allow_reconciliation}</ErrorText>}
-                        <SubmitButton processing={accountForm.processing}>Add account</SubmitButton>
-                    </form>
-                </Panel>
-
-                <Panel title="Add journal" icon={<BookOpenCheck className="h-4 w-4" />}>
-                    <form
-                        onSubmit={(event: FormEvent<HTMLFormElement>) => {
-                            event.preventDefault();
-                            journalForm.post(route('erp.accounting.journals.store'), { onSuccess: () => journalForm.reset() });
-                        }}
-                        className="space-y-3"
-                    >
-                        <TextField
-                            label="Journal code"
-                            value={journalForm.data.code}
-                            onChange={(value) => journalForm.setData('code', value)}
-                            error={journalErrors.code}
-                            required
-                        />
-                        <TextField
-                            label="Journal name"
-                            value={journalForm.data.name}
-                            onChange={(value) => journalForm.setData('name', value)}
-                            error={journalErrors.name}
-                            required
-                        />
-                        <SelectField
-                            label="Journal type"
-                            value={journalForm.data.journal_type}
-                            options={journalTypes.map((type) => ({ value: type, label: titleCase(type) }))}
-                            onChange={(value) => journalForm.setData('journal_type', value)}
-                            error={journalErrors.journal_type}
-                        />
-                        <SubmitButton processing={journalForm.processing}>Add journal</SubmitButton>
-                    </form>
-                    <ul className="divide-border/70 divide-y">
-                        {journals.map((journal) => (
-                            <li key={journal.id} className="py-2.5 text-sm">
-                                <strong>{journal.code}</strong> — {journal.name}{' '}
-                                <span className="text-muted-foreground">({titleCase(journal.journal_type)})</span>
-                            </li>
-                        ))}
-                        {journals.length === 0 && <Empty>Create a journal before posting entries.</Empty>}
-                    </ul>
-                </Panel>
-
-                <Panel title="Fiscal year" icon={<CalendarDays className="h-4 w-4" />}>
-                    <p className="text-muted-foreground text-sm">
-                        Creating a fiscal year creates consecutive monthly periods for its full date range.
-                    </p>
-                    <form
-                        onSubmit={(event: FormEvent<HTMLFormElement>) => {
-                            event.preventDefault();
-                            fiscalForm.post(route('erp.accounting.fiscal-years.store'), { onSuccess: () => fiscalForm.reset() });
-                        }}
-                        className="space-y-3"
-                    >
-                        <TextField
-                            label="Fiscal year name"
-                            value={fiscalForm.data.name}
-                            onChange={(value) => fiscalForm.setData('name', value)}
-                            error={fiscalErrors.name}
-                            required
-                        />
-                        <TextField
-                            label="Starts on"
-                            type="date"
-                            value={fiscalForm.data.starts_on}
-                            onChange={(value) => fiscalForm.setData('starts_on', value)}
-                            error={fiscalErrors.starts_on}
-                            required
-                        />
-                        <TextField
-                            label="Ends on"
-                            type="date"
-                            value={fiscalForm.data.ends_on}
-                            onChange={(value) => fiscalForm.setData('ends_on', value)}
-                            error={fiscalErrors.ends_on}
-                            required
-                        />
-                        <SubmitButton processing={fiscalForm.processing}>Create periods</SubmitButton>
-                    </form>
-                </Panel>
-            </section>
-
-            <section className="grid gap-5 xl:grid-cols-[1.35fr_.85fr]">
-                <Panel id="new-entry" title="Post manual journal entry" icon={<FilePlus2 className="h-4 w-4" />}>
-                    {journals.length === 0 || postingAccounts.length === 0 || fiscalYears.length === 0 ? (
-                        <Empty>Set up at least one posting account, journal, and open fiscal year before posting an entry.</Empty>
+            <section className="grid gap-5 lg:grid-cols-[1fr_1.2fr]">
+                <nav className="grid gap-3 sm:grid-cols-2" aria-label="Accounting pages">
+                    <QuickLink
+                        href={route('erp.accounting.entries.index')}
+                        icon={<BookOpenCheck className="h-5 w-5" />}
+                        title="Journal entries"
+                        text="List, search, export and reverse postings."
+                    />
+                    <QuickLink
+                        href={route('erp.accounting.accounts.index')}
+                        icon={<Landmark className="h-5 w-5" />}
+                        title="Chart of accounts"
+                        text="Add, edit and deactivate accounts; see balances."
+                    />
+                    <QuickLink
+                        href={route('erp.accounting.journals.index')}
+                        icon={<FileText className="h-5 w-5" />}
+                        title="Journals"
+                        text="Sales, purchase, bank, cash and general books."
+                    />
+                    <QuickLink
+                        href={route('erp.accounting.fiscal-years.index')}
+                        icon={<CalendarDays className="h-5 w-5" />}
+                        title="Fiscal years"
+                        text="Monthly periods, and locking closed months."
+                    />
+                </nav>
+                <Panel title="Latest entries" icon={<FilePlus2 className="h-4 w-4" />}>
+                    {recentEntries.length === 0 ? (
+                        <Empty>No journal entries posted yet.</Empty>
                     ) : (
-                        <form
-                            onSubmit={(event: FormEvent<HTMLFormElement>) => {
-                                event.preventDefault();
-                                entryForm.post(route('erp.accounting.entries.store'), {
-                                    onSuccess: () => entryForm.reset('description', 'reference', 'lines'),
-                                });
-                            }}
-                            className="space-y-4"
-                        >
-                            <div className="grid gap-3 sm:grid-cols-2">
-                                <SelectField
-                                    label="Journal"
-                                    value={entryForm.data.journal_id}
-                                    options={journals
-                                        .filter((journal) => journal.is_active)
-                                        .map((journal) => ({ value: journal.id.toString(), label: `${journal.code} — ${journal.name}` }))}
-                                    onChange={(value) => entryForm.setData('journal_id', value)}
-                                    error={entryErrors.journal_id}
-                                />
-                                <TextField
-                                    label="Entry date"
-                                    type="date"
-                                    value={entryForm.data.entry_date}
-                                    onChange={(value) => entryForm.setData('entry_date', value)}
-                                    error={entryErrors.entry_date}
-                                    required
-                                />
-                                <TextField
-                                    label="Reference (optional)"
-                                    value={entryForm.data.reference}
-                                    onChange={(value) => entryForm.setData('reference', value)}
-                                    error={entryErrors.reference}
-                                />
-                            </div>
-                            <TextField
-                                label="Description"
-                                value={entryForm.data.description}
-                                onChange={(value) => entryForm.setData('description', value)}
-                                error={entryErrors.description}
-                                required
-                            />
-                            <div className="space-y-3">
-                                {entryForm.data.lines.map((line, index) => (
-                                    <div
-                                        key={index}
-                                        className={
-                                            projects.length > 0
-                                                ? 'border-border/70 bg-background/35 grid gap-2.5 rounded-xl border p-3 sm:grid-cols-2 xl:grid-cols-[1.5fr_1fr_1fr_1fr_1fr_auto]'
-                                                : 'border-border/70 bg-background/35 grid gap-2.5 rounded-xl border p-3 sm:grid-cols-2 xl:grid-cols-[1.5fr_1fr_1fr_1fr_auto]'
-                                        }
-                                    >
-                                        <SelectField
-                                            label="Account"
-                                            value={line.account_id}
-                                            options={[
-                                                { value: '', label: 'Select account' },
-                                                ...postingAccounts.map((account) => ({
-                                                    value: account.id.toString(),
-                                                    label: `${account.code} — ${account.name}`,
-                                                })),
-                                            ]}
-                                            onChange={(value) =>
-                                                updateLine(entryForm.data.lines, index, 'account_id', value, (lines) =>
-                                                    entryForm.setData('lines', lines),
-                                                )
-                                            }
-                                            error={entryErrors[`lines.${index}.account_id`]}
-                                        />
-                                        <TextField
-                                            label={`Debit (${entryForm.data.currency_code})`}
-                                            type="number"
-                                            value={line.debit}
-                                            onChange={(value) =>
-                                                updateLine(entryForm.data.lines, index, 'debit', value, (lines) => entryForm.setData('lines', lines))
-                                            }
-                                            error={entryErrors[`lines.${index}.debit`]}
-                                            required
-                                        />
-                                        <TextField
-                                            label={`Credit (${entryForm.data.currency_code})`}
-                                            type="number"
-                                            value={line.credit}
-                                            onChange={(value) =>
-                                                updateLine(entryForm.data.lines, index, 'credit', value, (lines) => entryForm.setData('lines', lines))
-                                            }
-                                            error={entryErrors[`lines.${index}.credit`]}
-                                            required
-                                        />
-                                        <TextField
-                                            label="Line memo (optional)"
-                                            value={line.description}
-                                            onChange={(value) =>
-                                                updateLine(entryForm.data.lines, index, 'description', value, (lines) =>
-                                                    entryForm.setData('lines', lines),
-                                                )
-                                            }
-                                            error={entryErrors[`lines.${index}.description`]}
-                                        />
-                                        {projects.length > 0 && (
-                                            <SelectField
-                                                label="Project (optional)"
-                                                value={line.project_id}
-                                                options={[
-                                                    { value: '', label: 'No project' },
-                                                    ...projects.map((project) => ({ value: project.id.toString(), label: project.title })),
-                                                ]}
-                                                onChange={(value) =>
-                                                    updateLine(entryForm.data.lines, index, 'project_id', value, (lines) =>
-                                                        entryForm.setData('lines', lines),
-                                                    )
-                                                }
-                                                error={entryErrors[`lines.${index}.project_id`]}
-                                            />
-                                        )}
-                                        <button
-                                            type="button"
-                                            disabled={entryForm.data.lines.length <= 2}
-                                            onClick={() =>
-                                                entryForm.setData(
-                                                    'lines',
-                                                    entryForm.data.lines.filter((_, lineIndex) => index !== lineIndex),
-                                                )
-                                            }
-                                            className="text-destructive self-end pb-2 text-sm underline disabled:opacity-40"
-                                        >
-                                            Remove
-                                        </button>
-                                    </div>
-                                ))}
-                                {entryErrors.lines && <ErrorText>{entryErrors.lines}</ErrorText>}
-                                <button
-                                    type="button"
-                                    disabled={entryForm.data.lines.length >= 100}
-                                    onClick={() => entryForm.setData('lines', [...entryForm.data.lines, emptyLine()])}
-                                    className="text-primary text-sm underline disabled:opacity-40"
-                                >
-                                    Add journal line
-                                </button>
-                            </div>
-                            <div className="flex flex-wrap items-center gap-4">
-                                <SubmitButton processing={entryForm.processing}>Validate and post</SubmitButton>
-                                <span className="text-muted-foreground text-xs">Posting is permanent. Corrections require a reversing entry.</span>
-                            </div>
-                        </form>
+                        <ul className="divide-border/70 divide-y">
+                            {recentEntries.map((entry) => (
+                                <li key={entry.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
+                                    <Link href={route('erp.accounting.entries.show', entry.id)} className="min-w-0 hover:underline">
+                                        <span className="font-medium">{entry.document_number}</span>
+                                        <span className="text-muted-foreground block truncate text-xs">
+                                            {readableDate(entry.entry_date)} · {entry.journal?.code} · {entry.description}
+                                        </span>
+                                    </Link>
+                                    <span className="shrink-0 font-medium tabular-nums">
+                                        {Number(entry.debit_total).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                    </span>
+                                </li>
+                            ))}
+                        </ul>
                     )}
-                </Panel>
-
-                <Panel id="chart-of-accounts" title="Chart of accounts" icon={<Landmark className="h-4 w-4" />}>
-                    <div className="divide-border/70 max-h-[36rem] divide-y overflow-y-auto">
-                        {accounts.map((account) => (
-                            <div key={account.id} className={`py-2.5 text-sm ${account.parent ? 'pl-5' : ''}`}>
-                                <strong>{account.code}</strong> — {account.name}
-                                <span className="text-muted-foreground">
-                                    {' '}
-                                    · {titleCase(account.account_type)}
-                                    {account.is_group ? ' · Group' : ''}
-                                    {!account.is_active ? ' · Inactive' : ''}
-                                </span>
-                            </div>
-                        ))}
-                        {accounts.length === 0 && <Empty>No accounts yet. Add the company-approved chart of accounts to get started.</Empty>}
-                    </div>
+                    <Link href={route('erp.accounting.entries.index')} className="text-primary text-sm font-medium underline">
+                        All journal entries
+                    </Link>
                 </Panel>
             </section>
-
             <Panel id="trial-balance" title="Trial balance" icon={<ChartNoAxesCombined className="h-4 w-4" />}>
                 <form
                     className="flex flex-wrap items-end gap-3"
@@ -708,9 +371,7 @@ export default function AccountingIndex({
                         value={ledgerAccountId}
                         options={[
                             { value: '', label: 'All accounts' },
-                            ...accounts
-                                .filter((account) => !account.is_group)
-                                .map((account) => ({ value: account.id.toString(), label: `${account.code} — ${account.name}` })),
+                            ...ledgerAccounts.map((account) => ({ value: account.id.toString(), label: `${account.code} — ${account.name}` })),
                         ]}
                         onChange={setLedgerAccountId}
                     />
@@ -792,142 +453,12 @@ export default function AccountingIndex({
                 {generalLedger.accounts.length === 0 && <Empty>No posted account activity in this date range.</Empty>}
             </Panel>
 
-            <Panel id="fiscal-periods" title="Fiscal periods" icon={<CalendarDays className="h-4 w-4" />}>
-                {fiscalYears.map((year) => (
-                    <div key={year.id} className="border-border/70 space-y-3 border-b py-4 last:border-0">
-                        <h3 className="font-semibold">
-                            {year.name} · {year.starts_on} to {year.ends_on}
-                        </h3>
-                        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                            {year.periods.map((period) => (
-                                <div
-                                    key={period.id}
-                                    className="border-border/70 bg-background/35 flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3 text-sm"
-                                >
-                                    <span>
-                                        {period.name}
-                                        <span className="text-muted-foreground block">
-                                            {period.starts_on} — {period.ends_on}
-                                        </span>
-                                    </span>
-                                    {period.status === 'open' ? (
-                                        <form
-                                            onSubmit={(event) => {
-                                                event.preventDefault();
-                                                if (
-                                                    window.confirm(`Lock ${period.name}? New journal entries will not be accepted for this period.`)
-                                                ) {
-                                                    router.post(route('erp.accounting.periods.lock', period.id));
-                                                }
-                                            }}
-                                        >
-                                            <button type="submit" className="text-destructive text-xs underline">
-                                                Lock period
-                                            </button>
-                                        </form>
-                                    ) : (
-                                        <span className="text-muted-foreground text-xs">Locked</span>
-                                    )}
-                                </div>
-                            ))}
-                        </div>
-                    </div>
-                ))}
-                {fiscalYears.length === 0 && <Empty>No fiscal years set up.</Empty>}
-            </Panel>
-
-            <Panel id="journal-entries" title="Posted journal entries" icon={<BookOpenCheck className="h-4 w-4" />}>
-                <div className="space-y-3">
-                    {entries.map((entry) => (
-                        <article
-                            key={entry.id}
-                            className="border-border/70 bg-background/30 hover:bg-background/50 rounded-2xl border p-4 transition-colors"
-                        >
-                            <header className="flex flex-wrap justify-between gap-2">
-                                <div>
-                                    <h3 className="font-medium">
-                                        {entry.document_number} · {entry.journal.code}
-                                    </h3>
-                                    <p className="text-muted-foreground text-sm">
-                                        {entry.entry_date} · {entry.description}
-                                        {entry.reference ? ` · Ref ${entry.reference}` : ''}
-                                        {entry.reversal_of_id !== null && ' · Reversal entry'}
-                                        {entry.reversal && ` · Reversed by ${entry.reversal.document_number}`}
-                                    </p>
-                                </div>
-                                <div className="text-right text-sm">
-                                    <p>
-                                        {entry.currency_code} at {entry.exchange_rate}
-                                    </p>
-                                    <p className="font-medium">
-                                        {company.default_currency} {entry.debit_total}
-                                    </p>
-                                </div>
-                            </header>
-                            {entry.reversal_of_id === null && entry.reversal === null && (
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        if (window.confirm(`Post a reversing entry for ${entry.document_number} dated today?`)) {
-                                            router.post(route('erp.accounting.entries.reverse', entry.id), {
-                                                reversal_date: localDate(new Date()),
-                                            });
-                                        }
-                                    }}
-                                    className="text-destructive mt-2 text-xs underline"
-                                >
-                                    Reverse this entry
-                                </button>
-                            )}
-                            <div className="mt-3 overflow-x-auto">
-                                <table className="w-full min-w-[520px] text-left text-xs">
-                                    <thead>
-                                        <tr className="text-muted-foreground bg-muted/40 border-b">
-                                            <th className="px-3 py-2.5 font-medium">Account</th>
-                                            <th className="px-3 py-2.5 font-medium">Memo</th>
-                                            <th className="px-3 py-2.5 text-right font-medium">Debit</th>
-                                            <th className="px-3 py-2.5 text-right font-medium">Credit</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {entry.lines.map((line) => (
-                                            <tr key={line.id} className="border-border/60 border-b last:border-0">
-                                                <td className="px-3 py-2.5">
-                                                    {line.account.code} — {line.account.name}
-                                                </td>
-                                                <td className="px-3 py-2.5">
-                                                    {line.description}
-                                                    {line.project && (
-                                                        <span className="text-muted-foreground block text-xs">Project: {line.project.title}</span>
-                                                    )}
-                                                </td>
-                                                <td className="px-3 py-2.5 text-right tabular-nums">{line.debit}</td>
-                                                <td className="px-3 py-2.5 text-right tabular-nums">{line.credit}</td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            </div>
-                        </article>
-                    ))}
-                    {entries.length === 0 && <Empty>No journal entries posted yet.</Empty>}
-                </div>
-            </Panel>
         </main>
     );
 }
 
-function updateLine<T extends object>(lines: T[], index: number, key: keyof T, value: string, update: (lines: T[]) => void) {
-    update(lines.map((line, lineIndex) => (lineIndex === index ? { ...line, [key]: value } : line)));
-}
-
 function titleCase(value: string) {
     return value.replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
-}
-
-function localDate(date: Date) {
-    const offset = date.getTimezoneOffset() * 60000;
-    return new Date(date.getTime() - offset).toISOString().slice(0, 10);
 }
 
 function Panel({ id, title, icon, children }: { id?: string; title: string; icon: ReactNode; children: ReactNode }) {
@@ -942,6 +473,21 @@ function Panel({ id, title, icon, children }: { id?: string; title: string; icon
             </div>
             {children}
         </section>
+    );
+}
+
+function QuickLink({ href, icon, title, text }: { href: string; icon: ReactNode; title: string; text: string }) {
+    return (
+        <Link
+            href={href}
+            className="bg-card/70 hover:border-primary/40 hover:bg-primary/5 group flex gap-3 rounded-2xl border p-4 shadow-[0_8px_32px_rgba(0,26,77,0.06)] transition"
+        >
+            <span className="bg-primary/15 text-primary flex h-10 w-10 shrink-0 items-center justify-center rounded-xl">{icon}</span>
+            <span>
+                <span className="block font-semibold group-hover:underline">{title}</span>
+                <span className="text-muted-foreground block text-sm">{text}</span>
+            </span>
+        </Link>
     );
 }
 
@@ -1101,20 +647,6 @@ function SelectField({
                 ))}
             </select>
             {error && <ErrorText>{error}</ErrorText>}
-        </label>
-    );
-}
-
-function CheckboxField({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
-    return (
-        <label className="text-foreground/85 flex items-center gap-2.5 text-sm">
-            <input
-                type="checkbox"
-                checked={checked}
-                onChange={(event) => onChange(event.target.checked)}
-                className="border-input accent-primary focus:ring-primary h-4 w-4 rounded"
-            />
-            <span>{label}</span>
         </label>
     );
 }

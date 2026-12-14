@@ -3,7 +3,6 @@
 namespace App\Modules\Accounting\Http\Controllers;
 
 use App\Http\Controllers\Controller;
-use App\Models\Currency;
 use App\Modules\Accounting\Models\AccountingAccount;
 use App\Modules\Accounting\Models\AccountingJournal;
 use App\Modules\Accounting\Models\FiscalPeriod;
@@ -12,7 +11,6 @@ use App\Modules\Accounting\Models\JournalEntry;
 use App\Modules\Accounting\Services\AccountingPostingService;
 use App\Modules\Accounting\Services\AccountingReportService;
 use App\Modules\Accounting\Services\FiscalCalendarService;
-use App\Modules\Accounting\Services\ProjectFinanceService;
 use App\Modules\Core\Models\Company;
 use App\Modules\Core\Services\AuditLogService;
 use App\Modules\Core\Services\CompanyContext;
@@ -59,57 +57,63 @@ class AccountingController extends Controller
             'trialBalance' => app(AccountingReportService::class)->trialBalance($company, $asOf),
             'generalLedger' => app(AccountingReportService::class)->generalLedger($company, $ledgerFrom, $ledgerTo, $ledgerAccountId),
             'profitAndLoss' => app(AccountingReportService::class)->profitAndLoss($company, $profitFrom, $profitTo),
-            'currencies' => Currency::query()->orderBy('code')->get(['code', 'name']),
-            'accounts' => AccountingAccount::query()
-                ->with('parent:id,code,name')
+            'ledgerAccounts' => AccountingAccount::query()
+                ->where('is_group', false)
                 ->orderBy('code')
-                ->get(),
-            'journals' => AccountingJournal::query()->orderBy('code')->get(),
-            'fiscalYears' => FiscalYear::query()->with('periods')->orderByDesc('starts_on')->limit(20)->get(),
-            'entries' => JournalEntry::query()
-                ->with(['journal:id,code,name', 'creator:id,name', 'lines.account:id,code,name', 'lines.project:id,title', 'reversal:id,reversal_of_id,document_number'])
+                ->get(['id', 'code', 'name']),
+            'stats' => [
+                'accounts' => AccountingAccount::query()->where('is_active', true)->count(),
+                'journals' => AccountingJournal::query()->where('is_active', true)->count(),
+                'openPeriods' => FiscalPeriod::query()->where('status', 'open')->count(),
+                'entries' => JournalEntry::query()->count(),
+            ],
+            'recentEntries' => JournalEntry::query()
+                ->with('journal:id,code')
                 ->latest('entry_date')
                 ->latest('id')
-                ->limit(100)
-                ->get(),
-            'projects' => app(ProjectFinanceService::class)->options($company),
+                ->limit(6)
+                ->get(['id', 'journal_id', 'document_number', 'entry_date', 'description', 'debit_total']),
+            'canManage' => app(ErpRoleService::class)->allows($company, $request->user(), 'erp.accounting.manage'),
         ]);
     }
 
-    public function storeAccount(Request $request): RedirectResponse
+    public function journals(Request $request): Response
+    {
+        $company = app(CompanyContext::class)->requireActiveCompany();
+        $this->authorizePermission($request, $company, 'erp.accounting.view');
+
+        return Inertia::render('Erp/Accounting/Journals', [
+            'company' => $company->only(['id', 'code', 'name', 'default_currency']),
+            'journals' => AccountingJournal::query()->withCount('entries')->orderBy('code')->get(),
+            'canManage' => app(ErpRoleService::class)->allows($company, $request->user(), 'erp.accounting.manage'),
+        ]);
+    }
+
+    public function toggleJournal(Request $request, AccountingJournal $journal): RedirectResponse
     {
         $company = app(CompanyContext::class)->requireActiveCompany();
         $this->authorizePermission($request, $company, 'erp.accounting.manage');
-        $validated = $request->validate([
-            'code' => ['required', 'string', 'max:32', 'regex:/^[A-Za-z0-9._-]+$/', Rule::unique('accounting_accounts', 'code')->where('company_id', $company->id)],
-            'name' => ['required', 'string', 'max:160'],
-            'account_type' => ['required', Rule::in(['asset', 'liability', 'equity', 'income', 'expense'])],
-            'parent_id' => [
-                'nullable',
-                'integer',
-                Rule::exists('accounting_accounts', 'id')
-                    ->where('company_id', $company->id)
-                    ->where('account_type', $request->input('account_type'))
-                    ->where('is_group', true)
-                    ->where('is_active', true),
-            ],
-            'is_group' => ['required', 'boolean'],
-            'allow_reconciliation' => ['required', 'boolean'],
-        ]);
-        if ($validated['is_group'] && $validated['allow_reconciliation']) {
-            return back()->withErrors(['allow_reconciliation' => __('Group accounts cannot be reconciled.')]);
-        }
-
-        $account = AccountingAccount::query()->create([...$validated, 'company_id' => $company->id, 'is_active' => true]);
+        $journal->update(['is_active' => ! $journal->is_active]);
         app(AuditLogService::class)->record(
             $company,
-            'accounting.account.created',
-            $account,
-            changes: ['after' => $account->only(['code', 'name', 'account_type', 'parent_id', 'is_group', 'allow_reconciliation'])],
+            $journal->is_active ? 'accounting.journal.reactivated' : 'accounting.journal.deactivated',
+            $journal,
             actor: $request->user(),
         );
 
-        return back()->with('success', __('Account created.'));
+        return back()->with('success', $journal->is_active ? __('Journal reactivated.') : __('Journal deactivated. Its past entries stay as they are.'));
+    }
+
+    public function fiscalYears(Request $request): Response
+    {
+        $company = app(CompanyContext::class)->requireActiveCompany();
+        $this->authorizePermission($request, $company, 'erp.accounting.view');
+
+        return Inertia::render('Erp/Accounting/FiscalYears', [
+            'company' => $company->only(['id', 'code', 'name', 'default_currency']),
+            'fiscalYears' => FiscalYear::query()->with('periods')->orderByDesc('starts_on')->limit(20)->get(),
+            'canManage' => app(ErpRoleService::class)->allows($company, $request->user(), 'erp.accounting.manage'),
+        ]);
     }
 
     public function storeJournal(Request $request): RedirectResponse
@@ -161,7 +165,6 @@ class AccountingController extends Controller
     public function postJournalEntry(Request $request, AccountingPostingService $service): RedirectResponse
     {
         $company = app(CompanyContext::class)->requireActiveCompany();
-        \Log::info('Controller company', ['id' => $company->id, 'name' => $company->name]);
         $this->authorizePermission($request, $company, 'erp.accounting.manage');
         $validated = $request->validate([
             'journal_id' => ['required', 'integer', Rule::exists('accounting_journals', 'id')->where('company_id', $company->id)],
@@ -187,7 +190,8 @@ class AccountingController extends Controller
 
         $entry = $service->postManualEntry($request->user(), $validated, $validated['lines']);
 
-        return back()->with('success', __('Journal entry :number posted.', ['number' => $entry->document_number]));
+        return redirect()->route('erp.accounting.entries.show', $entry)
+            ->with('success', __('Journal entry :number posted.', ['number' => $entry->document_number]));
     }
 
     public function reverseJournalEntry(Request $request, JournalEntry $entry, AccountingPostingService $service): RedirectResponse

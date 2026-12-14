@@ -4,6 +4,7 @@
     :report-title="$reportTitle"
     :report-subtitle="$reportSubtitle ?? null"
     :stats="$stats ?? []"
+    :landscape="$landscape ?? false"
 >
     <table class="data">
         <thead>
