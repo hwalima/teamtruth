@@ -62,6 +62,25 @@ return [
             'visibility' => 'private',
         ],
 
+        // Off-server backups (config/backup.php): a private S3-compatible
+        // bucket such as Cloudflare R2 or Backblaze B2.
+        'backups' => [
+            'driver' => 's3',
+            'key' => env('BACKUP_S3_KEY'),
+            'secret' => env('BACKUP_S3_SECRET'),
+            'region' => env('BACKUP_S3_REGION', 'auto'),
+            'bucket' => env('BACKUP_S3_BUCKET'),
+            'endpoint' => env('BACKUP_S3_ENDPOINT'),
+            'use_path_style_endpoint' => (bool) env('BACKUP_S3_PATH_STYLE', true),
+            // Only send checksums where S3 requires them: some S3-compatible
+            // stores refuse the newer default checksum headers.
+            'request_checksum_calculation' => 'when_required',
+            'response_checksum_validation' => 'when_required',
+            'visibility' => 'private',
+            'throw' => true,
+            'report' => false,
+        ],
+
     ],
 
     /*

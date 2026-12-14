@@ -23,3 +23,9 @@ Schedule::command('invoicing:send-payment-reminders')->timezone('Africa/Harare')
 Schedule::command('erp:approval-escalate')->hourly()->withoutOverlapping()->onOneServer();
 // Shared calendar: email each event's owner when the reminder they chose comes due.
 Schedule::command('calendar:send-reminders')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
+
+// Off-server backups (config/backup.php), once the backup bucket is set in .env:
+// database and uploaded files every night, and a weekly check that the newest one restores.
+$backupsReady = fn (): bool => config('backup.disk') !== 'backups' || filled(config('filesystems.disks.backups.bucket'));
+Schedule::command('backup:run')->timezone('Africa/Harare')->dailyAt('01:30')->when($backupsReady)->withoutOverlapping(720)->onOneServer();
+Schedule::command('backup:verify')->timezone('Africa/Harare')->sundays()->at('04:00')->when($backupsReady)->withoutOverlapping(720)->onOneServer();

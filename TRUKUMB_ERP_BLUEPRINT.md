@@ -517,7 +517,7 @@ For each subsidiary, collect before go-live:
 
 ## 14. Progress Tracker
 
-_Last reviewed: 14 December 2026. 447 automated tests pass._
+_Last reviewed: 14 December 2026. 453 automated tests pass._
 
 Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not started
 
@@ -592,6 +592,7 @@ Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not 
   - [x] Milestone report: AI look back and two-week plan, on screen and in the PDF (14 Dec 2026)
   - [x] Income calendar: income entries with amounts received per date, payment priorities, and what-to-pay suggestions; repeats every n days (14 Dec 2026)
   - [x] Totals on the calendar PDF and print exports (14 Dec 2026)
+  - [x] Automatic nightly off-server backups with smart keep and a weekly restore check (14 Dec 2026)
   - [x] Sales: leads, opportunities, quotations with approval, sales orders, delivery from stock, invoice from what was delivered
     - [x] Quotations: list with search and status tabs, multi-line quotation form with live totals, quotation page, branded PDF, email to the customer
     - [x] Quotation actions: edit a draft, duplicate, cancel (withdraws a pending approval), delete (only quotations with no approval or order history), with buttons on the list and the quotation page
@@ -657,7 +658,11 @@ Found while reviewing the code on 22 November 2026, most valuable first.
 **Reliability and operations**
 - **Background jobs.** PDFs, imports and emails run while the user waits. Move them to a queue with a cron-driven worker (the database queue works on cPanel).
 - **Scheduler.** Started (1 Dec 2026): `routes/console.php` schedules the HR expiry alerts daily at 07:00 Zimbabwe time; the server cron entry running `php artisan schedule:run` every minute is in place. Added 7 Dec 2026: recurring invoices daily at 06:00 (drafts only), payment reminders weekdays at 08:00, approval escalation hourly. Still to schedule: task due reminders.
-- **Automatic backups.** Nightly database and uploaded-files backup kept off the server, with a restore that has been tested once.
+- ~~**Automatic backups.**~~ Built 14 Dec 2026. Every night at 01:30 (Harare) `backup:run` dumps the database (mysqldump when the host allows it, otherwise from PHP), zips it with `storage/app/public` and `storage/app/private`, and sends the zip to a private S3-compatible bucket (Cloudflare R2 or Backblaze B2). Smart keep prunes old ones: every night for 14 days, one a week for 8 weeks, one a month for 12 months; the newest is always kept, and the newest one also stays on the server in `storage/app/backups`. Every Sunday at 04:00 `backup:verify` downloads the newest backup and checks it would restore (zip opens, dump complete, every table created, every file there). A failed backup or check emails `BACKUP_NOTIFY`. The test suite restores a dump into an empty database. Nothing runs until the bucket is set in `.env`:
+  - `.env` on the server: `BACKUP_S3_KEY`, `BACKUP_S3_SECRET`, `BACKUP_S3_BUCKET`, `BACKUP_S3_ENDPOINT` (R2: `https://<account id>.r2.cloudflarestorage.com`; B2: `https://s3.<region>.backblazeb2.com` and `BACKUP_S3_REGION=<region>`), `BACKUP_NOTIFY=you@example.com`. Optional: `BACKUP_FOLDER` (default `erp`), `BACKUP_KEEP_DAILY/WEEKLY/MONTHLY`, `BACKUP_KEEP_LOCAL` (default 1).
+  - Commands: `php artisan backup:run`, `php artisan backup:list`, `php artisan backup:list --download=erp/backup-….zip` (copies it to `storage/app/backups`), `php artisan backup:verify [path]`.
+  - Restore: download the zip (`backup:list --download=…` or from the bucket), unzip it, import `database.sql` into an empty database with phpMyAdmin or `mysql -u USER -p DBNAME < database.sql`, copy `files/public/*` to `storage/app/public` and `files/private/*` to `storage/app/private`, then `php artisan optimize:clear`. The zip does not hold `.env`: keep a copy of the server's `.env` (above all `APP_KEY`, which decrypts encrypted fields) somewhere safe off the server.
+  - Still to do: restore one real backup into a spare database on the server once, to prove it end to end.
 - **Error monitoring.** Send production errors somewhere they are seen (email digest or a monitoring service) instead of only the log file.
 
 **Security**
@@ -695,6 +700,7 @@ Found while reviewing the code on 22 November 2026, most valuable first.
 
 ## 18. Change log
 
+- **14 Dec 2026 — Automatic off-server backups.** `backup:run` nightly at 01:30: database dump plus uploaded and private files in one zip, sent to a private S3-compatible bucket (new `backups` disk, `config/backup.php`), with smart keep (14 nightly, 8 weekly, 12 monthly) and the newest also kept on the server. `backup:verify` every Sunday at 04:00 proves the newest backup would restore; `backup:list` lists and downloads. Failures email `BACKUP_NOTIFY`. Both jobs only run once `BACKUP_S3_BUCKET` is set. Setup and restore steps are in §16.
 - **14 Dec 2026 — Totals on the calendar PDFs.** The month PDF (*PDF* button) opens with a totals table per currency: payments paid, still due and in total (with the count), income received, and, where there is income, the income expected and income received minus payments. The printed period (*Print*) opens with *Totals for this period* (income received, payments, difference per currency, shortfalls in red); the payments table ends with total paid, total still due and total payments; the income table ends with total expected and total received and how many dates have an amount recorded.
 - **14 Dec 2026 — Gold income programme on the calendar.** `php artisan calendar:add-gold-income {email}` adds the mine's recovery programme as repeating income owned by that person, in their current workspace: *Free gold smelt* every 2 days and *CIP Elution A (Tank 2)* every 10 days from 10 Dec 2026, and *CIP Elution B (Tanks 3, 4 & 5)* every 10 days from 15 Dec 2026 (the revised programme). No end date and no amounts; amounts are recorded on the day. `--from`, `--currency` and `--dry-run` are available; running it again skips entries already there.
 - **14 Dec 2026 — Income calendar that suggests what to pay.** The shared calendar has a third kind of entry, **Income** (green, *Add Income*): money expected on a date, with an optional expected amount and currency. On the day, whoever added it opens the entry and records the amount actually received (`calendar_events.received_amounts`, one amount per date, so a repeating income such as a smelt every two days keeps each day's figure). Payments now carry a priority (`pay_priority`: 1 inputs & consumables, 2 statutory, 3 other; default 3). Opening an income shows *What to pay*: money on hand (everything received less every payment marked paid, per currency, so whatever is not spent carries over), and the unpaid payments that are overdue or due before the next expected income (or the next 14 days if none is planned), in priority order and earliest due first, suggested until the money runs out; once one does not fit, it and everything after wait for the next income, so statutory is never paid ahead of inputs. Each suggestion has a *Paid* button for the person who added that payment. All income counts towards payments. The side panel lists the month's income, what has been received and the money on hand; the printed period has an income table. Repeats can now be every n days, weeks, months or years (`repeat_interval`), e.g. every 2 days or every 10 days. Logic in `App\Services\Calendar\IncomeAllocator`; new routes `task-calendar.events.received`, `.suggestions`, `.paid`. Run the migration on the server.
