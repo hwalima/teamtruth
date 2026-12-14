@@ -489,6 +489,86 @@ export default function CalendarIndex() {
             })
             .sort((a, b) => new Date(a.start).getTime() - new Date(b.start).getTime());
 
+        // Totals per currency for the month: payments (paid / still due) and income (expected / received).
+        type MonthTotals = { payments: number; paid: number; due: number; count: number; expected: number; received: number; income: number };
+        const totals = new Map<string, MonthTotals>();
+        const totalsFor = (currency?: string | null) => {
+            const key = currency || '';
+            if (!totals.has(key)) totals.set(key, { payments: 0, paid: 0, due: 0, count: 0, expected: 0, received: 0, income: 0 });
+            return totals.get(key)!;
+        };
+        list.forEach((event) => {
+            const category = categoryOf(event);
+            if (category === 'payment') {
+                const row = totalsFor(event.currency);
+                const amount = Number(event.amount) || 0;
+                row.payments += amount;
+                row.count += 1;
+                if (event.is_paid) row.paid += amount;
+                else row.due += amount;
+            } else if (category === 'income') {
+                const row = totalsFor(event.currency);
+                row.income += 1;
+                row.expected += Number(event.amount) || 0;
+                row.received += hasReceived(event) ? Number(event.received) : 0;
+            }
+        });
+
+        if (totals.size > 0) {
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(12);
+            doc.setTextColor(0, 26, 77);
+            doc.text('Totals', margin, y);
+            y += 6;
+
+            const cols = [margin, margin + 52, margin + 85, margin + 118, margin + 151];
+            const right = (text: string, col: number) => doc.text(text, cols[col] + 29, y, { align: 'right' });
+            doc.setFontSize(8);
+            doc.setTextColor(100, 100, 100);
+            doc.text('CURRENCY', cols[0], y);
+            ['PAID', 'STILL DUE', 'TOTAL PAYMENTS', 'INCOME RECEIVED'].forEach((heading, i) => right(heading, i + 1));
+            y += 1.5;
+            doc.setDrawColor(200, 200, 200);
+            doc.setLineWidth(0.2);
+            doc.line(margin, y, pageWidth - margin, y);
+            y += 4.5;
+
+            [...totals.entries()]
+                .sort(([a], [b]) => a.localeCompare(b))
+                .forEach(([currency, row]) => {
+                    doc.setFont('helvetica', 'normal');
+                    doc.setFontSize(9);
+                    doc.setTextColor(30, 30, 30);
+                    doc.text(`${currency || 'No currency'}  (${row.count} payment${row.count === 1 ? '' : 's'}, ${row.income} income)`, cols[0], y);
+                    right(formatAmount(row.paid, currency), 1);
+                    right(formatAmount(row.due, currency), 2);
+                    doc.setFont('helvetica', 'bold');
+                    right(formatAmount(row.payments, currency), 3);
+                    right(formatAmount(row.received, currency), 4);
+                    y += 4;
+                    if (row.income > 0) {
+                        const difference = row.received - row.payments;
+                        doc.setFont('helvetica', 'normal');
+                        doc.setFontSize(8);
+                        doc.setTextColor(100, 100, 100);
+                        const expected = row.expected > 0 ? `Income expected ${formatAmount(row.expected, currency)}  |  ` : '';
+                        doc.text(
+                            `${expected}Received minus payments: ${difference < 0 ? '-' : ''}${formatAmount(Math.abs(difference), currency)}`,
+                            cols[0],
+                            y,
+                        );
+                        y += 4;
+                    }
+                    y += 1;
+                });
+
+            y += 1;
+            doc.setDrawColor(0, 26, 77);
+            doc.setLineWidth(0.3);
+            doc.line(margin, y, pageWidth - margin, y);
+            y += 7;
+        }
+
         if (list.length === 0) {
             doc.setFontSize(12);
             doc.setTextColor(150, 150, 150);

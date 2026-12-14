@@ -44,6 +44,23 @@ test('income can be added to repeat every few days, with an optional expected am
             && collect($events)->firstWhere('kind', 'income')['repeat_interval'] === 2));
 });
 
+test('the printed period totals income against payments per currency', function () {
+    [$workspace, $owner] = calendarWorkspace();
+    incomeEntry($workspace->id, $owner->id, ['amount' => 2000, 'received_amounts' => ['2026-12-10' => 1500]]);
+    incomeEntry($workspace->id, $owner->id, ['start_at' => '2026-12-20 09:00', 'end_at' => '2026-12-20 09:00', 'amount' => 2000]);
+    paymentEntry($workspace->id, $owner->id, 'Sample reagents', '2026-12-11', 600, 1);
+    paymentEntry($workspace->id, $owner->id, 'Sample fuel', '2026-12-12', 400, 1, ['is_paid' => true]);
+
+    $this->actingAs($owner)->get(route('task-calendar.print', ['from' => '2026-12-01', 'to' => '2026-12-31']))
+        ->assertOk()
+        ->assertSee('Total (USD) · 1 of 2 recorded', false)
+        ->assertSee('USD 4,000.00')
+        ->assertSee('Total paid (USD)')
+        ->assertSee('Total payments (USD) · 2', false)
+        ->assertSee('USD 1,000.00')
+        ->assertSee('USD 500.00');
+});
+
 test('the amount received is recorded per date, only by the person who added the income', function () {
     [$workspace, $owner, $other] = calendarWorkspace();
     $income = incomeEntry($workspace->id, $owner->id, ['repeat' => 'daily', 'repeat_interval' => 2]);

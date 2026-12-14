@@ -517,7 +517,7 @@ For each subsidiary, collect before go-live:
 
 ## 14. Progress Tracker
 
-_Last reviewed: 14 December 2026. 446 automated tests pass._
+_Last reviewed: 14 December 2026. 447 automated tests pass._
 
 Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not started
 
@@ -591,6 +591,7 @@ Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not 
   - [x] Hours and time tracking removed from projects and project reports; HR timesheets kept (14 Dec 2026)
   - [x] Milestone report: AI look back and two-week plan, on screen and in the PDF (14 Dec 2026)
   - [x] Income calendar: income entries with amounts received per date, payment priorities, and what-to-pay suggestions; repeats every n days (14 Dec 2026)
+  - [x] Totals on the calendar PDF and print exports (14 Dec 2026)
   - [x] Sales: leads, opportunities, quotations with approval, sales orders, delivery from stock, invoice from what was delivered
     - [x] Quotations: list with search and status tabs, multi-line quotation form with live totals, quotation page, branded PDF, email to the customer
     - [x] Quotation actions: edit a draft, duplicate, cancel (withdraws a pending approval), delete (only quotations with no approval or order history), with buttons on the list and the quotation page
@@ -694,6 +695,7 @@ Found while reviewing the code on 22 November 2026, most valuable first.
 
 ## 18. Change log
 
+- **14 Dec 2026 — Totals on the calendar PDFs.** The month PDF (*PDF* button) opens with a totals table per currency: payments paid, still due and in total (with the count), income received, and, where there is income, the income expected and income received minus payments. The printed period (*Print*) opens with *Totals for this period* (income received, payments, difference per currency, shortfalls in red); the payments table ends with total paid, total still due and total payments; the income table ends with total expected and total received and how many dates have an amount recorded.
 - **14 Dec 2026 — Gold income programme on the calendar.** `php artisan calendar:add-gold-income {email}` adds the mine's recovery programme as repeating income owned by that person, in their current workspace: *Free gold smelt* every 2 days and *CIP Elution A (Tank 2)* every 10 days from 10 Dec 2026, and *CIP Elution B (Tanks 3, 4 & 5)* every 10 days from 15 Dec 2026 (the revised programme). No end date and no amounts; amounts are recorded on the day. `--from`, `--currency` and `--dry-run` are available; running it again skips entries already there.
 - **14 Dec 2026 — Income calendar that suggests what to pay.** The shared calendar has a third kind of entry, **Income** (green, *Add Income*): money expected on a date, with an optional expected amount and currency. On the day, whoever added it opens the entry and records the amount actually received (`calendar_events.received_amounts`, one amount per date, so a repeating income such as a smelt every two days keeps each day's figure). Payments now carry a priority (`pay_priority`: 1 inputs & consumables, 2 statutory, 3 other; default 3). Opening an income shows *What to pay*: money on hand (everything received less every payment marked paid, per currency, so whatever is not spent carries over), and the unpaid payments that are overdue or due before the next expected income (or the next 14 days if none is planned), in priority order and earliest due first, suggested until the money runs out; once one does not fit, it and everything after wait for the next income, so statutory is never paid ahead of inputs. Each suggestion has a *Paid* button for the person who added that payment. All income counts towards payments. The side panel lists the month's income, what has been received and the money on hand; the printed period has an income table. Repeats can now be every n days, weeks, months or years (`repeat_interval`), e.g. every 2 days or every 10 days. Logic in `App\Services\Calendar\IncomeAllocator`; new routes `task-calendar.events.received`, `.suggestions`, `.paid`. Run the migration on the server.
 - **14 Dec 2026 — Milestone PDF reads as a project report.** The PDF no longer says "AI insights" or credits Mzitshwa: the review section is headed "Project report" and the plan "Focus for the next two weeks", and the AI is told to write as the team and never mention AI. The screen card still says "AI insights" so staff know where the text came from.

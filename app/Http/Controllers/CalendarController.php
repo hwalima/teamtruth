@@ -365,15 +365,28 @@ class CalendarController extends Controller
         $payments = $events->filter(fn (CalendarEvent $event) => $event->isPayment());
         $income = $events->filter(fn (CalendarEvent $event) => $event->isIncome())->values();
         $incomeTotals = $income->groupBy(fn (CalendarEvent $event) => $event->currency ?: '')
-            ->map(fn ($group) => $group->sum(fn (CalendarEvent $event) => (float) $event->receivedOn($event->start_at)))
+            ->map(fn ($group) => [
+                'received' => $group->sum(fn (CalendarEvent $event) => (float) $event->receivedOn($event->start_at)),
+                'expected' => $group->sum(fn (CalendarEvent $event) => (float) $event->amount),
+                'recorded' => $group->filter(fn (CalendarEvent $event) => $event->receivedOn($event->start_at) !== null)->count(),
+                'count' => $group->count(),
+            ])
             ->sortKeys();
         $totals = $payments->groupBy(fn (CalendarEvent $event) => $event->currency ?: '')
             ->map(fn ($group) => [
                 'due' => $group->where('is_paid', false)->sum(fn ($event) => (float) $event->amount),
                 'paid' => $group->where('is_paid', true)->sum(fn ($event) => (float) $event->amount),
+                'total' => $group->sum(fn ($event) => (float) $event->amount),
                 'count' => $group->count(),
             ])
             ->sortKeys();
+
+        // Per currency: what came in against what this period's payments add up to.
+        $net = $totals->keys()->merge($incomeTotals->keys())->unique()->sort()
+            ->mapWithKeys(fn ($currency) => [$currency => [
+                'in' => $incomeTotals[$currency]['received'] ?? 0.0,
+                'out' => $totals[$currency]['total'] ?? 0.0,
+            ]]);
 
         return response()->view('calendar.print', [
             'workspace' => $workspace,
@@ -384,6 +397,7 @@ class CalendarController extends Controller
             'totals' => $totals,
             'income' => $income,
             'incomeTotals' => $incomeTotals,
+            'net' => $net,
             'printedBy' => $user->name,
         ]);
     }

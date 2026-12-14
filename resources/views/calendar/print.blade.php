@@ -18,6 +18,11 @@
         th { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: #6b7280; }
         td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
         tfoot td { font-weight: 700; border-top: 2px solid #1f2937; }
+        tfoot tr.sub td { font-weight: 600; color: #4b5563; border-top: 1px solid #e5e7eb; }
+        tfoot tr.sub + tr.sub td { border-top: 0; }
+        tfoot tr:not(.sub) td { border-top-width: 1px; }
+        tfoot tr:first-child td { border-top: 2px solid #1f2937; }
+        .neg { color: #b91c1c; }
         .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: middle; }
         .tag { display: inline-block; font-size: 10px; padding: 1px 6px; border-radius: 999px; border: 1px solid #d1d5db; color: #374151; margin-left: 4px; }
         .tag.paid { border-color: #10b981; color: #047857; }
@@ -43,6 +48,26 @@
 
     <h1>{{ $workspace->name }} · Calendar</h1>
     <div class="muted">{{ $from->format('l j F Y') }} to {{ $to->format('l j F Y') }} · printed {{ now(\App\Models\CalendarEvent::TIMEZONE)->format('j M Y H:i') }} by {{ $printedBy }}</div>
+
+    @if ($net->isNotEmpty())
+        <h2>Totals for this period</h2>
+        <table>
+            <thead>
+                <tr><th>Currency</th><th class="num">Income received</th><th class="num">Payments</th><th class="num">Difference</th></tr>
+            </thead>
+            <tbody>
+                @foreach ($net as $currency => $row)
+                    @php($diff = $row['in'] - $row['out'])
+                    <tr>
+                        <td>{{ $currency !== '' ? $currency : '—' }}</td>
+                        <td class="num">{{ trim($currency.' '.number_format($row['in'], 2)) }}</td>
+                        <td class="num">{{ trim($currency.' '.number_format($row['out'], 2)) }}</td>
+                        <td class="num {{ $diff < 0 ? 'neg' : '' }}">{{ ($diff < 0 ? '− ' : '').trim($currency.' '.number_format(abs($diff), 2)) }}</td>
+                    </tr>
+                @endforeach
+            </tbody>
+        </table>
+    @endif
 
     <h2>Amounts due in this period</h2>
     @if ($totals->isEmpty())
@@ -77,7 +102,10 @@
             </tbody>
             <tfoot>
                 @foreach ($totals as $currency => $total)
-                    <tr><td colspan="4">Total still due{{ $currency !== '' ? ' ('.$currency.')' : '' }}</td><td class="num">{{ trim($currency.' '.number_format($total['due'], 2)) }}</td></tr>
+                    @php($in = $currency !== '' ? ' ('.$currency.')' : '')
+                    <tr class="sub"><td colspan="4">Total paid{{ $in }}</td><td class="num">{{ trim($currency.' '.number_format($total['paid'], 2)) }}</td></tr>
+                    <tr class="sub"><td colspan="4">Total still due{{ $in }}</td><td class="num">{{ trim($currency.' '.number_format($total['due'], 2)) }}</td></tr>
+                    <tr><td colspan="4">Total payments{{ $in }} · {{ $total['count'] }}</td><td class="num">{{ trim($currency.' '.number_format($total['total'], 2)) }}</td></tr>
                 @endforeach
             </tfoot>
         </table>
@@ -102,7 +130,7 @@
             </tbody>
             <tfoot>
                 @foreach ($incomeTotals as $currency => $total)
-                    <tr><td colspan="3">Total received{{ $currency !== '' ? ' ('.$currency.')' : '' }}</td><td class="num">{{ trim($currency.' '.number_format($total, 2)) }}</td></tr>
+                    <tr><td colspan="2">Total{{ $currency !== '' ? ' ('.$currency.')' : '' }} · {{ $total['recorded'] }} of {{ $total['count'] }} recorded</td><td class="num">{{ $total['expected'] > 0 ? trim($currency.' '.number_format($total['expected'], 2)) : '' }}</td><td class="num">{{ trim($currency.' '.number_format($total['received'], 2)) }}</td></tr>
                 @endforeach
             </tfoot>
         </table>

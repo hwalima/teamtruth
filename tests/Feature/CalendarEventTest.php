@@ -141,6 +141,10 @@ test('the printed period lists the amounts still due per currency', function () 
         ->assertSee('USD 1,250.50')
         ->assertSee('ZWG 300.00')
         ->assertSee('USD 999.00 already paid')
+        ->assertSee('Totals for this period')
+        ->assertSee('Total payments (USD) · 3')
+        ->assertSee('USD 2,249.50')
+        ->assertSee('− USD 2,249.50', false)
         ->assertSee('Sample meeting')
         ->assertDontSee('Sample next month');
 });
