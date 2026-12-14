@@ -117,6 +117,12 @@ export default function ProductShow({ product, stock, movements, vendorPrices, c
                         <Detail label="Unit" value={product.unit ? `${product.unit.name} (${product.unit.abbreviation})` : null} />
                         <Detail label="Type" value={product.type_label} />
                         <Detail label="Average cost" value={money(product.cost_price)} />
+                        {product.type !== 'service' && (
+                            <Detail
+                                label="Reorder level"
+                                value={product.reorder_level ? `${quantity(product.reorder_level)}${Number(total) <= Number(product.reorder_level) ? ' · low stock' : ''}` : 'Not watched'}
+                            />
+                        )}
                         <Detail
                             label="Stock value"
                             value={product.type === 'service' ? '—' : money(String(Math.round(total * Number(product.cost_price ?? 0) * 100) / 100))}

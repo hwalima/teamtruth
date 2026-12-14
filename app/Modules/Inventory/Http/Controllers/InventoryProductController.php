@@ -12,6 +12,7 @@ use App\Modules\Inventory\Models\InventoryCategory;
 use App\Modules\Inventory\Models\InventoryProduct;
 use App\Modules\Inventory\Models\InventoryUnit;
 use App\Modules\Inventory\Models\StockMoveLine;
+use App\Modules\Inventory\Services\LowStockService;
 use App\Modules\Inventory\Services\StockValuationService;
 use App\Modules\Purchase\Models\PurchaseVendorPriceList;
 use Illuminate\Database\Eloquent\Builder;
@@ -55,6 +56,7 @@ class InventoryProductController extends Controller
             'counts' => [
                 'all' => InventoryProduct::query()->count(),
                 'active' => InventoryProduct::query()->where('is_active', true)->count(),
+                'low' => app(LowStockService::class)->count($company),
             ],
             'canManage' => $this->can($company, 'erp.inventory.products.manage'),
         ]);
@@ -149,7 +151,7 @@ class InventoryProductController extends Controller
         return Inertia::render('Erp/Inventory/Products/Form', [
             ...$this->formOptions(),
             'product' => [
-                ...$product->only(['id', 'sku', 'barcode', 'name', 'description', 'category_id', 'unit_id', 'type', 'costing_method', 'tracking', 'is_active', 'internal_reference', 'sale_price', 'cost_price']),
+                ...$product->only(['id', 'sku', 'barcode', 'name', 'description', 'category_id', 'unit_id', 'type', 'costing_method', 'tracking', 'is_active', 'internal_reference', 'sale_price', 'cost_price', 'reorder_level']),
                 'sold_by_length' => (bool) ($product->metadata['sold_by_length'] ?? false),
                 'colours' => implode(', ', $product->metadata['colours'] ?? []),
                 'image_url' => $this->imageUrl($product),
@@ -274,6 +276,7 @@ class InventoryProductController extends Controller
             'category_id' => $request->integer('category_id') ?: null,
             'type' => in_array($request->input('type'), array_keys(self::TYPES), true) ? $request->input('type') : '',
             'status' => in_array($request->input('status'), ['active', 'inactive'], true) ? $request->input('status') : '',
+            'stock' => $request->input('stock') === 'low' ? 'low' : '',
         ];
     }
 
@@ -287,7 +290,9 @@ class InventoryProductController extends Controller
             })
             ->when($filters['category_id'], fn (Builder $query, $id) => $query->where('category_id', $id))
             ->when($filters['type'] !== '', fn (Builder $query) => $query->where('type', $filters['type']))
-            ->when($filters['status'] !== '', fn (Builder $query) => $query->where('is_active', $filters['status'] === 'active'));
+            ->when($filters['status'] !== '', fn (Builder $query) => $query->where('is_active', $filters['status'] === 'active'))
+            ->when($filters['stock'] === 'low', fn (Builder $query) => $query->where('is_active', true)->where('type', '!=', 'service')
+                ->whereNotNull('reorder_level')->whereRaw('('.LowStockService::ON_HAND_SQL.') <= inventory_products.reorder_level'));
     }
 
     /** @return array<int, string> product id => quantity in internal locations */
@@ -359,6 +364,7 @@ class InventoryProductController extends Controller
             'tracking' => ['required', Rule::in(['none', 'lot', 'serial'])],
             'sale_price' => ['nullable', 'numeric', 'min:0', 'max:9999999999999'],
             'cost_price' => ['nullable', 'numeric', 'min:0', 'max:9999999999999'],
+            'reorder_level' => ['nullable', 'numeric', 'min:0', 'max:9999999999999'],
             'is_active' => ['sometimes', 'boolean'],
             'image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,gif,webp', 'max:4096'],
             'remove_image' => ['sometimes', 'boolean'],
@@ -415,6 +421,7 @@ class InventoryProductController extends Controller
             'is_active' => $product->is_active,
             'sale_price' => $product->sale_price,
             'cost_price' => $product->cost_price,
+            'reorder_level' => $product->reorder_level,
             'category' => $product->category?->only(['id', 'name']),
             'unit' => $product->unit?->only(['id', 'name', 'abbreviation']),
             'image_url' => $this->imageUrl($product),

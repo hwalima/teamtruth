@@ -17,7 +17,9 @@ use App\Modules\Hrm\Models\Employee;
 use App\Modules\Hrm\Models\LeaveBalance;
 use App\Modules\Hrm\Models\LeaveRequest;
 use App\Modules\Hrm\Services\AttendanceService;
+use App\Modules\Inventory\Models\InventoryProduct;
 use App\Modules\Inventory\Models\StockMove;
+use App\Modules\Inventory\Services\LowStockService;
 use App\Modules\Inventory\Services\StockValuationService;
 use App\Modules\Invoicing\Enums\InvoiceStatus;
 use App\Modules\Invoicing\Models\Invoice;
@@ -107,6 +109,12 @@ class ErpHomeService
             $waiting = StockMove::query()->where('company_id', $company->id)->where('valuation_status', 'pending')->count();
             $hint = $waiting > 0 ? "{$waiting} ".($waiting === 1 ? 'move' : 'moves').' waiting to post to the books' : 'At average cost';
             $tiles[] = $this->tile('stock-value', $group, 'Stock value', $this->money([$currency => app(StockValuationService::class)->totalValue($company)]), $hint, route('erp.inventory.valuation'), $waiting > 0);
+        }
+        if ($allows('erp.inventory.view')) {
+            $low = app(LowStockService::class)->count($company);
+            $watched = InventoryProduct::query()->where('company_id', $company->id)->where('is_active', true)->where('type', '!=', 'service')->whereNotNull('reorder_level')->count();
+            $hint = $watched === 0 ? 'Set a reorder level on a product to watch it' : "Out of {$watched} ".($watched === 1 ? 'product' : 'products').' with a reorder level';
+            $tiles[] = $this->tile('low-stock', 'Procurement & Stores', 'Low stock', (string) $low, $hint, route('erp.inventory.products.index', ['stock' => 'low']), $low > 0);
         }
 
         // Finance

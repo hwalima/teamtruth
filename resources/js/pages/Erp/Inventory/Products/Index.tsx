@@ -17,13 +17,14 @@ export type ProductItem = {
     is_active: boolean;
     sale_price: string | null;
     cost_price: string | null;
+    reorder_level?: string | null;
     category: { id: number; name: string } | null;
     unit: { id: number; name: string; abbreviation: string } | null;
     image_url: string | null;
     on_hand?: string;
 };
 
-type Filters = { search: string; category_id: number | null; type: string; status: string };
+type Filters = { search: string; category_id: number | null; type: string; status: string; stock: string };
 
 type Props = {
     company: { code: string; name: string };
@@ -31,7 +32,7 @@ type Props = {
     filters: Filters;
     categories: { value: number; label: string }[];
     types: Options;
-    counts: { all: number; active: number };
+    counts: { all: number; active: number; low: number };
     canManage: boolean;
 };
 
@@ -73,6 +74,7 @@ export default function ProductsIndex({ company, products, filters, categories, 
         category_id: filters.category_id ? String(filters.category_id) : '',
         type: filters.type,
         status: filters.status,
+        stock: filters.stock,
     });
     const { askDelete, deleteDialog } = useConfirmDelete();
     const params = Object.fromEntries(Object.entries(form).filter(([, value]) => value !== ''));
@@ -110,7 +112,7 @@ export default function ProductsIndex({ company, products, filters, categories, 
             }
         >
             <Card>
-                <form onSubmit={apply} className="grid gap-3 md:grid-cols-[2fr_1.4fr_1fr_1fr_auto]">
+                <form onSubmit={apply} className="grid gap-3 md:grid-cols-[2fr_1.4fr_1fr_1fr_1fr_auto]">
                     <div className="relative">
                         <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
                         <input
@@ -141,6 +143,10 @@ export default function ProductsIndex({ company, products, filters, categories, 
                         <option value="active">Active</option>
                         <option value="inactive">Inactive</option>
                     </select>
+                    <select value={form.stock} onChange={(e) => set('stock', e.target.value)} className={inputClass} aria-label="Stock">
+                        <option value="">Any stock level</option>
+                        <option value="low">Low stock{counts.low > 0 ? ` (${counts.low})` : ''}</option>
+                    </select>
                     <div className="flex gap-2">
                         <button type="submit" className={primaryButton}>
                             Search
@@ -151,7 +157,7 @@ export default function ProductsIndex({ company, products, filters, categories, 
                                 className={secondaryButton}
                                 title="Clear filters"
                                 onClick={() => {
-                                    const cleared = { search: '', category_id: '', type: '', status: '' };
+                                    const cleared = { search: '', category_id: '', type: '', status: '', stock: '' };
                                     setForm(cleared);
                                     apply(undefined, cleared);
                                 }}
@@ -207,6 +213,11 @@ export default function ProductsIndex({ company, products, filters, categories, 
                                                 <>
                                                     <span className={Number(product.on_hand) > 0 ? 'font-medium' : 'text-muted-foreground'}>{quantity(product.on_hand)}</span>{' '}
                                                     <span className="text-muted-foreground text-xs">{product.unit?.abbreviation}</span>
+                                                    {product.is_active && product.reorder_level !== null && product.reorder_level !== undefined && Number(product.on_hand ?? 0) <= Number(product.reorder_level) && (
+                                                        <div className="text-xs font-medium text-amber-700 dark:text-amber-400" title={`Reorder level ${quantity(product.reorder_level)}`}>
+                                                            Low · reorder at {quantity(product.reorder_level)}
+                                                        </div>
+                                                    )}
                                                 </>
                                             )}
                                         </td>

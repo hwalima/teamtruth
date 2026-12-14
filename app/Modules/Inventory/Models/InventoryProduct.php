@@ -25,6 +25,7 @@ class InventoryProduct extends Model
         'internal_reference',
         'sale_price',
         'cost_price',
+        'reorder_level',
         'image_path',
         'metadata',
     ];
@@ -35,6 +36,7 @@ class InventoryProduct extends Model
             'is_active' => 'boolean',
             'sale_price' => 'decimal:4',
             'cost_price' => 'decimal:4',
+            'reorder_level' => 'decimal:4',
             'metadata' => 'array',
         ];
     }

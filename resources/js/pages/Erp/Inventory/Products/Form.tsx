@@ -19,6 +19,7 @@ type Product = {
     internal_reference: string | null;
     sale_price: string | null;
     cost_price: string | null;
+    reorder_level: string | null;
     image_url: string | null;
     sold_by_length: boolean;
     colours: string;
@@ -49,6 +50,7 @@ export default function ProductForm({ product, categories, units, types, hasStoc
         tracking: product?.tracking ?? 'none',
         sale_price: product?.sale_price ?? '',
         cost_price: product?.cost_price ?? '',
+        reorder_level: product?.reorder_level ?? '',
         is_active: product?.is_active ?? true,
         sold_by_length: product?.sold_by_length ?? false,
         colours: product?.colours ?? '',
@@ -252,6 +254,23 @@ export default function ProductForm({ product, categories, units, types, hasStoc
                             </Field>
                         </div>
                     </Card>
+
+                    {form.data.type !== 'service' && (
+                        <Card title="Stock">
+                            <Field label="Reorder level" error={form.errors.reorder_level}>
+                                <TextInput
+                                    type="number"
+                                    min="0"
+                                    step="any"
+                                    value={form.data.reorder_level}
+                                    onChange={(v) => form.setData('reorder_level', v)}
+                                />
+                                <span className="text-muted-foreground mt-1 block text-xs">
+                                    At or below this quantity on hand the product shows as low stock on the dashboard. Leave empty to not watch it.
+                                </span>
+                            </Field>
+                        </Card>
+                    )}
 
                     <Card title="Selling options">
                         <div className="grid gap-4">
