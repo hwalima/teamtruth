@@ -1,8 +1,10 @@
 import { DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { useTranslation } from 'react-i18next';
-import { Calendar, CheckSquare, Clock, Flag, Layers, FileText, Link, Copy, FolderOpen, TrendingUp, Video, Banknote, Bell, Pencil, Repeat, Trash2, User } from 'lucide-react';
+import { Calendar, CheckSquare, Clock, Flag, Layers, FileText, Link, Copy, FolderOpen, TrendingUp, Video, Banknote, Bell, Pencil, Repeat, Trash2, User, ListOrdered } from 'lucide-react';
 import { toast } from '@/components/custom-toast';
+import { usePage } from '@inertiajs/react';
+import IncomePanel from './IncomePanel';
 
 interface CalendarEventViewProps {
     event: any;
@@ -22,6 +24,7 @@ const reminderLabel = (minutes: number | null | undefined) => {
 
 export default function CalendarEventView({ event, onEdit, onDelete }: CalendarEventViewProps) {
     const { t } = useTranslation();
+    const { payPriorities = {} } = usePage().props as any;
 
     const getTypeConfig = (type: string) => {
         switch (type) {
@@ -29,6 +32,9 @@ export default function CalendarEventView({ event, onEdit, onDelete }: CalendarE
             case 'meeting': return { bg: 'bg-blue-500', light: 'bg-blue-50 dark:bg-blue-950/30', text: 'text-blue-700 dark:text-blue-300', label: 'Zoom Meeting', icon: Video };
             case 'google_meeting': return { bg: 'bg-emerald-500', light: 'bg-emerald-50 dark:bg-emerald-950/30', text: 'text-emerald-700 dark:text-emerald-300', label: 'Google Meet', icon: Video };
             case 'calendar_event':
+                if (event.kind === 'income') {
+                    return { bg: 'bg-emerald-600', light: 'bg-emerald-50 dark:bg-emerald-950/30', text: 'text-emerald-700 dark:text-emerald-300', label: 'Income', icon: TrendingUp };
+                }
                 return event.kind === 'payment'
                     ? { bg: 'bg-amber-500', light: 'bg-amber-50 dark:bg-amber-950/30', text: 'text-amber-700 dark:text-amber-300', label: 'Payment reminder', icon: Banknote }
                     : { bg: 'bg-violet-500', light: 'bg-violet-50 dark:bg-violet-950/30', text: 'text-violet-700 dark:text-violet-300', label: 'Calendar Event', icon: Calendar };
@@ -176,7 +182,7 @@ export default function CalendarEventView({ event, onEdit, onDelete }: CalendarE
                         <div className="flex items-center gap-2.5 p-2.5 rounded-lg bg-gray-50 dark:bg-gray-900">
                             <Clock className="w-4 h-4 text-gray-400 shrink-0" />
                             <div>
-                                <p className="text-[10px] text-gray-500 uppercase tracking-wider font-medium">{t(event.kind === 'payment' ? 'Due' : 'Starts')}</p>
+                                <p className="text-[10px] text-gray-500 uppercase tracking-wider font-medium">{t(event.kind === 'payment' ? 'Due' : event.kind === 'income' ? 'Expected on' : 'Starts')}</p>
                                 <p className="text-sm font-medium text-gray-900 dark:text-gray-100">
                                     {new Date(event.start).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
                                 </p>
@@ -194,6 +200,30 @@ export default function CalendarEventView({ event, onEdit, onDelete }: CalendarE
                                     <span className={`ml-2 rounded-full px-2 py-0.5 text-[10px] font-medium ${event.is_paid ? 'bg-green-100 text-green-700 dark:bg-green-950/40 dark:text-green-300' : 'bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300'}`}>
                                         {event.is_paid ? t('Paid') : t('Due')}
                                     </span>
+                                </p>
+                            </div>
+                        </div>
+                    )}
+
+                    {isCalendarEvent && event.kind === 'payment' && event.pay_priority && (
+                        <div className="flex items-center gap-2.5 p-2.5 rounded-lg bg-gray-50 dark:bg-gray-900">
+                            <ListOrdered className="w-4 h-4 text-gray-400 shrink-0" />
+                            <div className="min-w-0">
+                                <p className="text-[10px] text-gray-500 uppercase tracking-wider font-medium">{t('Priority')}</p>
+                                <p className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate">
+                                    {event.pay_priority}. {t(payPriorities[event.pay_priority] ?? 'Other')}
+                                </p>
+                            </div>
+                        </div>
+                    )}
+
+                    {isCalendarEvent && event.kind === 'income' && event.amount !== null && event.amount !== undefined && (
+                        <div className="flex items-center gap-2.5 p-2.5 rounded-lg bg-gray-50 dark:bg-gray-900">
+                            <Banknote className="w-4 h-4 text-gray-400 shrink-0" />
+                            <div>
+                                <p className="text-[10px] text-gray-500 uppercase tracking-wider font-medium">{t('Expected')}</p>
+                                <p className="text-sm font-semibold tabular-nums text-gray-900 dark:text-gray-100">
+                                    {[event.currency, Number(event.amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })].filter(Boolean).join(' ')}
                                 </p>
                             </div>
                         </div>
@@ -241,6 +271,10 @@ export default function CalendarEventView({ event, onEdit, onDelete }: CalendarE
                         </div>
                     )}
                 </div>
+
+                {isCalendarEvent && event.kind === 'income' && event.event_id && event.occurrence_date && (
+                    <IncomePanel key={`${event.event_id}-${event.occurrence_date}`} event={event} />
+                )}
 
                 {/* Progress Bar */}
                 {isTask && event.progress !== undefined && (

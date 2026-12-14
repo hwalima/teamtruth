@@ -56,23 +56,6 @@ test('workspace members can add shared calendar events', function () {
     ]);
 });
 
-function calendarWorkspace(): array
-{
-    $plan = Plan::create(['name' => 'Calendar Plan', 'price' => 10, 'duration' => 'monthly', 'is_default' => true, 'is_plan_enable' => true]);
-    $owner = User::factory()->create(['type' => 'company', 'plan_id' => $plan->id, 'plan_is_active' => 1]);
-    $workspace = Workspace::create(['name' => 'Sample calendar workspace', 'slug' => 'sample-calendar-workspace', 'owner_id' => $owner->id]);
-
-    $members = [];
-    foreach (['first', 'second'] as $key) {
-        $member = User::factory()->create();
-        WorkspaceMember::create(['workspace_id' => $workspace->id, 'user_id' => $member->id, 'role' => 'member', 'status' => 'active']);
-        $member->update(['current_workspace_id' => $workspace->id]);
-        $members[$key] = $member->refresh();
-    }
-
-    return [$workspace, $members['first'], $members['second']];
-}
-
 test('anyone in the workspace can open the calendar and add a payment reminder', function () {
     [$workspace, $member] = calendarWorkspace();
 

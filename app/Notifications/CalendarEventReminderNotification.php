@@ -27,12 +27,12 @@ class CalendarEventReminderNotification extends Notification
     {
         $event = $this->event;
         $mail = (new MailMessage)
-            ->subject(($event->isPayment() ? 'Payment reminder: ' : 'Reminder: ').$event->title)
+            ->subject(($event->isPayment() ? 'Payment reminder: ' : ($event->isIncome() ? 'Income expected: ' : 'Reminder: ')).$event->title)
             ->greeting('Hello '.($notifiable->name ?? '').',')
             ->line($this->summary());
 
-        if ($event->isPayment() && $event->amount !== null) {
-            $mail->line('Amount: '.$this->amount());
+        if (($event->isPayment() || $event->isIncome()) && $event->amount !== null) {
+            $mail->line(($event->isIncome() ? 'Expected: ' : 'Amount: ').$this->amount());
         }
         if ($event->repeatLabel()) {
             $mail->line('Repeats: '.$event->repeatLabel().'.');
@@ -50,8 +50,8 @@ class CalendarEventReminderNotification extends Notification
         $event = $this->event;
 
         return [
-            'type' => $event->isPayment() ? 'calendar_payment_reminder' : 'calendar_event_reminder',
-            'title' => $event->isPayment() ? 'Payment reminder' : 'Event reminder',
+            'type' => $event->isPayment() ? 'calendar_payment_reminder' : ($event->isIncome() ? 'calendar_income_reminder' : 'calendar_event_reminder'),
+            'title' => $event->isPayment() ? 'Payment reminder' : ($event->isIncome() ? 'Income expected' : 'Event reminder'),
             'content' => $this->summary().($event->isPayment() && $event->amount !== null ? ' Amount: '.$this->amount().'.' : ''),
             'calendar_event_id' => $event->id,
             'link' => '/task-calendar',
@@ -62,6 +62,10 @@ class CalendarEventReminderNotification extends Notification
     {
         $event = $this->event;
         $when = $event->start_at->format('l j F Y, H:i');
+
+        if ($event->isIncome()) {
+            return "\"{$event->title}\" is expected on {$when}. Record the amount received on the calendar to see what to pay.";
+        }
 
         return $event->isPayment()
             ? "\"{$event->title}\" is due on {$when}."

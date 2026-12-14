@@ -8,8 +8,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 
 /**
- * An event on the shared projects calendar: a plain event, or a payment
- * reminder with an amount due. Anyone in the workspace can see them; only
+ * An event on the shared projects calendar: a plain event, a payment reminder
+ * with an amount due, or an income entry (money expected, and what was
+ * actually received). Anyone in the workspace can see them; only
  * the person who added one (or a super admin) can change or delete it.
  */
 class CalendarEvent extends Model
@@ -17,6 +18,14 @@ class CalendarEvent extends Model
     public const KIND_EVENT = 'event';
 
     public const KIND_PAYMENT = 'payment';
+
+    /** Money expected on a date; the amount actually received is recorded per date. */
+    public const KIND_INCOME = 'income';
+
+    /** Payment priorities, paid in this order when income comes in. */
+    public const PRIORITIES = [1 => 'Inputs & consumables', 2 => 'Statutory', 3 => 'Other'];
+
+    public const DEFAULT_PRIORITY = 3;
 
     /** Colours offered in the form; any other #rrggbb colour is also accepted. */
     public const COLOURS = ['#8b5cf6', '#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#ec4899', '#14b8a6', '#64748b'];
@@ -51,8 +60,11 @@ class CalendarEvent extends Model
         'remind_minutes',
         'reminded_at',
         'repeat',
+        'repeat_interval',
         'repeat_until',
         'paid_dates',
+        'received_amounts',
+        'pay_priority',
         'reminded_for',
     ];
 
@@ -63,6 +75,9 @@ class CalendarEvent extends Model
         'reminded_for' => 'datetime',
         'repeat_until' => 'date',
         'paid_dates' => 'array',
+        'received_amounts' => 'array',
+        'pay_priority' => 'integer',
+        'repeat_interval' => 'integer',
         'amount' => 'decimal:2',
         'is_paid' => 'boolean',
         'remind_minutes' => 'integer',
@@ -88,6 +103,42 @@ class CalendarEvent extends Model
         return $this->kind === self::KIND_PAYMENT;
     }
 
+    public function isIncome(): bool
+    {
+        return $this->kind === self::KIND_INCOME;
+    }
+
+    /** The amount received on one date of an income entry, or null if nothing is recorded yet. */
+    public function receivedOn(CarbonInterface|string $date): ?float
+    {
+        $key = is_string($date) ? $date : $date->toDateString();
+        $amounts = $this->received_amounts ?? [];
+
+        return array_key_exists($key, $amounts) ? (float) $amounts[$key] : null;
+    }
+
+    /** Records (or, with null, clears) the amount received on one date of an income entry. */
+    public function setReceivedOn(string $date, ?float $amount): void
+    {
+        $amounts = $this->received_amounts ?? [];
+        unset($amounts[$date]);
+        if ($amount !== null) {
+            $amounts[$date] = round($amount, 2);
+        }
+        ksort($amounts);
+        $this->received_amounts = $amounts ?: null;
+    }
+
+    public function priority(): int
+    {
+        return isset(self::PRIORITIES[$this->pay_priority ?? 0]) ? (int) $this->pay_priority : self::DEFAULT_PRIORITY;
+    }
+
+    public function interval(): int
+    {
+        return max(1, (int) ($this->repeat_interval ?: 1));
+    }
+
     public function canBeChangedBy(User $user): bool
     {
         return (int) $this->user_id === (int) $user->id || $user->isSuperAdmin();
@@ -102,12 +153,13 @@ class CalendarEvent extends Model
     public function nthStart(int $n): Carbon
     {
         $start = $this->start_at->copy();
+        $steps = $n * $this->interval();
 
         return match ($this->repeat) {
-            'daily' => $start->addDays($n),
-            'weekly' => $start->addWeeks($n),
-            'monthly' => $start->addMonthsNoOverflow($n),
-            'yearly' => $start->addYearsNoOverflow($n),
+            'daily' => $start->addDays($steps),
+            'weekly' => $start->addWeeks($steps),
+            'monthly' => $start->addMonthsNoOverflow($steps),
+            'yearly' => $start->addYearsNoOverflow($steps),
             default => $start,
         };
     }
@@ -135,7 +187,7 @@ class CalendarEvent extends Model
                 'weekly' => $gap / 7,
                 'monthly' => $gap / 31,
                 default => $gap / 366,
-            }) - 1);
+            } / $this->interval()) - 1);
         }
 
         $starts = [];
@@ -200,11 +252,19 @@ class CalendarEvent extends Model
             return null;
         }
 
-        return self::REPEATS[$this->repeat].($this->repeat_until ? ' until '.$this->repeat_until->format('j M Y') : '');
+        $every = $this->interval() > 1
+            ? 'Every '.$this->interval().' '.['daily' => 'days', 'weekly' => 'weeks', 'monthly' => 'months', 'yearly' => 'years'][$this->repeat]
+            : self::REPEATS[$this->repeat];
+
+        return $every.($this->repeat_until ? ' until '.$this->repeat_until->format('j M Y') : '');
     }
 
     public function displayColour(): string
     {
-        return $this->color ?: ($this->isPayment() ? '#f59e0b' : '#8b5cf6');
+        return $this->color ?: match ($this->kind) {
+            self::KIND_PAYMENT => '#f59e0b',
+            self::KIND_INCOME => '#059669',
+            default => '#8b5cf6',
+        };
     }
 }

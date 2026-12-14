@@ -2262,6 +2262,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('task-calendar/events', [CalendarController::class, 'storeEvent'])->name('task-calendar.events.store');
         Route::put('task-calendar/events/{event}', [CalendarController::class, 'updateEvent'])->name('task-calendar.events.update');
         Route::delete('task-calendar/events/{event}', [CalendarController::class, 'destroyEvent'])->name('task-calendar.events.destroy');
+        Route::post('task-calendar/events/{event}/received', [CalendarController::class, 'recordReceived'])->name('task-calendar.events.received');
+        Route::get('task-calendar/events/{event}/suggestions', [CalendarController::class, 'incomeSuggestions'])->name('task-calendar.events.suggestions');
+        Route::post('task-calendar/events/{event}/paid', [CalendarController::class, 'markPaid'])->name('task-calendar.events.paid');
 
         // Contract Types routes
         Route::get('contract-types', [ContractTypeController::class, 'index'])->middleware('permission:contract_type_view_any')->name('contract-types.index');

@@ -9,7 +9,22 @@ import { Textarea } from '@/components/ui/textarea';
 import GoogleMeetingModal from '@/pages/google-meetings/GoogleMeetingModal';
 import { router, useForm, usePage } from '@inertiajs/react';
 import jsPDF from 'jspdf';
-import { Banknote, Calendar as CalendarIcon, CalendarDays, Check, ChevronLeft, ChevronRight, Clock, Download, Plus, Printer, Repeat, Sparkles, Video } from 'lucide-react';
+import {
+    Banknote,
+    Calendar as CalendarIcon,
+    CalendarDays,
+    Check,
+    ChevronLeft,
+    ChevronRight,
+    Clock,
+    Download,
+    Plus,
+    Printer,
+    Repeat,
+    Sparkles,
+    TrendingUp,
+    Video,
+} from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { route } from 'ziggy-js';
@@ -41,7 +56,10 @@ interface CalendarEvent {
     start_url?: string;
     // Shared calendar events and payment reminders
     event_id?: number;
-    kind?: 'event' | 'payment';
+    kind?: EntryKind;
+    pay_priority?: number | null;
+    received?: number | null;
+    repeat_interval?: number;
     color?: string;
     custom_color?: string | null;
     amount?: string | null;
@@ -59,7 +77,8 @@ interface CalendarEvent {
 }
 
 type ViewMode = 'month' | 'week' | 'day' | 'agenda';
-type Category = 'task' | 'meeting' | 'event' | 'payment';
+type Category = 'task' | 'meeting' | 'event' | 'payment' | 'income';
+type EntryKind = 'event' | 'payment' | 'income';
 
 const VIEWS: { key: ViewMode; label: string }[] = [
     { key: 'month', label: 'Month' },
@@ -73,7 +92,15 @@ const CATEGORIES: { key: Category; label: string; colour: string }[] = [
     { key: 'meeting', label: 'Meetings', colour: '#3b82f6' },
     { key: 'event', label: 'Events', colour: '#8b5cf6' },
     { key: 'payment', label: 'Payments', colour: '#f97316' },
+    { key: 'income', label: 'Income', colour: '#059669' },
 ];
+
+const REPEAT_UNITS: Record<string, string> = { daily: 'days', weekly: 'weeks', monthly: 'months', yearly: 'years' };
+
+const hasReceived = (event: CalendarEvent) => event.received !== null && event.received !== undefined;
+
+/** What an income entry shows: the amount received, or else the amount expected. */
+const incomeAmount = (event: CalendarEvent) => (hasReceived(event) ? event.received : event.amount);
 
 const REMINDER_OPTIONS: { value: string; label: string }[] = [
     { value: 'none', label: 'No reminder' },
@@ -99,7 +126,7 @@ const HOUR_HEIGHT = 56;
 const categoryOf = (event: CalendarEvent): Category => {
     if (event.type === 'task') return 'task';
     if (event.type === 'meeting' || event.type === 'google_meeting') return 'meeting';
-    return event.kind === 'payment' ? 'payment' : 'event';
+    return event.kind === 'payment' ? 'payment' : event.kind === 'income' ? 'income' : 'event';
 };
 
 /** One colour per entry: the colour chosen for a shared event, otherwise its kind's colour. */
@@ -135,6 +162,8 @@ export default function CalendarIndex() {
         members = [],
         eventColours = [],
         defaultCurrency = 'USD',
+        payPriorities = {},
+        incomeBalances = {},
     } = usePage().props as any;
 
     const [selectedEvent, setSelectedEvent] = useState<CalendarEvent | null>(null);
@@ -153,7 +182,9 @@ export default function CalendarIndex() {
     const timeGridRef = useRef<HTMLDivElement>(null);
 
     const blankEvent = {
-        kind: 'event' as 'event' | 'payment',
+        kind: 'event' as EntryKind,
+        pay_priority: '3',
+        repeat_interval: '1',
         title: '',
         description: '',
         start_at: '',
@@ -214,7 +245,7 @@ export default function CalendarIndex() {
     const monthEvents = useMemo(() => filteredEvents.filter(inMonth), [filteredEvents, inMonth]);
 
     const counts = useMemo(() => {
-        const result: Record<Category, number> = { task: 0, meeting: 0, event: 0, payment: 0 };
+        const result: Record<Category, number> = { task: 0, meeting: 0, event: 0, payment: 0, income: 0 };
         allEvents.filter(inMonth).forEach((event) => result[categoryOf(event)]++);
         return result;
     }, [allEvents, inMonth]);
@@ -242,6 +273,28 @@ export default function CalendarIndex() {
         return Object.entries(totals);
     }, [monthPayments]);
     const unpaidCount = monthPayments.filter((event) => !event.is_paid).length;
+
+    // Income expected in the month, and what has come in per currency.
+    const monthIncome = useMemo(
+        () =>
+            allEvents
+                .filter((event) => categoryOf(event) === 'income')
+                .filter((event) => {
+                    const start = new Date(event.start);
+                    return start.getFullYear() === year && start.getMonth() === month;
+                })
+                .sort((a, b) => new Date(a.start).getTime() - new Date(b.start).getTime()),
+        [allEvents, year, month],
+    );
+    const receivedTotals = useMemo(() => {
+        const totals: Record<string, number> = {};
+        monthIncome.filter(hasReceived).forEach((event) => {
+            const currency = event.currency || (defaultCurrency as string);
+            totals[currency] = (totals[currency] ?? 0) + Number(event.received);
+        });
+        return Object.entries(totals);
+    }, [monthIncome, defaultCurrency]);
+    const balances = Object.entries(incomeBalances as Record<string, { received: number; paid: number; on_hand: number }>);
 
     const upcoming = useMemo(() => {
         const now = new Date();
@@ -304,7 +357,7 @@ export default function CalendarIndex() {
         return localDate.toISOString().slice(0, 16);
     };
 
-    const openCreateModal = (kind: 'event' | 'payment' = 'event', on?: Date) => {
+    const openCreateModal = (kind: EntryKind = 'event', on?: Date) => {
         const start = new Date(on ?? selectedDate ?? currentDate);
         start.setHours(9, 0, 0, 0);
         const end = new Date(start);
@@ -315,7 +368,7 @@ export default function CalendarIndex() {
             ...blankEvent,
             kind,
             start_at: toDateTimeInputValue(start),
-            end_at: toDateTimeInputValue(kind === 'payment' ? start : end),
+            end_at: toDateTimeInputValue(kind === 'event' ? end : start),
             remind_minutes: kind === 'payment' ? '1440' : 'none',
         });
         setShowCreateModal(true);
@@ -327,6 +380,8 @@ export default function CalendarIndex() {
         setEditingId(event.event_id);
         setEventForm({
             kind: event.kind ?? 'event',
+            pay_priority: String(event.pay_priority ?? 3),
+            repeat_interval: String(event.repeat_interval ?? 1),
             title: event.title,
             description: event.description ?? '',
             // A repeating event is edited as a whole, from its first repeat.
@@ -359,12 +414,15 @@ export default function CalendarIndex() {
     const submitEvent = (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();
         const payment = eventForm.kind === 'payment';
+        const money = payment || eventForm.kind === 'income';
         transformEvent((data) => ({
             ...data,
-            end_at: payment ? data.start_at : data.end_at,
-            amount: payment ? data.amount : null,
-            currency: payment ? data.currency : null,
+            end_at: money ? data.start_at : data.end_at,
+            amount: money && data.amount !== '' ? data.amount : null,
+            currency: money ? data.currency : null,
             is_paid: payment && data.is_paid ? 1 : 0,
+            pay_priority: payment ? Number(data.pay_priority) : null,
+            repeat_interval: data.repeat === 'none' ? 1 : Math.max(1, Number(data.repeat_interval) || 1),
             color: data.color || null,
             remind_minutes: data.remind_minutes === 'none' ? null : Number(data.remind_minutes),
             repeat_until: data.repeat === 'none' ? null : data.repeat_until || null,
@@ -457,7 +515,7 @@ export default function CalendarIndex() {
                     y += 5;
                 }
                 const category = categoryOf(event);
-                const label = { task: 'TASK', meeting: 'MEET', event: 'EVENT', payment: 'PAY' }[category];
+                const label = { task: 'TASK', meeting: 'MEET', event: 'EVENT', payment: 'PAY', income: 'IN' }[category];
                 const hex = colourOf(event).replace('#', '');
                 doc.setFillColor(parseInt(hex.slice(0, 2), 16), parseInt(hex.slice(2, 4), 16), parseInt(hex.slice(4, 6), 16));
                 doc.roundedRect(margin, y - 3.5, 14, 5, 1, 1, 'F');
@@ -476,6 +534,12 @@ export default function CalendarIndex() {
                 if (event.stage) details.push(`Stage: ${event.stage}`);
                 if (event.status) details.push(`Status: ${event.status}`);
                 if (category === 'payment') details.push(`Amount: ${formatAmount(event.amount, event.currency)}${event.is_paid ? ' (paid)' : ''}`);
+                if (category === 'income')
+                    details.push(
+                        hasReceived(event)
+                            ? `Received: ${formatAmount(event.received, event.currency)}`
+                            : `Expected: ${event.amount ? formatAmount(event.amount, event.currency) : 'amount to be recorded'}`,
+                    );
                 if (event.repeat_label) details.push(`Repeats: ${event.repeat_label}`);
                 if (event.duration) details.push(`Duration: ${event.duration} min`);
                 if (details.length > 0) {
@@ -518,6 +582,8 @@ export default function CalendarIndex() {
     // ─── Pieces ──────────────────────────────────────────────────────────────
     const renderChip = (event: CalendarEvent, index = 0, compact = false) => {
         const payment = categoryOf(event) === 'payment';
+        const income = categoryOf(event) === 'income';
+        const shown = income ? incomeAmount(event) : payment ? event.amount : null;
         return (
             <button
                 key={event.id}
@@ -530,12 +596,17 @@ export default function CalendarIndex() {
                 className={`cal-chip flex w-full min-w-0 items-center gap-1.5 rounded-md border-l-[3px] text-left transition duration-200 hover:-translate-y-px hover:shadow-md focus-visible:ring-2 focus-visible:ring-[var(--chip)] focus-visible:outline-none ${
                     compact ? 'px-1.5 py-0.5 text-[11px]' : 'px-2.5 py-1.5 text-xs'
                 } ${event.is_paid ? 'opacity-60' : ''}`}
-                title={payment ? `${event.title} · ${formatAmount(event.amount, event.currency)}` : event.title}
+                title={shown ? `${event.title} · ${formatAmount(shown, event.currency)}` : event.title}
             >
                 {payment && <Banknote className="size-3 shrink-0" style={{ color: colourOf(event) }} />}
+                {income && <TrendingUp className="size-3 shrink-0" style={{ color: colourOf(event) }} />}
                 <span className={`truncate font-medium text-gray-800 dark:text-gray-100 ${event.is_paid ? 'line-through' : ''}`}>{event.title}</span>
-                {!compact && payment && (
-                    <span className="ml-auto shrink-0 font-semibold text-gray-700 tabular-nums dark:text-gray-200">{formatAmount(event.amount, event.currency)}</span>
+                {!compact && shown && (
+                    <span
+                        className={`ml-auto shrink-0 font-semibold tabular-nums ${income && !hasReceived(event) ? 'text-gray-400' : 'text-gray-700 dark:text-gray-200'}`}
+                    >
+                        {formatAmount(shown, event.currency)}
+                    </span>
                 )}
             </button>
         );
@@ -580,6 +651,23 @@ export default function CalendarIndex() {
                     >
                         {event.is_paid && <Check className="mr-0.5 inline size-3.5" />}
                         {formatAmount(event.amount, event.currency)}
+                    </span>
+                )}
+                {category === 'income' && (
+                    <span
+                        className={`shrink-0 text-sm font-semibold tabular-nums ${hasReceived(event) ? 'text-emerald-600 dark:text-emerald-400' : 'text-gray-400'}`}
+                        title={hasReceived(event) ? t('Received') : t('Expected')}
+                    >
+                        {hasReceived(event) ? (
+                            <>
+                                <Check className="mr-0.5 inline size-3.5" />
+                                {formatAmount(event.received, event.currency)}
+                            </>
+                        ) : event.amount ? (
+                            `~${formatAmount(event.amount, event.currency)}`
+                        ) : (
+                            t('To record')
+                        )}
                     </span>
                 )}
                 {category === 'meeting' && <Video className="size-4 shrink-0 text-gray-400" />}
@@ -958,6 +1046,10 @@ export default function CalendarIndex() {
                                     <Banknote className="size-4" />
                                     {t('Add Payment')}
                                 </button>
+                                <button type="button" onClick={() => openCreateModal('income')} className={`${glassButton} font-semibold`}>
+                                    <TrendingUp className="size-4" />
+                                    {t('Add Income')}
+                                </button>
                             </>
                         )}
                         {canCreateGoogleMeet && (
@@ -1091,6 +1183,59 @@ export default function CalendarIndex() {
                         <section className="rounded-3xl border border-gray-200/80 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-gray-950">
                             <div className="flex items-center justify-between">
                                 <h3 className="flex items-center gap-2 text-sm font-bold text-gray-900 dark:text-white">
+                                    <span className="flex size-7 items-center justify-center rounded-lg bg-emerald-100 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300">
+                                        <TrendingUp className="size-4" />
+                                    </span>
+                                    {t('Income in {{month}}', { month: currentDate.toLocaleString('default', { month: 'long' }) })}
+                                </h3>
+                                <span className="text-xs text-gray-400 tabular-nums">{monthIncome.length}</span>
+                            </div>
+                            <div className="mt-2 max-h-72 space-y-0.5 overflow-y-auto">
+                                {monthIncome.length === 0 ? (
+                                    <p className="py-4 text-center text-sm text-gray-400">{t('No income expected this month')}</p>
+                                ) : (
+                                    monthIncome.map((event) => renderRow(event, true))
+                                )}
+                            </div>
+                            {(receivedTotals.length > 0 || balances.length > 0) && (
+                                <div className="mt-3 grid grid-cols-2 gap-2">
+                                    <div className="rounded-2xl bg-emerald-50 px-3 py-2.5 dark:bg-emerald-500/10">
+                                        <p className="text-[11px] font-medium text-emerald-700 uppercase dark:text-emerald-300">{t('Received this month')}</p>
+                                        {receivedTotals.length === 0 ? (
+                                            <p className="text-base font-bold text-gray-900 dark:text-white">—</p>
+                                        ) : (
+                                            receivedTotals.map(([currency, total]) => (
+                                                <p key={currency} className="truncate text-base font-bold text-gray-900 tabular-nums dark:text-white">
+                                                    {formatAmount(total, currency)}
+                                                </p>
+                                            ))
+                                        )}
+                                    </div>
+                                    <div
+                                        className="rounded-2xl bg-gray-50 px-3 py-2.5 dark:bg-white/5"
+                                        title={t('Everything received on the income calendar, less every payment marked paid')}
+                                    >
+                                        <p className="text-[11px] font-medium text-gray-600 uppercase dark:text-gray-300">{t('Money on hand')}</p>
+                                        {balances.length === 0 ? (
+                                            <p className="text-base font-bold text-gray-900 dark:text-white">—</p>
+                                        ) : (
+                                            balances.map(([currency, balance]) => (
+                                                <p
+                                                    key={currency}
+                                                    className={`truncate text-base font-bold tabular-nums ${balance.on_hand < 0 ? 'text-red-600 dark:text-red-400' : 'text-gray-900 dark:text-white'}`}
+                                                >
+                                                    {formatAmount(balance.on_hand, currency)}
+                                                </p>
+                                            ))
+                                        )}
+                                    </div>
+                                </div>
+                            )}
+                        </section>
+
+                        <section className="rounded-3xl border border-gray-200/80 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-gray-950">
+                            <div className="flex items-center justify-between">
+                                <h3 className="flex items-center gap-2 text-sm font-bold text-gray-900 dark:text-white">
                                     <span className="flex size-7 items-center justify-center rounded-lg bg-orange-100 text-orange-600 dark:bg-orange-500/15 dark:text-orange-300">
                                         <Banknote className="size-4" />
                                     </span>
@@ -1167,22 +1312,30 @@ export default function CalendarIndex() {
                             {editingId
                                 ? eventForm.kind === 'payment'
                                     ? t('Edit Payment Reminder')
-                                    : t('Edit Calendar Event')
+                                    : eventForm.kind === 'income'
+                                      ? t('Edit Income')
+                                      : t('Edit Calendar Event')
                                 : eventForm.kind === 'payment'
                                   ? t('Add Payment Reminder')
-                                  : t('Add Calendar Event')}
+                                  : eventForm.kind === 'income'
+                                    ? t('Add Income')
+                                    : t('Add Calendar Event')}
                         </DialogTitle>
                     </DialogHeader>
                     <form onSubmit={submitEvent} className="space-y-4">
-                        <div className="relative grid grid-cols-2 rounded-2xl bg-gray-100 p-1 dark:bg-white/5" role="radiogroup" aria-label={t('Type')}>
+                        <div className="relative grid grid-cols-3 rounded-2xl bg-gray-100 p-1 dark:bg-white/5" role="radiogroup" aria-label={t('Type')}>
                             <span
                                 className="absolute top-1 bottom-1 left-1 rounded-xl bg-white shadow-sm transition-transform duration-300 ease-out dark:bg-gray-800"
-                                style={{ width: 'calc(50% - 0.25rem)', transform: `translateX(${eventForm.kind === 'payment' ? 100 : 0}%)` }}
+                                style={{
+                                    width: 'calc((100% - 0.5rem) / 3)',
+                                    transform: `translateX(${{ event: 0, payment: 100, income: 200 }[eventForm.kind]}%)`,
+                                }}
                             />
                             {(
                                 [
                                     { key: 'event', label: t('Event'), icon: CalendarIcon },
-                                    { key: 'payment', label: t('Payment reminder'), icon: Banknote },
+                                    { key: 'payment', label: t('Payment'), icon: Banknote },
+                                    { key: 'income', label: t('Income'), icon: TrendingUp },
                                 ] as const
                             ).map(({ key, label, icon: Icon }) => (
                                 <button
@@ -1190,7 +1343,7 @@ export default function CalendarIndex() {
                                     type="button"
                                     role="radio"
                                     aria-checked={eventForm.kind === key}
-                                    onClick={() => setEventForm((data) => ({ ...data, kind: key, end_at: key === 'payment' ? data.start_at : data.end_at }))}
+                                    onClick={() => setEventForm((data) => ({ ...data, kind: key, end_at: key === 'event' ? data.end_at : data.start_at }))}
                                     className={`relative z-[1] flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-sm font-semibold transition-colors ${
                                         eventForm.kind === key ? 'text-gray-900 dark:text-white' : 'text-gray-500'
                                     }`}
@@ -1209,15 +1362,17 @@ export default function CalendarIndex() {
                                 onChange={(e) => setEventForm('title', e.target.value)}
                                 maxLength={255}
                                 required
-                                placeholder={eventForm.kind === 'payment' ? t('e.g. Office rent') : t('e.g. Team planning')}
+                                placeholder={
+                                    eventForm.kind === 'payment' ? t('e.g. Office rent') : eventForm.kind === 'income' ? t('e.g. Gold sale') : t('e.g. Team planning')
+                                }
                             />
                             {eventErrors.title && <p className="text-destructive text-sm">{eventErrors.title}</p>}
                         </div>
 
-                        {eventForm.kind === 'payment' && (
+                        {eventForm.kind !== 'event' && (
                             <div className="grid grid-cols-[1fr_6rem] gap-3">
                                 <div className="space-y-2">
-                                    <Label htmlFor="calendar-event-amount">{t('Amount')}</Label>
+                                    <Label htmlFor="calendar-event-amount">{eventForm.kind === 'income' ? t('Expected amount (optional)') : t('Amount')}</Label>
                                     <Input
                                         id="calendar-event-amount"
                                         type="number"
@@ -1226,7 +1381,7 @@ export default function CalendarIndex() {
                                         inputMode="decimal"
                                         value={eventForm.amount}
                                         onChange={(e) => setEventForm('amount', e.target.value)}
-                                        required
+                                        required={eventForm.kind === 'payment'}
                                     />
                                     {eventErrors.amount && <p className="text-destructive text-sm">{eventErrors.amount}</p>}
                                 </div>
@@ -1243,10 +1398,36 @@ export default function CalendarIndex() {
                                 </div>
                             </div>
                         )}
+                        {eventForm.kind === 'income' && (
+                            <p className="-mt-2 text-xs text-gray-500">
+                                {t('On the day, open the entry and record what actually came in; the calendar then suggests what to pay.')}
+                            </p>
+                        )}
 
-                        <div className={`grid grid-cols-1 gap-3 ${eventForm.kind === 'payment' ? '' : 'sm:grid-cols-2'}`}>
+                        {eventForm.kind === 'payment' && (
                             <div className="space-y-2">
-                                <Label htmlFor="calendar-event-start">{eventForm.kind === 'payment' ? t('Due on') : t('Starts')}</Label>
+                                <Label htmlFor="calendar-event-priority">{t('Priority when income comes in')}</Label>
+                                <Select value={eventForm.pay_priority} onValueChange={(value) => setEventForm('pay_priority', value)}>
+                                    <SelectTrigger id="calendar-event-priority">
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {Object.entries(payPriorities as Record<string, string>).map(([value, label]) => (
+                                            <SelectItem key={value} value={value}>
+                                                {value}. {t(label)}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                                {eventErrors.pay_priority && <p className="text-destructive text-sm">{eventErrors.pay_priority}</p>}
+                            </div>
+                        )}
+
+                        <div className={`grid grid-cols-1 gap-3 ${eventForm.kind !== 'event' ? '' : 'sm:grid-cols-2'}`}>
+                            <div className="space-y-2">
+                                <Label htmlFor="calendar-event-start">
+                                    {eventForm.kind === 'payment' ? t('Due on') : eventForm.kind === 'income' ? t('Expected on') : t('Starts')}
+                                </Label>
                                 <Input
                                     id="calendar-event-start"
                                     type="datetime-local"
@@ -1256,7 +1437,7 @@ export default function CalendarIndex() {
                                 />
                                 {eventErrors.start_at && <p className="text-destructive text-sm">{eventErrors.start_at}</p>}
                             </div>
-                            {eventForm.kind !== 'payment' && (
+                            {eventForm.kind === 'event' && (
                                 <div className="space-y-2">
                                     <Label htmlFor="calendar-event-end">{t('Ends')}</Label>
                                     <Input
@@ -1300,6 +1481,24 @@ export default function CalendarIndex() {
                                     </SelectContent>
                                 </Select>
                                 {eventErrors.repeat && <p className="text-destructive text-sm">{eventErrors.repeat}</p>}
+                                {eventForm.repeat !== 'none' && (
+                                    <div className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-300">
+                                        <Label htmlFor="calendar-event-repeat-interval" className="font-normal">
+                                            {t('Every')}
+                                        </Label>
+                                        <Input
+                                            id="calendar-event-repeat-interval"
+                                            type="number"
+                                            min="1"
+                                            max="365"
+                                            value={eventForm.repeat_interval}
+                                            onChange={(e) => setEventForm('repeat_interval', e.target.value)}
+                                            className="h-8 w-20"
+                                        />
+                                        <span>{t(REPEAT_UNITS[eventForm.repeat] ?? 'days')}</span>
+                                    </div>
+                                )}
+                                {eventErrors.repeat_interval && <p className="text-destructive text-sm">{eventErrors.repeat_interval}</p>}
                             </div>
                             {eventForm.repeat !== 'none' && (
                                 <div className="space-y-2">
@@ -1395,7 +1594,15 @@ export default function CalendarIndex() {
                                 {t('Cancel')}
                             </Button>
                             <Button type="submit" disabled={savingEvent} className="bg-gradient-to-r from-indigo-500 to-violet-600 text-white hover:opacity-90">
-                                {savingEvent ? t('Saving...') : editingId ? t('Save Changes') : eventForm.kind === 'payment' ? t('Save Payment') : t('Save Event')}
+                                {savingEvent
+                                    ? t('Saving...')
+                                    : editingId
+                                      ? t('Save Changes')
+                                      : eventForm.kind === 'payment'
+                                        ? t('Save Payment')
+                                        : eventForm.kind === 'income'
+                                          ? t('Save Income')
+                                          : t('Save Event')}
                             </Button>
                         </div>
                     </form>

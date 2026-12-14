@@ -8,6 +8,7 @@ use App\Models\Project;
 use App\Models\Task;
 use App\Models\User;
 use App\Models\ZoomMeeting;
+use App\Services\Calendar\IncomeAllocator;
 use App\Traits\HasPermissionChecks;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -183,6 +184,8 @@ class CalendarController extends Controller
             'canManageEvents' => true,
             'eventColours' => CalendarEvent::COLOURS,
             'defaultCurrency' => $this->defaultCurrency($workspace),
+            'payPriorities' => CalendarEvent::PRIORITIES,
+            'incomeBalances' => (new IncomeAllocator($workspace->id, $this->defaultCurrency($workspace)))->balances(),
             'canCreateGoogleMeet' => $canCreateGoogleMeet,
             'projects' => $canCreateGoogleMeet
                 ? Project::forWorkspace($workspace->id)->get(['id', 'title'])
@@ -221,6 +224,9 @@ class CalendarController extends Controller
 
         $data = $this->validatedEvent($request);
         $payment = $data['kind'] === CalendarEvent::KIND_PAYMENT;
+        if ($data['kind'] !== CalendarEvent::KIND_INCOME) {
+            $event->received_amounts = null;
+        }
         if ($data['repeat']) {
             // A repeating payment is marked paid one repeat at a time.
             $data['is_paid'] = false;
@@ -236,13 +242,82 @@ class CalendarController extends Controller
             $event->paid_dates = null;
         }
         // A new time, reminder or repeat setting means the reminders start again.
-        if ($event->start_at?->ne($data['start_at']) || $event->remind_minutes !== $data['remind_minutes'] || $event->repeat !== $data['repeat']) {
+        if ($event->start_at?->ne($data['start_at']) || $event->remind_minutes !== $data['remind_minutes'] || $event->repeat !== $data['repeat'] || $event->interval() !== $data['repeat_interval']) {
             $data['reminded_at'] = null;
             $data['reminded_for'] = null;
         }
         $event->fill($data)->save();
 
         return redirect()->route('task-calendar.index')->with('success', __('Calendar event updated.'));
+    }
+
+    /** Records (or clears, with an empty amount) what came in on one date of an income entry. */
+    public function recordReceived(Request $request, CalendarEvent $event)
+    {
+        $this->authorizeOwnEvent($event, auth()->user());
+        abort_unless($event->isIncome(), 422, __('Only income entries take a received amount.'));
+
+        $data = $request->validate([
+            'date' => ['required', 'date_format:Y-m-d'],
+            'amount' => ['nullable', 'numeric', 'min:0', 'max:9999999999999'],
+        ]);
+        abort_unless($this->fallsOn($event, $data['date']), 422, __('This income is not expected on that date.'));
+
+        $event->setReceivedOn($data['date'], isset($data['amount']) && $data['amount'] !== '' ? (float) $data['amount'] : null);
+        $event->save();
+
+        return back()->with('success', isset($data['amount']) ? __('Income recorded.') : __('Received amount cleared.'));
+    }
+
+    /** What to pay once the income on a date is in (see IncomeAllocator). */
+    public function incomeSuggestions(Request $request, CalendarEvent $event)
+    {
+        $user = auth()->user();
+        $workspace = $user->currentWorkspace;
+        if (! $workspace || (int) $event->workspace_id !== (int) $workspace->id) {
+            abort(404);
+        }
+        abort_unless($event->isIncome(), 404);
+        $date = $request->validate(['date' => ['required', 'date_format:Y-m-d']])['date'];
+
+        $result = (new IncomeAllocator($workspace->id, $this->defaultCurrency($workspace)))->suggest($event, $date);
+        $owners = CalendarEvent::query()->whereIn('id', collect([...$result['suggested'], ...$result['waiting']])->pluck('event_id'))->get()->keyBy('id');
+        $mark = fn (array $payment) => [
+            ...collect($payment)->except('user_id')->all(),
+            'can_mark' => (bool) $owners->get($payment['event_id'])?->canBeChangedBy($user),
+        ];
+        $result['suggested'] = array_map($mark, $result['suggested']);
+        $result['waiting'] = array_map($mark, $result['waiting']);
+
+        return response()->json($result);
+    }
+
+    /** Marks one payment (or one repeat of it) paid or unpaid. */
+    public function markPaid(Request $request, CalendarEvent $event)
+    {
+        $this->authorizeOwnEvent($event, auth()->user());
+        abort_unless($event->isPayment(), 422, __('Only payments can be marked paid.'));
+
+        $data = $request->validate(['date' => ['required', 'date_format:Y-m-d'], 'is_paid' => ['required', 'boolean']]);
+        abort_unless($this->fallsOn($event, $data['date']), 422, __('This payment is not due on that date.'));
+
+        if ($event->repeats()) {
+            $event->setPaidOn($data['date'], (bool) $data['is_paid']);
+        } else {
+            $event->is_paid = (bool) $data['is_paid'];
+        }
+        $event->save();
+
+        return back()->with('success', $data['is_paid'] ? __('Marked paid.') : __('Marked unpaid.'));
+    }
+
+    /** Whether the event (or one of its repeats) starts on this date. */
+    private function fallsOn(CalendarEvent $event, string $date): bool
+    {
+        $day = Carbon::parse($date);
+
+        return collect($event->occurrenceStarts($day->copy()->startOfDay(), $day->copy()->endOfDay()))
+            ->contains(fn (Carbon $start) => $start->toDateString() === $date);
     }
 
     public function destroyEvent(CalendarEvent $event)
@@ -288,6 +363,10 @@ class CalendarController extends Controller
             ->values();
 
         $payments = $events->filter(fn (CalendarEvent $event) => $event->isPayment());
+        $income = $events->filter(fn (CalendarEvent $event) => $event->isIncome())->values();
+        $incomeTotals = $income->groupBy(fn (CalendarEvent $event) => $event->currency ?: '')
+            ->map(fn ($group) => $group->sum(fn (CalendarEvent $event) => (float) $event->receivedOn($event->start_at)))
+            ->sortKeys();
         $totals = $payments->groupBy(fn (CalendarEvent $event) => $event->currency ?: '')
             ->map(fn ($group) => [
                 'due' => $group->where('is_paid', false)->sum(fn ($event) => (float) $event->amount),
@@ -303,6 +382,8 @@ class CalendarController extends Controller
             'days' => $events->groupBy(fn (CalendarEvent $event) => $event->start_at->lt($from) ? $from->toDateString() : $event->start_at->toDateString()),
             'payments' => $payments,
             'totals' => $totals,
+            'income' => $income,
+            'incomeTotals' => $incomeTotals,
             'printedBy' => $user->name,
         ]);
     }
@@ -310,7 +391,7 @@ class CalendarController extends Controller
     private function validatedEvent(Request $request): array
     {
         $validated = $request->validate([
-            'kind' => ['nullable', 'in:event,payment'],
+            'kind' => ['nullable', 'in:event,payment,income'],
             'title' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:5000'],
             'start_at' => ['required', 'date'],
@@ -320,12 +401,16 @@ class CalendarController extends Controller
             'color' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
             'remind_minutes' => ['nullable', 'integer', 'in:'.implode(',', CalendarEvent::REMINDERS)],
             'repeat' => ['nullable', 'in:none,'.implode(',', array_keys(CalendarEvent::REPEATS))],
+            'repeat_interval' => ['nullable', 'integer', 'min:1', 'max:365'],
+            'pay_priority' => ['nullable', 'integer', 'in:'.implode(',', array_keys(CalendarEvent::PRIORITIES))],
             'repeat_until' => ['nullable', 'date', 'after_or_equal:'.substr((string) $request->input('start_at'), 0, 10)],
         ]);
         $repeat = ($validated['repeat'] ?? 'none') === 'none' ? null : $validated['repeat'];
 
         $kind = $validated['kind'] ?? CalendarEvent::KIND_EVENT;
         $payment = $kind === CalendarEvent::KIND_PAYMENT;
+        // Income carries an (optional) expected amount and a currency, like a payment.
+        $money = $payment || $kind === CalendarEvent::KIND_INCOME;
         $start = Carbon::parse($validated['start_at']);
 
         return [
@@ -333,12 +418,14 @@ class CalendarController extends Controller
             'title' => $validated['title'],
             'description' => $validated['description'] ?? null,
             'start_at' => $start,
-            'end_at' => isset($validated['end_at']) ? Carbon::parse($validated['end_at']) : $start,
-            'amount' => $payment ? $validated['amount'] : null,
-            'currency' => $payment ? strtoupper($validated['currency'] ?? '') ?: null : null,
+            'end_at' => isset($validated['end_at']) && ! $money ? Carbon::parse($validated['end_at']) : $start,
+            'amount' => $money && isset($validated['amount']) && $validated['amount'] !== '' ? $validated['amount'] : null,
+            'currency' => $money ? strtoupper($validated['currency'] ?? '') ?: null : null,
+            'pay_priority' => $payment ? (int) ($validated['pay_priority'] ?? CalendarEvent::DEFAULT_PRIORITY) : null,
             'color' => isset($validated['color']) ? strtolower($validated['color']) : null,
             'remind_minutes' => isset($validated['remind_minutes']) ? (int) $validated['remind_minutes'] : null,
             'repeat' => $repeat,
+            'repeat_interval' => $repeat ? (int) ($validated['repeat_interval'] ?? 1) : 1,
             'repeat_until' => $repeat && ! empty($validated['repeat_until']) ? Carbon::parse($validated['repeat_until'])->toDateString() : null,
         ];
     }
@@ -376,8 +463,11 @@ class CalendarController extends Controller
             'amount' => $event->amount,
             'currency' => $event->currency,
             'is_paid' => (bool) $event->is_paid,
+            'pay_priority' => $event->isPayment() ? $event->priority() : null,
+            'received' => $event->isIncome() ? $event->receivedOn($event->start_at) : null,
             'remind_minutes' => $event->remind_minutes,
             'repeat' => $event->repeat,
+            'repeat_interval' => $event->interval(),
             'repeat_until' => $event->repeat_until?->toDateString(),
             'repeat_label' => $event->repeatLabel(),
             'occurrence_date' => $event->start_at->toDateString(),

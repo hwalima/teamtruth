@@ -517,7 +517,7 @@ For each subsidiary, collect before go-live:
 
 ## 14. Progress Tracker
 
-_Last reviewed: 14 December 2026. 440 automated tests pass._
+_Last reviewed: 14 December 2026. 445 automated tests pass._
 
 Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not started
 
@@ -590,6 +590,7 @@ Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not 
   - [x] Milestone report PDF reworked; screen and PDF figures agree (14 Dec 2026)
   - [x] Hours and time tracking removed from projects and project reports; HR timesheets kept (14 Dec 2026)
   - [x] Milestone report: AI look back and two-week plan, on screen and in the PDF (14 Dec 2026)
+  - [x] Income calendar: income entries with amounts received per date, payment priorities, and what-to-pay suggestions; repeats every n days (14 Dec 2026)
   - [x] Sales: leads, opportunities, quotations with approval, sales orders, delivery from stock, invoice from what was delivered
     - [x] Quotations: list with search and status tabs, multi-line quotation form with live totals, quotation page, branded PDF, email to the customer
     - [x] Quotation actions: edit a draft, duplicate, cancel (withdraws a pending approval), delete (only quotations with no approval or order history), with buttons on the list and the quotation page
@@ -693,6 +694,7 @@ Found while reviewing the code on 22 November 2026, most valuable first.
 
 ## 18. Change log
 
+- **14 Dec 2026 — Income calendar that suggests what to pay.** The shared calendar has a third kind of entry, **Income** (green, *Add Income*): money expected on a date, with an optional expected amount and currency. On the day, whoever added it opens the entry and records the amount actually received (`calendar_events.received_amounts`, one amount per date, so a repeating income such as a smelt every two days keeps each day's figure). Payments now carry a priority (`pay_priority`: 1 inputs & consumables, 2 statutory, 3 other; default 3). Opening an income shows *What to pay*: money on hand (everything received less every payment marked paid, per currency, so whatever is not spent carries over), and the unpaid payments that are overdue or due before the next expected income (or the next 14 days if none is planned), in priority order and earliest due first, suggested until the money runs out; once one does not fit, it and everything after wait for the next income, so statutory is never paid ahead of inputs. Each suggestion has a *Paid* button for the person who added that payment. All income counts towards payments. The side panel lists the month's income, what has been received and the money on hand; the printed period has an income table. Repeats can now be every n days, weeks, months or years (`repeat_interval`), e.g. every 2 days or every 10 days. Logic in `App\Services\Calendar\IncomeAllocator`; new routes `task-calendar.events.received`, `.suggestions`, `.paid`. Run the migration on the server.
 - **14 Dec 2026 — Milestone PDF reads as a project report.** The PDF no longer says "AI insights" or credits Mzitshwa: the review section is headed "Project report" and the plan "Focus for the next two weeks", and the AI is told to write as the team and never mention AI. The screen card still says "AI insights" so staff know where the text came from.
 - **14 Dec 2026 — Milestone PDF always carries the AI insights.** The download no longer depends on the insights having been written on screen first. If none exist for the current tasks, *Download PDF Report* writes them first (the button shows "Writing AI insights..."), shows them on screen, then opens the PDF in a tab opened at the click so it is not blocked as a pop-up. On the server, the export uses the insights for these exact tasks, else writes them, else falls back to the last insights written for that milestone and date range, so a download never fails because the AI is down. The PDF sections are headed "AI insights · Looking back" and "AI insights · Focus for the next two weeks"; the screen card is titled "AI insights".
 - **14 Dec 2026 — Milestone review no longer times out.** On the NVIDIA Nemotron model the review spent its whole time budget reasoning before answering, so it hit the 60-second limit (or, given longer, ran out of length mid-answer). The review now asks NVIDIA for a straight answer (`chat_template_kwargs.enable_thinking = false`, set per provider as `no_thinking` in `config/mzitshwa.php`), waits up to 150 s (`MZITSHWA_BRIEFING_TIMEOUT`), allows 3000 output tokens, and sends a leaner task list (40 tasks, shorter notes). A sample 30-task milestone now comes back in about 22 s. `MZITSHWA_BRIEFING_MODEL` can point the review at a different model from the same provider. A timeout now says the AI took too long instead of "could not reach". The chat assistant is unchanged.

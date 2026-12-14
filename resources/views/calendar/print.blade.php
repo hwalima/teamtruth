@@ -83,6 +83,31 @@
         </table>
     @endif
 
+    @if ($income->isNotEmpty())
+        <h2>Income in this period</h2>
+        <table>
+            <thead>
+                <tr><th>Date</th><th>Income</th><th class="num">Expected</th><th class="num">Received</th></tr>
+            </thead>
+            <tbody>
+                @foreach ($income as $entry)
+                    @php($received = $entry->receivedOn($entry->start_at))
+                    <tr>
+                        <td>{{ $entry->start_at->format('D j M Y') }}</td>
+                        <td><span class="swatch" style="background: {{ $entry->displayColour() }}"></span>{{ $entry->title }}</td>
+                        <td class="num muted">{{ $entry->amount !== null ? trim(($entry->currency ?? '').' '.number_format((float) $entry->amount, 2)) : '' }}</td>
+                        <td class="num">{{ $received !== null ? trim(($entry->currency ?? '').' '.number_format($received, 2)) : 'Not recorded' }}</td>
+                    </tr>
+                @endforeach
+            </tbody>
+            <tfoot>
+                @foreach ($incomeTotals as $currency => $total)
+                    <tr><td colspan="3">Total received{{ $currency !== '' ? ' ('.$currency.')' : '' }}</td><td class="num">{{ trim($currency.' '.number_format($total, 2)) }}</td></tr>
+                @endforeach
+            </tfoot>
+        </table>
+    @endif
+
     <h2>Everything on the calendar</h2>
     @forelse ($days as $date => $dayEvents)
         <div class="day">{{ \Illuminate\Support\Carbon::parse($date)->format('l j F Y') }}</div>
@@ -93,11 +118,12 @@
                         <td style="width: 110px" class="muted">{{ $event->start_at->format('H:i') }}@if ($event->end_at && $event->end_at->ne($event->start_at)) – {{ $event->end_at->isSameDay($event->start_at) ? $event->end_at->format('H:i') : $event->end_at->format('j M H:i') }}@endif</td>
                         <td><span class="swatch" style="background: {{ $event->displayColour() }}"></span>{{ $event->title }}
                             @if ($event->isPayment())<span class="tag {{ $event->is_paid ? 'paid' : 'due' }}">{{ $event->is_paid ? 'Paid' : 'Payment due' }}</span>@endif
+                            @if ($event->isIncome())<span class="tag paid">Income</span>@endif
                             @if ($event->repeatLabel())<span class="muted"> · {{ $event->repeatLabel() }}</span>@endif
                             @if ($event->description)<div class="muted">{{ \Illuminate\Support\Str::limit(strip_tags($event->description), 200) }}</div>@endif
                         </td>
                         <td style="width: 160px" class="muted">{{ $event->creator?->name }}</td>
-                        <td class="num" style="width: 130px">{{ $event->isPayment() ? trim(($event->currency ?? '').' '.number_format((float) $event->amount, 2)) : '' }}</td>
+                        <td class="num" style="width: 130px">{{ $event->isPayment() ? trim(($event->currency ?? '').' '.number_format((float) $event->amount, 2)) : ($event->isIncome() && $event->receivedOn($event->start_at) !== null ? '+ '.trim(($event->currency ?? '').' '.number_format($event->receivedOn($event->start_at), 2)) : '') }}</td>
                     </tr>
                 @endforeach
             </tbody>

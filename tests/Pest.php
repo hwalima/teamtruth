@@ -8,6 +8,7 @@ use App\Models\Task;
 use App\Models\TaskStage;
 use App\Models\User;
 use App\Models\Workspace;
+use App\Models\WorkspaceMember;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -82,4 +83,22 @@ function milestoneReportSetup(): array
     $make('Sample new task', 'To Do', null);
 
     return [$owner->refresh(), $milestone];
+}
+
+/** A workspace with two active members (returned after it), for the shared calendar tests. */
+function calendarWorkspace(): array
+{
+    $plan = Plan::create(['name' => 'Calendar Plan', 'price' => 10, 'duration' => 'monthly', 'is_default' => true, 'is_plan_enable' => true]);
+    $owner = User::factory()->create(['type' => 'company', 'plan_id' => $plan->id, 'plan_is_active' => 1]);
+    $workspace = Workspace::create(['name' => 'Sample calendar workspace', 'slug' => 'sample-calendar-workspace', 'owner_id' => $owner->id]);
+
+    $members = [];
+    foreach (['first', 'second'] as $key) {
+        $member = User::factory()->create();
+        WorkspaceMember::create(['workspace_id' => $workspace->id, 'user_id' => $member->id, 'role' => 'member', 'status' => 'active']);
+        $member->update(['current_workspace_id' => $workspace->id]);
+        $members[$key] = $member->refresh();
+    }
+
+    return [$workspace, $members['first'], $members['second']];
 }
