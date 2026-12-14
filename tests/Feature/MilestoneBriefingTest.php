@@ -65,10 +65,12 @@ test('the review and plan is written from the milestone tasks and kept for the P
     $this->get(route('project-reports.milestone.export', [$milestone, 'briefing' => 1]))->assertOk();
     $html = view('pdf.milestone-report', $data)->render();
 
-    expect($html)->toContain('Looking back')
+    expect($html)->toContain('<h2>Project report</h2>')
+        ->and($html)->not->toContain('Mzitshwa')
+        ->and($html)->not->toMatch('/\bAI\b/')
         ->and($html)->toContain('Focus for the next two weeks')
         ->and($html)->toContain('Finish Sample late task')
-        ->and(strpos($html, 'Looking back'))->toBeLessThan(strpos($html, 'Open tasks'))
+        ->and(strpos($html, 'Project report'))->toBeLessThan(strpos($html, 'Open tasks'))
         ->and(strpos($html, 'Open tasks'))->toBeLessThan(strpos($html, 'Focus for the next two weeks'));
 });
 
@@ -91,7 +93,7 @@ test('the downloaded PDF writes the AI insights itself when none were written on
     $html = milestonePdfHtml($this, $milestone);
 
     Http::assertSentCount(1);
-    expect($html)->toContain('AI insights · Looking back')
+    expect($html)->toContain('<h2>Project report</h2>')
         ->and($html)->toContain('Finish Sample late task');
 
     // The screen now shows the same insights without asking the AI again.
@@ -119,7 +121,7 @@ test('if the AI fails at download time the PDF uses the last insights written, a
     expect(milestonePdfHtml($this, $milestone))->toContain('Finish Sample late task');
 
     $other = ProjectMilestone::create(['project_id' => $milestone->project_id, 'title' => 'Sample second milestone', 'status' => 'in_progress', 'created_by' => $owner->id]);
-    expect(milestonePdfHtml($this, $other))->not->toContain('AI insights');
+    expect(milestonePdfHtml($this, $other))->not->toContain('Project report');
 });
 
 test('an unreadable AI reply is reported, not shown', function () {

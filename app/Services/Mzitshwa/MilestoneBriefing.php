@@ -110,6 +110,7 @@ Rules:
 - Use only the facts given. Never invent tasks, people, numbers or dates.
 - Give 3 to 6 items in next_two_weeks, most important first. Late work and work that unblocks others come first. Dates in "by" fall within 14 days of today, and no later than the milestone due date if that is sooner.
 - Plain business English, short sentences, no jargon, no emojis. Refer to tasks by their title.
+- Write as the project team reporting on its own work. Never mention AI, a model, or that the text was generated.
 - If there are no tasks, say so in the headline and suggest planning the work in next_two_weeks.
 TXT;
     }

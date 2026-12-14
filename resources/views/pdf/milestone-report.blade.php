@@ -83,7 +83,6 @@
         .review li { margin-bottom: 2px; }
         .review .sub { font-size: 8.5px; color: #64748b; text-transform: uppercase; letter-spacing: 0.4px; font-weight: bold; margin-top: 6px; }
         .review .concern { color: #9a3412; }
-        .ai-note { font-size: 8px; color: #94a3b8; margin-top: 4px; }
         .plan .step { display: inline-block; width: 16px; height: 16px; line-height: 16px; border-radius: 8px; background: {{ $primaryColor }}; color: #fff; font-size: 8.5px; font-weight: bold; text-align: center; }
         .empty { color: #94a3b8; padding: 10px 0; }
     </style>
@@ -167,7 +166,7 @@
 
 {{-- AI: looking back --}}
 @if(! empty($briefing) && ($briefing['headline'] || $briefing['looking_back'] || $briefing['concerns']))
-    <h2>AI insights · Looking back</h2>
+    <h2>Project report</h2>
     <div class="review">
         @if($briefing['headline'])
             <div class="headline">{{ $briefing['headline'] }}</div>
@@ -238,7 +237,7 @@
 {{-- AI: the plan --}}
 @if(! empty($briefing) && $briefing['next_two_weeks'])
     <div style="page-break-inside: avoid;">
-        <h2>AI insights · Focus for the next two weeks</h2>
+        <h2>Focus for the next two weeks</h2>
         <table class="tasks plan">
             <thead><tr>
                 <th style="width:5%;"></th>
@@ -262,7 +261,6 @@
             @endforeach
             </tbody>
         </table>
-        <div class="ai-note">AI insights drafted by Mzitshwa from the task board on {{ \Carbon\Carbon::parse($briefing['generated_at'])->format('j M Y') }}.</div>
     </div>
 @endif
 
