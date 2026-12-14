@@ -29,3 +29,6 @@ Schedule::command('calendar:send-reminders')->everyFiveMinutes()->withoutOverlap
 $backupsReady = fn (): bool => config('backup.disk') !== 'backups' || filled(config('filesystems.disks.backups.bucket'));
 Schedule::command('backup:run')->timezone('Africa/Harare')->dailyAt('01:30')->when($backupsReady)->withoutOverlapping(720)->onOneServer();
 Schedule::command('backup:verify')->timezone('Africa/Harare')->sundays()->at('04:00')->when($backupsReady)->withoutOverlapping(720)->onOneServer();
+
+// Errors: a morning email of the last day's errors (none sent if there were none), and old ones cleared.
+Schedule::command('errors:digest')->timezone('Africa/Harare')->dailyAt('07:30')->withoutOverlapping()->onOneServer();

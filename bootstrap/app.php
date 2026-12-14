@@ -111,5 +111,9 @@ return Application::configure(basePath: dirname(__DIR__))
 
     })
     ->withExceptions(function (Exceptions $exceptions) {
-        //
+        // Keep every unexpected error (not 404s, validation or sign-in) and email
+        // new ones (config/monitoring.php); the log still gets it as before.
+        $exceptions->report(function (Throwable $e) {
+            app(\App\Services\Monitoring\ErrorRecorder::class)->record($e);
+        });
     })->create();

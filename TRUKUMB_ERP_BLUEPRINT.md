@@ -517,7 +517,7 @@ For each subsidiary, collect before go-live:
 
 ## 14. Progress Tracker
 
-_Last reviewed: 14 December 2026. 454 automated tests pass._
+_Last reviewed: 14 December 2026. 461 automated tests pass._
 
 Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not started
 
@@ -593,6 +593,7 @@ Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not 
   - [x] Income calendar: income entries with amounts received per date, payment priorities, and what-to-pay suggestions; repeats every n days (14 Dec 2026)
   - [x] Totals on the calendar PDF and print exports (14 Dec 2026)
   - [x] Automatic nightly off-server backups with smart keep and a weekly restore check (14 Dec 2026)
+  - [x] Error monitoring: errors kept and counted, new ones emailed at once, a morning digest (14 Dec 2026)
   - [x] Sales: leads, opportunities, quotations with approval, sales orders, delivery from stock, invoice from what was delivered
     - [x] Quotations: list with search and status tabs, multi-line quotation form with live totals, quotation page, branded PDF, email to the customer
     - [x] Quotation actions: edit a draft, duplicate, cancel (withdraws a pending approval), delete (only quotations with no approval or order history), with buttons on the list and the quotation page
@@ -663,7 +664,7 @@ Found while reviewing the code on 22 November 2026, most valuable first.
   - Commands: `php artisan backup:run`, `php artisan backup:list`, `php artisan backup:list --download=erp/backup-….zip` (copies it to `storage/app/backups`), `php artisan backup:verify [path]`.
   - Restore: download the zip (`backup:list --download=…` or from the bucket), unzip it, import `database.sql` into an empty database with phpMyAdmin or `mysql -u USER -p DBNAME < database.sql`, copy `files/public/*` to `storage/app/public` and `files/private/*` to `storage/app/private`, then `php artisan optimize:clear`. The zip does not hold `.env`: keep a copy of the server's `.env` (above all `APP_KEY`, which decrypts encrypted fields) somewhere safe off the server.
   - Still to do: restore one real backup into a spare database on the server once, to prove it end to end.
-- **Error monitoring.** Send production errors somewhere they are seen (email digest or a monitoring service) instead of only the log file.
+- ~~**Error monitoring.**~~ Built 14 Dec 2026. Every unexpected error (not 404s, validation or sign-in failures) is kept in `error_reports`, one row per error and place with a count, who hit it and where (page or command, without the query string). A new error, or one marked fixed that comes back, is emailed at once to `ERROR_NOTIFY` (falls back to `BACKUP_NOTIFY`), at most `ERROR_MAX_ALERTS_PER_HOUR` (10) an hour; `errors:digest` at 07:30 (Harare) emails the last day's open errors, most frequent first, and sends nothing on a clean day. Errors not seen for `ERROR_KEEP_DAYS` (90) are deleted. On the server: `php artisan errors:list` (open errors), `--show=ID` (full trace), `--resolve=ID` or `--resolve=all` (mark fixed). Recording never breaks error handling: if the database is down it still emails once an hour per error. The log file now rotates daily and keeps 14 days (`LOG_DAILY_DAYS`). Turn it off with `ERROR_MONITORING=false`.
 
 **Security**
 - **Two-factor sign-in** for owners, finance and HR roles (the user model already supports it; it needs switching on and enforcing for those roles).
@@ -700,6 +701,7 @@ Found while reviewing the code on 22 November 2026, most valuable first.
 
 ## 18. Change log
 
+- **14 Dec 2026 — Error monitoring.** Unexpected errors are now kept in a new `error_reports` table (one row per error and place, counted) instead of only the log file. A new error, or a fixed one that comes back, is emailed at once (capped at 10 an hour); `errors:digest` emails the last day's errors at 07:30 and clears ones not seen for 90 days; `errors:list` lists, shows and marks them fixed. The log file rotates daily (14 days kept). Details in §16.
 - **14 Dec 2026 — Automatic off-server backups.** `backup:run` nightly at 01:30: database dump plus uploaded and private files in one zip, sent to a private S3-compatible bucket (new `backups` disk, `config/backup.php`), with smart keep (14 nightly, 8 weekly, 12 monthly) and the newest also kept on the server. `backup:verify` every Sunday at 04:00 proves the newest backup would restore; `backup:list` lists and downloads. Failures email `BACKUP_NOTIFY`. Both jobs only run once `BACKUP_S3_BUCKET` is set; run by hand without the bucket settings, `backup:run` names the missing `.env` keys instead of failing with a type error. Setup and restore steps are in §16.
 - **14 Dec 2026 — Totals on the calendar PDFs.** The month PDF (*PDF* button) opens with a totals table per currency: payments paid, still due and in total (with the count), income received, and, where there is income, the income expected and income received minus payments. The printed period (*Print*) opens with *Totals for this period* (income received, payments, difference per currency, shortfalls in red); the payments table ends with total paid, total still due and total payments; the income table ends with total expected and total received and how many dates have an amount recorded.
 - **14 Dec 2026 — Gold income programme on the calendar.** `php artisan calendar:add-gold-income {email}` adds the mine's recovery programme as repeating income owned by that person, in their current workspace: *Free gold smelt* every 2 days and *CIP Elution A (Tank 2)* every 10 days from 10 Dec 2026, and *CIP Elution B (Tanks 3, 4 & 5)* every 10 days from 15 Dec 2026 (the revised programme). No end date and no amounts; amounts are recorded on the day. `--from`, `--currency` and `--dry-run` are available; running it again skips entries already there.
