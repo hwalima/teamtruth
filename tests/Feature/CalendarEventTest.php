@@ -5,6 +5,8 @@ use App\Models\Plan;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Models\WorkspaceMember;
+use App\Modules\Core\Models\Company;
+use App\Modules\Core\Models\CompanyErpRole;
 use App\Notifications\CalendarEventReminderNotification;
 use Illuminate\Support\Facades\Notification;
 
@@ -243,4 +245,27 @@ test('a repeating event emails a reminder for each repeat, but not for a repeat 
     $this->travel(7)->days();
     $this->artisan('calendar:send-reminders')->assertSuccessful();
     Notification::assertSentToTimes($owner, CalendarEventReminderNotification::class, 3);
+});
+
+test('someone whose company role has no project management can still open the calendar', function () {
+    [$workspace, $member] = calendarWorkspace();
+    $company = Company::create(['code' => 'CAL1', 'name' => 'Sample Finance Company']);
+    $role = CompanyErpRole::create([
+        'company_id' => $company->id, 'name' => 'Finance only', 'slug' => 'finance-only', 'permissions' => ['erp.dashboard.view'],
+    ]);
+    $company->users()->attach($member->id, ['role' => $role->slug, 'erp_role_id' => $role->id, 'is_active' => true]);
+
+    $this->actingAs($member)
+        ->withSession(['active_erp_company_id' => $company->id])
+        ->get(route('task-calendar.index'))
+        ->assertOk();
+
+    $this->actingAs($member)
+        ->withSession(['active_erp_company_id' => $company->id])
+        ->post(route('task-calendar.events.store'), [
+            'title' => 'Sample supplier payment',
+            'start_at' => '2026-12-20T09:00',
+            'end_at' => '2026-12-20T10:00',
+        ])
+        ->assertRedirect(route('task-calendar.index'));
 });

@@ -21,6 +21,12 @@ class RequireErpModulePermission
         'timesheet' => 'erp.project_management.view',
     ];
 
+    /**
+     * Shared tools whose names happen to start with a module prefix above, but
+     * which everyone may use. The calendar is one: "task-calendar" is not "task".
+     */
+    private const OPEN_TO_EVERYONE = ['task-calendar'];
+
     public function handle(Request $request, Closure $next): Response
     {
         $route = $request->route();
@@ -49,13 +55,19 @@ class RequireErpModulePermission
 
     private function permissionFor(string $routeName, string $routeUri): ?string
     {
+        $routeUri = preg_replace('#^api/#', '', $routeUri) ?? $routeUri;
+        foreach (self::OPEN_TO_EVERYONE as $open) {
+            if (str_starts_with($routeName, $open) || str_starts_with($routeUri, $open)) {
+                return null;
+            }
+        }
+
         foreach (self::MODULE_PERMISSIONS as $prefix => $permission) {
             if ($routeName === $prefix || str_starts_with($routeName, $prefix)) {
                 return $permission;
             }
         }
 
-        $routeUri = preg_replace('#^api/#', '', $routeUri) ?? $routeUri;
         foreach (array_keys(self::MODULE_PERMISSIONS) as $prefix) {
             if (str_starts_with($routeUri, $prefix)) {
                 return self::MODULE_PERMISSIONS[$prefix];
