@@ -893,9 +893,9 @@ class ProjectReportController extends Controller
         $data = $this->milestoneReportData($request, $milestone);
         $project = $data['project'];
 
-        // The PDF carries the AI section only when asked for and already written
-        // on screen, so the download stays quick and shows what was reviewed.
-        $aiBriefing = $request->boolean('briefing') ? $briefing->cached($milestone, $data) : null;
+        // The PDF always carries the AI insights: the ones shown on screen, or
+        // written now if none have been yet.
+        $aiBriefing = $briefing->forPdf($milestone, $data);
 
         $setting = fn (string $key) => Setting::where('user_id', $ownerId)
             ->where('workspace_id', $workspace->id)->where('key', $key)->value('value');

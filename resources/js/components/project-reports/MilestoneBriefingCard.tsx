@@ -18,11 +18,13 @@ interface Props {
     dateFrom: string;
     dateTo: string;
     onChange: (briefing: MilestoneBriefing | null) => void;
+    /** Bumped when insights were written elsewhere (on download), to show them here. */
+    reloadKey?: number;
 }
 
 const formatDate = (value: string) => new Date(value + 'T00:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 
-export function MilestoneBriefingCard({ milestoneId, dateFrom, dateTo, onChange }: Props) {
+export function MilestoneBriefingCard({ milestoneId, dateFrom, dateTo, onChange, reloadKey = 0 }: Props) {
     const { t } = useTranslation();
     const [briefing, setBriefing] = useState<MilestoneBriefing | null>(null);
     const [configured, setConfigured] = useState(true);
@@ -56,7 +58,7 @@ export function MilestoneBriefingCard({ milestoneId, dateFrom, dateTo, onChange 
             cancelled = true;
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [milestoneId, dateFrom, dateTo]);
+    }, [milestoneId, dateFrom, dateTo, reloadKey]);
 
     const write = (refresh: boolean) => {
         setWriting(true);
@@ -74,13 +76,13 @@ export function MilestoneBriefingCard({ milestoneId, dateFrom, dateTo, onChange 
                 <div>
                     <CardTitle className="flex items-center gap-2 text-base font-semibold">
                         <Sparkles className="text-primary h-4 w-4" />
-                        {t('Review and plan')}
+                        {t('AI insights')}
                     </CardTitle>
                     <p className="text-muted-foreground mt-1 text-xs">
                         {briefing
-                            ? t('Drafted by Mzitshwa from the task board. It is added to the PDF.')
+                            ? t('Drafted by Mzitshwa from the task board. They are included in the downloaded PDF.')
                             : t(
-                                  'Mzitshwa reads the tasks, their stages, dates and recent comments, then writes what happened and what to focus on next.',
+                                  'Mzitshwa reads the tasks, their stages, dates and recent comments, then writes what happened and what to focus on next. Downloading the PDF writes them too.',
                               )}
                     </p>
                 </div>

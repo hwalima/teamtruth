@@ -34,6 +34,28 @@ class MilestoneBriefing
     }
 
     /**
+     * The insights for the downloaded PDF: the one written for these exact
+     * tasks, else a fresh one, else the last one written for this milestone
+     * (if the AI is down), else none. A download never fails because of the AI.
+     */
+    public function forPdf(ProjectMilestone $milestone, array $data): ?array
+    {
+        if ($saved = $this->cached($milestone, $data)) {
+            return $saved;
+        }
+
+        if ($this->isConfigured()) {
+            try {
+                return $this->generate($milestone, $data);
+            } catch (AiException) {
+                // Fall through to the last one written.
+            }
+        }
+
+        return Cache::get($this->latestKey($milestone, $data));
+    }
+
+    /**
      * @throws AiException
      */
     public function generate(ProjectMilestone $milestone, array $data, bool $refresh = false): array
@@ -63,6 +85,7 @@ class MilestoneBriefing
 
         $briefing = $this->parse((string) ($reply['content'] ?? ''), $facts);
         Cache::put($key, $briefing, now()->addDays(self::CACHE_DAYS));
+        Cache::put($this->latestKey($milestone, $data), $briefing, now()->addDays(self::CACHE_DAYS));
 
         return $briefing;
     }
@@ -195,6 +218,11 @@ TXT;
     private function cacheKey(ProjectMilestone $milestone, array $facts): string
     {
         return 'milestone-briefing:'.$milestone->id.':'.md5(json_encode($facts));
+    }
+
+    private function latestKey(ProjectMilestone $milestone, array $data): string
+    {
+        return 'milestone-briefing-latest:'.$milestone->id.':'.md5(($data['dateFrom'] ?? '').'|'.($data['dateTo'] ?? ''));
     }
 
     private function clip(string $text, int $max): string

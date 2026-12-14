@@ -167,7 +167,7 @@
 
 {{-- AI: looking back --}}
 @if(! empty($briefing) && ($briefing['headline'] || $briefing['looking_back'] || $briefing['concerns']))
-    <h2>Looking back</h2>
+    <h2>AI insights · Looking back</h2>
     <div class="review">
         @if($briefing['headline'])
             <div class="headline">{{ $briefing['headline'] }}</div>
@@ -238,7 +238,7 @@
 {{-- AI: the plan --}}
 @if(! empty($briefing) && $briefing['next_two_weeks'])
     <div style="page-break-inside: avoid;">
-        <h2>Focus for the next two weeks</h2>
+        <h2>AI insights · Focus for the next two weeks</h2>
         <table class="tasks plan">
             <thead><tr>
                 <th style="width:5%;"></th>
@@ -262,7 +262,7 @@
             @endforeach
             </tbody>
         </table>
-        <div class="ai-note">Review and plan drafted by Mzitshwa AI from the task board on {{ \Carbon\Carbon::parse($briefing['generated_at'])->format('j M Y') }}.</div>
+        <div class="ai-note">AI insights drafted by Mzitshwa from the task board on {{ \Carbon\Carbon::parse($briefing['generated_at'])->format('j M Y') }}.</div>
     </div>
 @endif
 

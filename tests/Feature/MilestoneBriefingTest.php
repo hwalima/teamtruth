@@ -1,5 +1,7 @@
 <?php
 
+use App\Models\ProjectMilestone;
+use App\Models\Task;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Http;
@@ -70,18 +72,54 @@ test('the review and plan is written from the milestone tasks and kept for the P
         ->and(strpos($html, 'Open tasks'))->toBeLessThan(strpos($html, 'Focus for the next two weeks'));
 });
 
-test('the PDF leaves the review out unless it is asked for', function () {
-    [$owner, $milestone] = milestoneReportSetup();
-    fakeMilestoneAi(sampleBriefingReply());
-    $this->actingAs($owner)->postJson(route('project-reports.milestone.briefing', $milestone))->assertOk();
-
+function milestonePdfHtml($test, $milestone): string
+{
     $data = null;
     View::composer('pdf.milestone-report', function ($view) use (&$data) {
-        $data ??= $view->getData();
+        $data = $view->getData();
     });
-    $this->get(route('project-reports.milestone.export', $milestone))->assertOk();
+    $test->get(route('project-reports.milestone.export', $milestone))->assertOk();
 
-    expect(view('pdf.milestone-report', $data)->render())->not->toContain('Focus for the next two weeks');
+    return view('pdf.milestone-report', $data)->render();
+}
+
+test('the downloaded PDF writes the AI insights itself when none were written on screen', function () {
+    [$owner, $milestone] = milestoneReportSetup();
+    fakeMilestoneAi(sampleBriefingReply());
+    $this->actingAs($owner);
+
+    $html = milestonePdfHtml($this, $milestone);
+
+    Http::assertSentCount(1);
+    expect($html)->toContain('AI insights · Looking back')
+        ->and($html)->toContain('Finish Sample late task');
+
+    // The screen now shows the same insights without asking the AI again.
+    $this->getJson(route('project-reports.milestone.briefing', $milestone))
+        ->assertJsonPath('briefing.next_two_weeks.0.focus', 'Finish Sample late task');
+    Http::assertSentCount(1);
+});
+
+test('if the AI fails at download time the PDF uses the last insights written, and still downloads without any', function () {
+    [$owner, $milestone] = milestoneReportSetup();
+    config([
+        'mzitshwa.provider' => 'groq',
+        'mzitshwa.providers.groq.api_key' => 'test-key',
+        'mzitshwa.providers.groq.base_url' => 'https://ai.example.test/v1',
+    ]);
+    // The first call works; after that the AI is down.
+    Http::fake(['ai.example.test/*' => Http::sequence()
+        ->push(['choices' => [['message' => ['content' => sampleBriefingReply()]]]])
+        ->whenEmpty(Http::response([], 503))]);
+    $this->actingAs($owner)->postJson(route('project-reports.milestone.briefing', $milestone))->assertOk();
+
+    // The tasks change, so the saved insights no longer match.
+    Task::where('milestone_id', $milestone->id)->first()->update(['title' => 'Sample renamed task']);
+
+    expect(milestonePdfHtml($this, $milestone))->toContain('Finish Sample late task');
+
+    $other = ProjectMilestone::create(['project_id' => $milestone->project_id, 'title' => 'Sample second milestone', 'status' => 'in_progress', 'created_by' => $owner->id]);
+    expect(milestonePdfHtml($this, $other))->not->toContain('AI insights');
 });
 
 test('an unreadable AI reply is reported, not shown', function () {

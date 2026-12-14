@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
+import axios from 'axios';
 import { Download, FileText, Calendar, Target, FolderOpen, TrendingUp, AlertTriangle, CheckCircle2, ListTodo } from 'lucide-react';
 import { PageTemplate } from '@/components/page-template';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -59,9 +60,11 @@ export default function MilestoneReport({ projects, filters }: Props) {
     const [dateFrom, setDateFrom] = useState<string>(filters.date_from || '');
     const [dateTo, setDateTo] = useState<string>(filters.date_to || '');
     const [isGenerating, setIsGenerating] = useState(false);
+    const [isWritingInsights, setIsWritingInsights] = useState(false);
     const [stats, setStats] = useState<MilestoneStats | null>(null);
     const [loadingStats, setLoadingStats] = useState(false);
     const [briefing, setBriefing] = useState<MilestoneBriefing | null>(null);
+    const [briefingReload, setBriefingReload] = useState(0);
 
     const selectedProject = projects.find(p => String(p.id) === selectedProjectId);
     const milestones = selectedProject?.milestones || [];
@@ -89,15 +92,37 @@ export default function MilestoneReport({ projects, filters }: Props) {
             .catch(() => setLoadingStats(false));
     }, [selectedMilestoneId, dateFrom, dateTo]);
 
-    const handleExport = () => {
+    // The PDF always carries the AI insights. When none are on screen yet they
+    // are written first, so the screen shows what the PDF says.
+    const handleExport = async () => {
         if (!selectedMilestoneId) return;
         setIsGenerating(true);
         const params = new URLSearchParams();
         if (dateFrom) params.append('date_from', dateFrom);
         if (dateTo) params.append('date_to', dateTo);
-        if (briefing) params.append('briefing', '1');
         const url = route('project-reports.milestone.export', selectedMilestoneId) + (params.toString() ? '?' + params.toString() : '');
-        window.open(url, '_blank');
+
+        if (briefing) {
+            window.open(url, '_blank');
+            setTimeout(() => setIsGenerating(false), 2000);
+            return;
+        }
+
+        // Open the tab now, while the click still counts, so it is not blocked as a pop-up.
+        const tab = window.open('', '_blank');
+        setIsWritingInsights(true);
+        try {
+            await axios.post(route('project-reports.milestone.briefing', selectedMilestoneId), Object.fromEntries(params));
+        } catch {
+            // The PDF still downloads; the server uses the last insights written, if any.
+        }
+        setIsWritingInsights(false);
+        setBriefingReload((n) => n + 1);
+        if (tab) {
+            tab.location.href = url;
+        } else {
+            window.open(url, '_blank');
+        }
         setTimeout(() => setIsGenerating(false), 2000);
     };
 
@@ -222,7 +247,7 @@ export default function MilestoneReport({ projects, filters }: Props) {
                                 size="lg"
                             >
                                 <Download className="h-4 w-4 mr-2" />
-                                {isGenerating ? t('Generating...') : t('Download PDF Report')}
+                                {isWritingInsights ? t('Writing AI insights...') : isGenerating ? t('Generating...') : t('Download PDF Report')}
                             </Button>
                             {dateFrom || dateTo ? (
                                 <span className="text-xs text-muted-foreground">
@@ -394,6 +419,7 @@ export default function MilestoneReport({ projects, filters }: Props) {
                             dateFrom={dateFrom}
                             dateTo={dateTo}
                             onChange={setBriefing}
+                            reloadKey={briefingReload}
                         />
                     </>
                 )}
@@ -412,7 +438,7 @@ export default function MilestoneReport({ projects, filters }: Props) {
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm text-muted-foreground">
                             <div className="flex items-center gap-2">
                                 <div className="w-1.5 h-1.5 rounded-full bg-primary" />
-                                {t('AI look back and two-week plan, when written')}
+                                {t('AI insights: look back and two-week plan')}
                             </div>
                             <div className="flex items-center gap-2">
                                 <div className="w-1.5 h-1.5 rounded-full bg-primary" />
