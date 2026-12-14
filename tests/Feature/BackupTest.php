@@ -24,6 +24,10 @@ beforeEach(function () {
         'backup.temp' => $this->work.'/temp',
         'backup.keep_local' => 0,
         'backup.notify' => [],
+        'filesystems.disks.backups.bucket' => 'sample-bucket',
+        'filesystems.disks.backups.key' => 'sample-key',
+        'filesystems.disks.backups.secret' => 'sample-secret',
+        'filesystems.disks.backups.endpoint' => 'https://storage.example.com',
     ]);
     Storage::fake('backups');
 });
@@ -163,4 +167,13 @@ test('a failed backup emails the people in BACKUP_NOTIFY and keeps nothing half-
         ->and($sent[0]->getOriginalMessage()->getTo()[0]->getAddress())->toBe('sample.admin@example.com')
         ->and(Storage::disk('backups')->allFiles())->toBe([])
         ->and(File::files($this->work.'/temp'))->toBe([]);
+});
+
+test('a backup bucket that is not set up is named plainly, before any dump is made', function () {
+    config(['filesystems.disks.backups' => ['driver' => 's3', 'bucket' => null, 'key' => 'sample-key', 'secret' => null, 'endpoint' => 'https://example.com']]);
+    app('filesystem')->forgetDisk('backups');
+
+    $this->artisan('backup:run')->assertFailed()
+        ->expectsOutputToContain('The backup bucket is not set up: add BACKUP_S3_BUCKET, BACKUP_S3_SECRET to .env');
+    expect(is_dir($this->work.'/temp'))->toBeFalse();
 });

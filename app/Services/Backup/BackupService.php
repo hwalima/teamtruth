@@ -26,7 +26,21 @@ class BackupService
 
     public function disk(): Filesystem
     {
-        return Storage::disk((string) config('backup.disk'));
+        $name = (string) config('backup.disk');
+        $settings = (array) config("filesystems.disks.{$name}");
+        if (($settings['driver'] ?? null) === 's3') {
+            $missing = array_keys(array_filter([
+                'BACKUP_S3_BUCKET' => blank($settings['bucket'] ?? null),
+                'BACKUP_S3_KEY' => blank($settings['key'] ?? null),
+                'BACKUP_S3_SECRET' => blank($settings['secret'] ?? null),
+                'BACKUP_S3_ENDPOINT' => blank($settings['endpoint'] ?? null),
+            ]));
+            if ($missing !== []) {
+                throw new RuntimeException('The backup bucket is not set up: add '.implode(', ', $missing).' to .env, then run `php artisan config:cache`.');
+            }
+        }
+
+        return Storage::disk($name);
     }
 
     /**
@@ -34,6 +48,7 @@ class BackupService
      */
     public function run(): array
     {
+        $disk = $this->disk(); // fail early, before dumping, if the bucket is not set up
         $now = Carbon::now('UTC');
         $name = 'backup-'.$now->format('Y-m-d-His').'.zip';
         $temp = (string) config('backup.temp');
@@ -74,7 +89,7 @@ class BackupService
             $remote = trim((string) config('backup.folder'), '/').'/'.$name;
             $stream = fopen($zipPath, 'r');
             try {
-                $this->disk()->writeStream($remote, $stream);
+                $disk->writeStream($remote, $stream);
             } finally {
                 if (is_resource($stream)) {
                     fclose($stream);
