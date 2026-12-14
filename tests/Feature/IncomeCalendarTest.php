@@ -146,3 +146,24 @@ test('payments keep a priority, and suggestions are only for income in your own 
     $foreign = incomeEntry($elsewhere->id, $elsewhere->owner_id);
     $this->actingAs($member)->getJson(route('task-calendar.events.suggestions', [$foreign, 'date' => '2026-12-10']))->assertNotFound();
 });
+
+test('the gold programme command adds the three repeating income entries once', function () {
+    [$workspace, $member] = calendarWorkspace();
+
+    $this->artisan('calendar:add-gold-income', ['email' => $member->email, '--dry-run' => true])->assertSuccessful();
+    expect(CalendarEvent::query()->count())->toBe(0);
+
+    $this->artisan('calendar:add-gold-income', ['email' => $member->email, '--currency' => 'usd'])->assertSuccessful();
+    $this->artisan('calendar:add-gold-income', ['email' => $member->email])->assertSuccessful();
+
+    $entries = CalendarEvent::query()->orderBy('id')->get();
+    expect($entries)->toHaveCount(3)
+        ->and($entries->every(fn ($e) => $e->isIncome() && $e->workspace_id === $workspace->id && $e->user_id === $member->id && $e->repeat_until === null && $e->currency === 'USD'))->toBeTrue();
+
+    $dec = fn (CalendarEvent $e) => collect($e->occurrencesBetween(Carbon::parse('2026-12-01'), Carbon::parse('2027-01-31 23:59')))->map(fn ($o) => $o->start_at->format('Y-m-d'))->all();
+    expect(array_slice($dec($entries[0]), 0, 3))->toBe(['2026-12-10', '2026-12-12', '2026-12-14'])
+        ->and($dec($entries[1]))->toBe(['2026-12-10', '2026-12-20', '2026-12-30', '2027-01-09', '2027-01-19', '2027-01-29'])
+        ->and($dec($entries[2]))->toBe(['2026-12-15', '2026-12-25', '2027-01-04', '2027-01-14', '2027-01-24']);
+
+    $this->artisan('calendar:add-gold-income', ['email' => 'nobody@example.com'])->assertFailed();
+});
