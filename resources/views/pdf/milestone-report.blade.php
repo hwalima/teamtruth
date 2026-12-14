@@ -76,6 +76,15 @@
         .prio-high, .prio-critical { color: #b45309; font-weight: bold; }
 
         .note { border-left: 3px solid #e2e8f0; padding: 4px 0 4px 10px; color: #334155; }
+
+        .review { border: 1px solid #e2e8f0; border-left: 3px solid {{ $primaryColor }}; border-radius: 4px; padding: 9px 12px; }
+        .review .headline { font-size: 11px; font-weight: bold; color: #0f172a; margin-bottom: 5px; }
+        .review ul { margin: 2px 0 0 0; padding-left: 14px; }
+        .review li { margin-bottom: 2px; }
+        .review .sub { font-size: 8.5px; color: #64748b; text-transform: uppercase; letter-spacing: 0.4px; font-weight: bold; margin-top: 6px; }
+        .review .concern { color: #9a3412; }
+        .ai-note { font-size: 8px; color: #94a3b8; margin-top: 4px; }
+        .plan .step { display: inline-block; width: 16px; height: 16px; line-height: 16px; border-radius: 8px; background: {{ $primaryColor }}; color: #fff; font-size: 8.5px; font-weight: bold; text-align: center; }
         .empty { color: #94a3b8; padding: 10px 0; }
     </style>
 </head>
@@ -156,6 +165,31 @@
     </div>
 @endif
 
+{{-- AI: looking back --}}
+@if(! empty($briefing) && ($briefing['headline'] || $briefing['looking_back'] || $briefing['concerns']))
+    <h2>Looking back</h2>
+    <div class="review">
+        @if($briefing['headline'])
+            <div class="headline">{{ $briefing['headline'] }}</div>
+        @endif
+        @if($briefing['looking_back'])
+            <ul>
+                @foreach($briefing['looking_back'] as $point)
+                    <li>{{ $point }}</li>
+                @endforeach
+            </ul>
+        @endif
+        @if($briefing['concerns'])
+            <div class="sub">Watch out for</div>
+            <ul>
+                @foreach($briefing['concerns'] as $point)
+                    <li class="concern">{{ $point }}</li>
+                @endforeach
+            </ul>
+        @endif
+    </div>
+@endif
+
 {{-- Open tasks --}}
 <h2>Open tasks ({{ $openTasks->count() }})</h2>
 @if($openTasks->isEmpty())
@@ -199,6 +233,37 @@
 @if($milestone->description)
     <h2>About this milestone</h2>
     <div class="note">{!! nl2br(e(strip_tags($milestone->description))) !!}</div>
+@endif
+
+{{-- AI: the plan --}}
+@if(! empty($briefing) && $briefing['next_two_weeks'])
+    <div style="page-break-inside: avoid;">
+        <h2>Focus for the next two weeks</h2>
+        <table class="tasks plan">
+            <thead><tr>
+                <th style="width:5%;"></th>
+                <th>What to get done</th>
+                <th style="width:18%;">Who</th>
+                <th style="width:11%;">By</th>
+            </tr></thead>
+            <tbody>
+            @foreach($briefing['next_two_weeks'] as $i => $item)
+                <tr>
+                    <td><span class="step">{{ $i + 1 }}</span></td>
+                    <td>
+                        <div class="title">{{ $item['focus'] }}</div>
+                        @if($item['why'])
+                            <div class="desc">{{ $item['why'] }}</div>
+                        @endif
+                    </td>
+                    <td>{{ $item['owner'] ?? '—' }}</td>
+                    <td class="nowrap">{{ $item['by'] ? $fmt($item['by']) : '—' }}</td>
+                </tr>
+            @endforeach
+            </tbody>
+        </table>
+        <div class="ai-note">Review and plan drafted by Mzitshwa AI from the task board on {{ \Carbon\Carbon::parse($briefing['generated_at'])->format('j M Y') }}.</div>
+    </div>
 @endif
 
 </body>

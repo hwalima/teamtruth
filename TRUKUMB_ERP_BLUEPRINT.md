@@ -517,7 +517,7 @@ For each subsidiary, collect before go-live:
 
 ## 14. Progress Tracker
 
-_Last reviewed: 14 December 2026. 433 automated tests pass._
+_Last reviewed: 14 December 2026. 437 automated tests pass._
 
 Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not started
 
@@ -589,6 +589,7 @@ Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not 
   - [x] Calendar no longer refused to company roles without project management (14 Dec 2026)
   - [x] Milestone report PDF reworked; screen and PDF figures agree (14 Dec 2026)
   - [x] Hours and time tracking removed from projects and project reports; HR timesheets kept (14 Dec 2026)
+  - [x] Milestone report: AI look back and two-week plan, on screen and in the PDF (14 Dec 2026)
   - [x] Sales: leads, opportunities, quotations with approval, sales orders, delivery from stock, invoice from what was delivered
     - [x] Quotations: list with search and status tabs, multi-line quotation form with live totals, quotation page, branded PDF, email to the customer
     - [x] Quotation actions: edit a draft, duplicate, cancel (withdraws a pending approval), delete (only quotations with no approval or order history), with buttons on the list and the quotation page
@@ -692,6 +693,7 @@ Found while reviewing the code on 22 November 2026, most valuable first.
 
 ## 18. Change log
 
+- **14 Dec 2026 — Milestone report: AI review and two-week plan.** On the milestone report screen, *Write review and plan* has Mzitshwa read the milestone's tasks (board column, dates, days late, people, checklists, comments from the last three weeks) and write a headline, what happened, what to watch out for, and three to six things to focus on in the next two weeks, each with who and by when. The reply must be JSON; names not on the milestone and malformed dates are dropped, and an unreadable reply shows an error instead. The result is kept until the tasks change (7 days at most), so the PDF uses the same text: *Looking back* sits under the key figures and *Focus for the next two weeks* closes the report, marked as AI-drafted. The PDF carries it only when one has been written on screen. Uses the existing Mzitshwa provider key; without one the button says it is not set up.
 - **14 Dec 2026 — Hours and time tracking taken out of projects.** The projects side no longer shows logged or estimated hours anywhere: the Timesheets menu, the top-bar timer, the dashboard time-tracking card and hours chart, the project page's hours tile, Timesheet tab and time summary, the shared project link's timesheet section, the workload page's logged hours, and the estimated-hours field on project forms are gone. The project report (screen and PDF) and the milestone report (screen and PDF) no longer show hours; the milestone screen shows an Overdue count in its place. HR timesheets and the HR clock are untouched. The project timesheet tables and routes stay in place but nothing links to them.
 - **14 Dec 2026 — Milestone report reworked.** The PDF now leads with four figures (complete %, tasks done, overdue, hours), a bar of where the work sits on the board, then open tasks (earliest due first, late ones in red with days late), done tasks, a per-person table and the milestone description. Every figure comes from the board column, and the on-screen milestone report uses the same reading, so the numbers agree (before, "in progress" counted progress % and showed 0 next to a breakdown of 5). Page margins and a numbered footer now work (a `*` reset had wiped them). A milestone outside the current workspace now answers 404 for both the stats and the export. The old GD chart images are gone.
 - **14 Dec 2026 — Calendar open to every company role.** The ERP module check treated any page starting with "task" as project management, so "task-calendar" refused people whose company role has no project management (403). The calendar is now exempt (RequireErpModulePermission::OPEN_TO_EVERYONE).

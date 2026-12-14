@@ -9,6 +9,8 @@ use App\Models\Task;
 use App\Models\TaskStage;
 use App\Models\User;
 use App\Models\Workspace;
+use App\Services\Mzitshwa\AiException;
+use App\Services\Mzitshwa\MilestoneBriefing;
 use App\Traits\HasPermissionChecks;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
@@ -862,7 +864,27 @@ class ProjectReportController extends Controller
         ]);
     }
 
-    public function exportMilestone(Request $request, ProjectMilestone $milestone)
+    /**
+     * The AI-written look back and two-week plan for a milestone. Kept until
+     * the tasks change. GET reads the saved one; POST writes it (refresh=1 rewrites).
+     */
+    public function milestoneBriefing(Request $request, ProjectMilestone $milestone, MilestoneBriefing $briefing)
+    {
+        $this->authorizePermission('project_report_view_any');
+        $data = $this->milestoneReportData($request, $milestone);
+
+        if ($request->isMethod('get')) {
+            return response()->json(['briefing' => $briefing->cached($milestone, $data), 'configured' => $briefing->isConfigured()]);
+        }
+
+        try {
+            return response()->json(['briefing' => $briefing->generate($milestone, $data, $request->boolean('refresh')), 'configured' => true]);
+        } catch (AiException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+    }
+
+    public function exportMilestone(Request $request, ProjectMilestone $milestone, MilestoneBriefing $briefing)
     {
         $this->authorizePermission('project_report_view_any');
 
@@ -870,6 +892,10 @@ class ProjectReportController extends Controller
         $ownerId = $workspace->owner_id ?? Auth::id();
         $data = $this->milestoneReportData($request, $milestone);
         $project = $data['project'];
+
+        // The PDF carries the AI section only when asked for and already written
+        // on screen, so the download stays quick and shows what was reviewed.
+        $aiBriefing = $request->boolean('briefing') ? $briefing->cached($milestone, $data) : null;
 
         $setting = fn (string $key) => Setting::where('user_id', $ownerId)
             ->where('workspace_id', $workspace->id)->where('key', $key)->value('value');
@@ -898,6 +924,7 @@ class ProjectReportController extends Controller
             'companyLogo' => $companyLogo,
             'workspaceName' => $workspace->name,
             'primaryColor' => $primaryColor,
+            'briefing' => $aiBriefing,
         ])->render();
 
         $pdf = Pdf::loadHTML($html)

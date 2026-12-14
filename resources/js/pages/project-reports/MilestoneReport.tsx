@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Progress } from '@/components/ui/progress';
+import { MilestoneBriefingCard, type MilestoneBriefing } from '@/components/project-reports/MilestoneBriefingCard';
 import {
     PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid,
     Tooltip as ChartTooltip, ResponsiveContainer, LabelList
@@ -60,6 +61,7 @@ export default function MilestoneReport({ projects, filters }: Props) {
     const [isGenerating, setIsGenerating] = useState(false);
     const [stats, setStats] = useState<MilestoneStats | null>(null);
     const [loadingStats, setLoadingStats] = useState(false);
+    const [briefing, setBriefing] = useState<MilestoneBriefing | null>(null);
 
     const selectedProject = projects.find(p => String(p.id) === selectedProjectId);
     const milestones = selectedProject?.milestones || [];
@@ -93,6 +95,7 @@ export default function MilestoneReport({ projects, filters }: Props) {
         const params = new URLSearchParams();
         if (dateFrom) params.append('date_from', dateFrom);
         if (dateTo) params.append('date_to', dateTo);
+        if (briefing) params.append('briefing', '1');
         const url = route('project-reports.milestone.export', selectedMilestoneId) + (params.toString() ? '?' + params.toString() : '');
         window.open(url, '_blank');
         setTimeout(() => setIsGenerating(false), 2000);
@@ -385,6 +388,13 @@ export default function MilestoneReport({ projects, filters }: Props) {
                             )}
 
                         </div>
+
+                        <MilestoneBriefingCard
+                            milestoneId={selectedMilestoneId}
+                            dateFrom={dateFrom}
+                            dateTo={dateTo}
+                            onChange={setBriefing}
+                        />
                     </>
                 )}
 
@@ -402,7 +412,7 @@ export default function MilestoneReport({ projects, filters }: Props) {
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm text-muted-foreground">
                             <div className="flex items-center gap-2">
                                 <div className="w-1.5 h-1.5 rounded-full bg-primary" />
-                                {t('Company branding (logo & name)')}
+                                {t('AI look back and two-week plan, when written')}
                             </div>
                             <div className="flex items-center gap-2">
                                 <div className="w-1.5 h-1.5 rounded-full bg-primary" />

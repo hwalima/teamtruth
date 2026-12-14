@@ -2307,6 +2307,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('project-reports', [ProjectReportController::class, 'index'])->middleware('permission:project_report_view_any')->name('project-reports.index');
         Route::get('project-reports/milestone-report', [ProjectReportController::class, 'milestoneReport'])->middleware('permission:project_report_view_any')->name('project-reports.milestone');
         Route::get('project-reports/milestone/{milestone}/stats', [ProjectReportController::class, 'milestoneStats'])->middleware('permission:project_report_view_any')->name('project-reports.milestone.stats');
+        Route::match(['get', 'post'], 'project-reports/milestone/{milestone}/briefing', [ProjectReportController::class, 'milestoneBriefing'])->middleware('permission:project_report_view_any')->name('project-reports.milestone.briefing');
         Route::get('project-reports/milestone/{milestone}/export', [ProjectReportController::class, 'exportMilestone'])->middleware('permission:project_report_export')->name('project-reports.milestone.export');
         Route::get('project-reports/{project}', [ProjectReportController::class, 'show'])->middleware('permission:project_report_view')->name('project-reports.show');
         Route::post('project-reports/{project}/tasks', [ProjectReportController::class, 'getTasksData'])->middleware('permission:project_report_view')->name('project-reports.tasks');
