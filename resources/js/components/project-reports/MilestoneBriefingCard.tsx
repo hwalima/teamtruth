@@ -104,7 +104,7 @@ export function MilestoneBriefingCard({ milestoneId, dateFrom, dateTo, onChange 
                 )}
                 {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
                 {writing && !briefing && (
-                    <p className="text-muted-foreground text-sm">{t('Reading the tasks and writing the review. This can take up to a minute.')}</p>
+                    <p className="text-muted-foreground text-sm">{t('Reading the tasks and writing the review. This can take a minute or two.')}</p>
                 )}
 
                 {briefing && (

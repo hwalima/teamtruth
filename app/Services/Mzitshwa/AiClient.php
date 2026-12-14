@@ -24,19 +24,27 @@ class AiClient
     /**
      * One chat turn. Returns the assistant message: ['content' => ?string, 'tool_calls' => array].
      *
+     * @param  array{timeout?: int, model?: ?string, max_tokens?: int, thinking?: bool}  $options
+     *
      * @throws AiException with a message that is safe to show to the user
      */
-    public function chat(array $messages, array $tools = [], float $temperature = 0.3): array
+    public function chat(array $messages, array $tools = [], float $temperature = 0.3, array $options = []): array
     {
         if (! $this->isConfigured()) {
             throw new AiException(__('Mzitshwa is not set up yet: add an API key for :provider to the .env file.', ['provider' => $this->provider()]));
         }
 
         $payload = [
-            'model' => $this->setting('model'),
+            'model' => ($options['model'] ?? null) ?: $this->setting('model'),
             'messages' => $messages,
             'temperature' => $temperature,
         ];
+        if (! empty($options['max_tokens'])) {
+            $payload['max_tokens'] = (int) $options['max_tokens'];
+        }
+        if (($options['thinking'] ?? true) === false && is_array($this->setting('no_thinking'))) {
+            $payload = array_merge($payload, $this->setting('no_thinking'));
+        }
         if ($tools !== []) {
             $payload['tools'] = $tools;
             $payload['tool_choice'] = 'auto';
@@ -45,11 +53,13 @@ class AiClient
         try {
             $response = Http::withToken((string) $this->setting('api_key'))
                 ->acceptJson()
-                ->timeout((int) config('mzitshwa.timeout', 60))
-                ->post(rtrim((string) $this->setting('base_url'), '/') . '/chat/completions', $payload);
+                ->timeout((int) ($options['timeout'] ?? config('mzitshwa.timeout', 60)))
+                ->post(rtrim((string) $this->setting('base_url'), '/').'/chat/completions', $payload);
         } catch (\Throwable $e) {
             Log::warning('Mzitshwa provider unreachable', ['provider' => $this->provider(), 'error' => $e->getMessage()]);
-            throw new AiException(__('Mzitshwa could not reach the AI service. Please try again in a moment.'));
+            throw new AiException(str_contains($e->getMessage(), 'cURL error 28')
+                ? __('The AI service took too long to answer. It may be busy; please try again in a few minutes.')
+                : __('Mzitshwa could not reach the AI service. Please try again in a moment.'));
         }
 
         if (! $response->successful()) {

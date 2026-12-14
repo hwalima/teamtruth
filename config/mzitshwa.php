@@ -17,6 +17,8 @@ return [
             'base_url' => 'https://integrate.api.nvidia.com/v1',
             'api_key' => env('NVIDIA_API_KEY'),
             'model' => env('NVIDIA_MODEL', 'nvidia/nemotron-3-ultra-550b-a55b'),
+            // Sent when a caller asks for a straight answer; Nemotron otherwise reasons at length first.
+            'no_thinking' => ['chat_template_kwargs' => ['enable_thinking' => false]],
         ],
         'gemini' => [
             'base_url' => 'https://generativelanguage.googleapis.com/v1beta/openai',
@@ -42,4 +44,12 @@ return [
     'max_tool_result_chars' => 12000,
 
     'timeout' => 60,
+
+    // The milestone review sends a whole milestone's tasks, so it may wait longer.
+    // MZITSHWA_BRIEFING_MODEL picks a faster model from the same provider for it.
+    'briefing' => [
+        'timeout' => (int) env('MZITSHWA_BRIEFING_TIMEOUT', 150),
+        'model' => env('MZITSHWA_BRIEFING_MODEL'),
+        'max_tokens' => 3000,
+    ],
 ];

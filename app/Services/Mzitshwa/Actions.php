@@ -248,7 +248,7 @@ class Actions
     private function best($query, string $column, string $value)
     {
         return (clone $query)->where($column, $value)->first()
-            ?? $query->where($column, 'like', '%' . addcslashes($value, '%_\\') . '%')->orderBy('id', 'desc')->first();
+            ?? $query->where($column, 'like', '%'.addcslashes($value, '%_\\').'%')->orderBy('id', 'desc')->first();
     }
 
     private function summary(string $action, array $p): string
@@ -256,7 +256,7 @@ class Actions
         return match ($action) {
             'create_task' => __('Create task ":title" in :project (priority :priority, due :due:assignee).', [
                 'title' => $p['title'], 'project' => $p['project_title'], 'priority' => $p['priority'], 'due' => $p['due_date'],
-                'assignee' => $p['assignee_name'] ? ', for ' . $p['assignee_name'] : '',
+                'assignee' => $p['assignee_name'] ? ', for '.$p['assignee_name'] : '',
             ]),
             'update_task' => __('Update task ":title":changes.', ['title' => $p['task_title'], 'changes' => implode('', array_filter([
                 $p['priority'] ? " priority to {$p['priority']}" : null,

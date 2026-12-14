@@ -1,5 +1,6 @@
 <?php
 
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\View;
@@ -101,4 +102,31 @@ test('without an AI key the screen says so and nothing is sent', function () {
         ->assertOk()->assertJson(['configured' => false]);
     $this->postJson(route('project-reports.milestone.briefing', $milestone))->assertStatus(422);
     Http::assertNothingSent();
+});
+
+test('the review waits longer, can use its own model, and says plainly when the AI is too slow', function () {
+    [$owner, $milestone] = milestoneReportSetup();
+    fakeMilestoneAi(sampleBriefingReply());
+    config(['mzitshwa.briefing.model' => 'sample/fast-model']);
+
+    $this->actingAs($owner)->postJson(route('project-reports.milestone.briefing', $milestone))->assertOk();
+    Http::assertSent(fn (HttpRequest $request) => $request['model'] === 'sample/fast-model' && $request['max_tokens'] === 3000 && ! isset($request['chat_template_kwargs']));
+
+    Http::fake(['ai.example.test/*' => fn () => throw new ConnectionException('cURL error 28: Operation timed out after 150001 milliseconds with 0 bytes received')]);
+    $this->postJson(route('project-reports.milestone.briefing', $milestone), ['refresh' => 1])
+        ->assertStatus(422)
+        ->assertJsonPath('message', 'The AI service took too long to answer. It may be busy; please try again in a few minutes.');
+});
+
+test('on NVIDIA the review asks for a straight answer without long reasoning', function () {
+    [$owner, $milestone] = milestoneReportSetup();
+    config([
+        'mzitshwa.provider' => 'nvidia',
+        'mzitshwa.providers.nvidia.api_key' => 'test-key',
+        'mzitshwa.providers.nvidia.base_url' => 'https://ai.example.test/v1',
+    ]);
+    Http::fake(['ai.example.test/*' => Http::response(['choices' => [['message' => ['content' => sampleBriefingReply()]]]])]);
+
+    $this->actingAs($owner)->postJson(route('project-reports.milestone.briefing', $milestone))->assertOk();
+    Http::assertSent(fn (HttpRequest $request) => $request['chat_template_kwargs'] === ['enable_thinking' => false]);
 });

@@ -74,7 +74,7 @@ class Assistant
 
                 $json = json_encode($result, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PARTIAL_OUTPUT_ON_ERROR);
                 if (mb_strlen($json) > $limit) {
-                    $json = mb_substr($json, 0, $limit) . '... [cut short: ask for a narrower search]';
+                    $json = mb_substr($json, 0, $limit).'... [cut short: ask for a narrower search]';
                 }
 
                 $messages[] = ['role' => 'tool', 'tool_call_id' => (string) ($call['id'] ?? $name), 'content' => $json];
@@ -90,12 +90,12 @@ class Assistant
         $others = array_diff($this->erp->companyNames(), [$company?->name]);
         $erpLine = match (true) {
             $company !== null => "Active ERP company: {$company->name} (base currency {$company->default_currency})."
-                . ($others ? ' The user also belongs to: ' . implode(', ', $others) . '. Data from those needs switching company in the ERP.' : ''),
-            $others !== [] => 'The user belongs to ERP companies (' . implode(', ', $others) . ') but none is open: ask them to open one in the ERP to see its data.',
+                .($others ? ' The user also belongs to: '.implode(', ', $others).'. Data from those needs switching company in the ERP.' : ''),
+            $others !== [] => 'The user belongs to ERP companies ('.implode(', ', $others).') but none is open: ask them to open one in the ERP to see its data.',
             default => 'The user has no ERP company.',
         };
         $workspace = $user->currentWorkspace?->name ?? 'none';
-        $where = trim(($page['title'] ?? '') . ' ' . ($page['url'] ?? ''));
+        $where = trim(($page['title'] ?? '').' '.($page['url'] ?? ''));
         $lookups = implode(', ', $tools->names()) ?: 'none';
         $canAct = implode(', ', $actions->names()) ?: 'none';
 

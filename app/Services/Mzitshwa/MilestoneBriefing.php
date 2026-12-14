@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\Cache;
  */
 class MilestoneBriefing
 {
-    private const MAX_TASKS = 60;
+    private const MAX_TASKS = 40;
 
     private const CACHE_DAYS = 7;
 
@@ -45,10 +45,21 @@ class MilestoneBriefing
             return $saved;
         }
 
+        $timeout = (int) config('mzitshwa.briefing.timeout', 150);
+        if (function_exists('set_time_limit')) {
+            @set_time_limit($timeout + 30);
+        }
+
         $reply = $this->ai->chat([
             ['role' => 'system', 'content' => $this->instructions()],
             ['role' => 'user', 'content' => json_encode($facts, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)],
-        ], [], 0.2);
+        ], [], 0.2, [
+            'timeout' => $timeout,
+            'model' => config('mzitshwa.briefing.model'),
+            'max_tokens' => (int) config('mzitshwa.briefing.max_tokens', 3000),
+            // A summary of given facts needs no long reasoning, and reasoning is what made it time out.
+            'thinking' => false,
+        ]);
 
         $briefing = $this->parse((string) ($reply['content'] ?? ''), $facts);
         Cache::put($key, $briefing, now()->addDays(self::CACHE_DAYS));
@@ -99,7 +110,7 @@ TXT;
             'today' => $today->toDateString(),
             'milestone' => [
                 'title' => $milestone->title,
-                'description' => $this->clip(strip_tags((string) $milestone->description), 600),
+                'description' => $this->clip(strip_tags((string) $milestone->description), 400),
                 'due' => $milestone->due_date ? Carbon::parse($milestone->due_date)->toDateString() : null,
                 'project' => $data['project']->title ?? $data['project']->name ?? null,
             ],
@@ -122,11 +133,11 @@ TXT;
                     'due' => $dueDate?->toDateString(),
                     'days_late' => (! $done && $dueDate && $dueDate->lt($today)) ? (int) $dueDate->diffInDays($today) : null,
                     'last_activity' => $task->updated_at?->toDateString(),
-                    'description' => $this->clip(strip_tags((string) $task->description), 200),
+                    'description' => $done ? null : $this->clip(strip_tags((string) $task->description), 120),
                     'checklist' => $task->checklists->isNotEmpty()
                         ? $task->checklists->where('is_completed', true)->count().' of '.$task->checklists->count().' ticked'
                         : null,
-                    'comments' => $task->comments->take(3)->map(fn ($c) => trim(($c->user->name ?? 'Someone').' ('.$c->created_at->toDateString().'): '.$this->clip(strip_tags((string) $c->comment), 200)))->values()->all(),
+                    'comments' => $task->comments->take(2)->map(fn ($c) => trim(($c->user->name ?? 'Someone').' ('.$c->created_at->toDateString().'): '.$this->clip(strip_tags((string) $c->comment), 160)))->values()->all(),
                 ], fn ($v) => $v !== null && $v !== '' && $v !== []);
             })->values()->all(),
         ];
