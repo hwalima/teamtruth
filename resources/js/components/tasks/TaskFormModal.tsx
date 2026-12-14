@@ -310,21 +310,6 @@ export default function TaskFormModal({ isOpen, onClose, task, projects, members
                         </div>
                     </div>
 
-                    <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-2">
-                            {t('Budget')} <span className="text-xs text-gray-500">({t('Optional')})</span>
-                        </label>
-                        <Input
-                            type="number"
-                            step="0.01"
-                            min="0"
-                            value={formData.budget}
-                            onChange={(e) => setFormData({...formData, budget: e.target.value})}
-                            placeholder={t('Enter task budget amount')}
-                            className={errors.budget ? 'border-red-500' : ''}
-                        />
-                        {errors.budget && <p className="text-sm text-red-600 mt-1">{errors.budget}</p>}
-                    </div>
 
                     {googleCalendarEnabled && !isEditing && (
                         <div className="flex items-center space-x-2">

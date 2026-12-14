@@ -47,6 +47,25 @@ export default function TasksIndex({ tasks, projects, stages, members, filters, 
     const { t } = useTranslation();
     const { flash, permissions: pagePermissions } = usePage().props as any;
     const taskPermissions = permissions || pagePermissions;
+    const canChangeStage = Boolean(permissions?.change_status);
+
+    // Moves a task to another column, from a drop or from the picker on its card.
+    const moveTask = (taskId: number | string, stageId: number) => {
+        toast.loading(t('Updating task stage...'));
+        router.put(
+            route('tasks.change-stage', taskId),
+            { task_stage_id: stageId },
+            {
+                preserveScroll: true,
+                preserveState: true,
+                onSuccess: () => toast.dismiss(),
+                onError: () => {
+                    toast.dismiss();
+                    toast.error(t('Failed to update task stage'));
+                },
+            },
+        );
+    };
     const [searchTerm, setSearchTerm] = useState(filters.search || '');
     const [selectedProject, setSelectedProject] = useState(filters.project_id || 'all');
     const [selectedStage, setSelectedStage] = useState(filters.stage_id || 'all');
@@ -646,31 +665,19 @@ export default function TasksIndex({ tasks, projects, stages, members, filters, 
                                 border-color: rgb(55 65 81) !important;
                             }
                         `}</style>
-                        <div className="flex gap-4 overflow-x-auto pb-4 kanban-scroll" style={{ height: '100%' }}>
+                        <div className="flex gap-3 overflow-x-auto pb-4 kanban-scroll" style={{ height: '100%' }}>
                             {stages.map((stage) => {
                                 const stageTasks = (Array.isArray(tasks) ? tasks : tasks?.data || []).filter(task => task.task_stage?.id === stage.id);
                                 return (
                                     <div
                                         key={stage.id}
-                                        className="flex-shrink-0"
-                                        style={{ minWidth: '300px', width: 'calc(20% - 13px)' }}
+                                        className="min-w-[230px] flex-1 basis-0"
                                         onDrop={(e) => {
                                             e.preventDefault();
                                             e.currentTarget.classList.remove('bg-blue-50');
                                             const taskId = e.dataTransfer.getData('taskId');
                                             if (taskId) {
-                                                toast.loading('Updating task stage...');
-                                                router.put(route('tasks.change-stage', taskId), {
-                                                    task_stage_id: stage.id
-                                                }, {
-                                                    onSuccess: () => {
-                                                        toast.dismiss();
-                                                    },
-                                                    onError: () => {
-                                                        toast.dismiss();
-                                                        toast.error('Failed to update task stage');
-                                                    }
-                                                });
+                                                moveTask(taskId, stage.id);
                                             }
                                         }}
                                         onDragOver={(e) => {
@@ -789,6 +796,22 @@ export default function TasksIndex({ tasks, projects, stages, members, filters, 
                                                                         {!project_name && task.project?.title ? (
                                                                             <span className="inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium bg-indigo-50 text-indigo-700 ring-1 ring-inset ring-indigo-600/20"><span>{task.project.title}</span></span>
                                                                         ) : <span />}
+                                                                        {canChangeStage && (
+                                                                            <select
+                                                                                aria-label={t('Move task to')}
+                                                                                value={stage.id}
+                                                                                onClick={(e) => e.stopPropagation()}
+                                                                                onChange={(e) => moveTask(task.id, Number(e.target.value))}
+                                                                                className="ml-auto mr-2 h-8 min-w-0 max-w-[8.5rem] cursor-pointer truncate rounded-md border px-1.5 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-primary/30"
+                                                                                style={{ backgroundColor: stage.color + '14', borderColor: stage.color + '55', color: stage.color }}
+                                                                            >
+                                                                                {stages.map((option) => (
+                                                                                    <option key={option.id} value={option.id} className="text-gray-900">
+                                                                                        {option.name}
+                                                                                    </option>
+                                                                                ))}
+                                                                            </select>
+                                                                        )}
                                                                         {task.assigned_to && (
                                                                             <Tooltip>
                                                                                 <TooltipTrigger asChild>

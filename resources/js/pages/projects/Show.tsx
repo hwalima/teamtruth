@@ -7,7 +7,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Progress } from '@/components/ui/progress';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { ArrowLeft, Edit, Plus, Pin, PinOff, Trash2, Users, Calendar, DollarSign, Clock, User, Eye, Receipt, CheckSquare, Timer, CheckCircle, AlertTriangle, BarChart3, CreditCard, Columns, Paperclip, Download, Upload, Search, Bug, Link, Settings, Shield, FileText, FileSpreadsheet, FileArchive, FileCode, File } from 'lucide-react';
+import { ArrowLeft, Edit, Plus, Pin, PinOff, Trash2, Users, Calendar, DollarSign, Clock, User, Eye, Receipt, CheckSquare, Timer, CheckCircle, AlertTriangle, BarChart3, CreditCard, Columns, Paperclip, Download, Upload, Search, Link, Settings, Shield, FileText, FileSpreadsheet, FileArchive, FileCode, File } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -29,7 +29,7 @@ import { getImagePath } from '@/utils/helpers';
 
 export default function ProjectShow() {
     const { t } = useTranslation();
-    const { auth, project, budget = null, taskBudgetTotal = 0, members, managers, clients, projectTasks = [], projectBugs = [], projectTimesheets = [], canDeleteProject, canViewBudget, canManageSharedSettings, attachmentFilters = {}, activityFilters = {} } = usePage().props as any;
+    const { auth, project, members, managers, clients, projectTasks = [], projectTimesheets = [], canDeleteProject, canViewBudget, canManageSharedSettings, attachmentFilters = {}, activityFilters = {} } = usePage().props as any;
     const permissions = auth?.permissions || [];
 
     // Get expenses from project relationship
@@ -43,15 +43,11 @@ export default function ProjectShow() {
     // Permission-based access control
     const canEditProject = hasPermission(permissions, 'project_update');
     const canManageProject = hasPermission(permissions, 'project_assign_members') || hasPermission(permissions, 'project_assign_clients') || hasPermission(permissions, 'project_manage_notes');
-    const canManageBudget = hasPermission(permissions, 'project_manage_budget');
-    const canViewBudgetPermission = hasPermission(permissions, 'budget_view') || hasPermission(permissions, 'budget_view_any');
-    const canCreateBudget = hasPermission(permissions, 'budget_create');
+
     const canManageAttachments = hasPermission(permissions, 'project_manage_attachments');
     const canManageNotes = hasPermission(permissions, 'project_manage_notes');
     const canTrackProgress = hasPermission(permissions, 'project_track_progress');
 
-    // Only use permission-based check for budget access
-    const hasViewBudgetAccess = canViewBudgetPermission;
 
     const [activeTab, setActiveTab] = useState('overview');
     const [isFormModalOpen, setIsFormModalOpen] = useState(false);
@@ -226,10 +222,6 @@ export default function ProjectShow() {
                 break;
             case 'project':
                 routeName = 'projects.update';
-                routeParams = [project.id];
-                break;
-            case 'budget':
-                routeName = 'projects.create-budget';
                 routeParams = [project.id];
                 break;
             case 'attachment':
@@ -500,51 +492,6 @@ export default function ProjectShow() {
                     ],
                     modalSize: 'xl'
                 };
-            case 'budget':
-                return {
-                    fields: [
-                        { name: 'total_budget', label: 'Total Budget', type: 'number', required: true, min: 0 },
-                        {
-                            name: 'currency',
-                            label: 'Currency',
-                            type: 'select',
-                            options: [
-                                { value: 'USD', label: 'USD' },
-                                { value: 'EUR', label: 'EUR' },
-                                { value: 'GBP', label: 'GBP' }
-                            ],
-                            required: true
-                        },
-                        {
-                            name: 'period_type',
-                            label: 'Period Type',
-                            type: 'select',
-                            options: [
-                                { value: 'project', label: 'Project Duration' },
-                                { value: 'monthly', label: 'Monthly' },
-                                { value: 'quarterly', label: 'Quarterly' }
-                            ],
-                            required: true
-                        },
-                        { name: 'start_date', label: 'Start Date', type: 'date', required: true },
-                        { name: 'end_date', label: 'End Date', type: 'date' },
-                        { name: 'description', label: 'Description', type: 'textarea' },
-                        {
-                            name: 'categories',
-                            label: 'Budget Categories',
-                            type: 'dynamic-list',
-                            fields: [
-                                { name: 'name', label: 'Category Name', type: 'text', required: true },
-                                { name: 'allocated_amount', label: 'Allocated Amount', type: 'number', required: true, min: 0 },
-                                { name: 'color', label: 'Color', type: 'color', defaultValue: '#3B82F6' },
-                                { name: 'description', label: 'Description', type: 'text' }
-                            ],
-                            required: true,
-                            minItems: 1
-                        }
-                    ],
-                    modalSize: 'xl'
-                };
             case 'attachment':
                 return {
                     fields: [
@@ -591,30 +538,13 @@ export default function ProjectShow() {
             variant: 'outline',
             onClick: () => router.get(route('projects.gantt', { project: project.id }))
         }] : []),
-        ...(hasPermission(permissions, 'bug_view_any') ? [{
-            label: t('Bugs'),
-            icon: <Bug className="h-4 w-4 mr-2" />,
-            variant: 'outline',
-            onClick: () => router.get(route('bugs.index', { project_id: project.id, project_name: project.title }))
-        }] : []),
+
         ...(hasPermission(permissions, 'expense_view_any') ? [{
             label: t('Expenses'),
             icon: <Receipt className="h-4 w-4 mr-2" />,
             variant: 'outline',
             onClick: () => router.get(route('expenses.index', { project_id: project.id, project_name: project.title }))
         }] : []),
-        ...(hasViewBudgetAccess ? [{
-            label: t('Budget'),
-            icon: <DollarSign className="h-4 w-4 mr-2" />,
-            variant: 'outline',
-            onClick: () => {
-                if (budget) {
-                    router.get(route('budgets.show', budget.id));
-                } else {
-                    router.get(route('budgets.index'));
-                }
-            }
-        }] : [])
     ];
 
     if (canManageSharedSettings && hasPermission(permissions, 'project_manage_shared_settings')) {
@@ -674,7 +604,7 @@ export default function ProjectShow() {
                     </div>
 
                     {/* Project Stats */}
-                    <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
                         <div className="flex items-center gap-3 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 shadow-sm hover:shadow-md transition-shadow duration-200 p-4">
                             <div className="h-10 w-10 rounded-lg bg-blue-100 dark:bg-blue-900 flex items-center justify-center shrink-0">
                                 <Users className="h-5 w-5 text-blue-600 dark:text-blue-100" />
@@ -693,16 +623,6 @@ export default function ProjectShow() {
                                 <p className="text-xs text-gray-500 dark:text-gray-400">{t('Deadline')}</p>
                                 <p className="text-xl font-bold text-gray-900 dark:text-white leading-tight">{window.appSettings.formatDateTime(new Date(project.deadline),false)}</p>
                                 <p className="text-xs text-gray-400 dark:text-gray-500">{t('Due Date')}</p>
-                            </div>
-                        </div>
-                        <div className="flex items-center gap-3 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 shadow-sm hover:shadow-md transition-shadow duration-200 p-4">
-                            <div className="h-10 w-10 rounded-lg bg-amber-100 dark:bg-amber-900 flex items-center justify-center shrink-0">
-                                <DollarSign className="h-5 w-5 text-amber-600 dark:text-amber-100" />
-                            </div>
-                            <div className="min-w-0">
-                                <p className="text-xs text-gray-500 dark:text-gray-400">{t('Budget')}</p>
-                                <p className="text-xl font-bold text-gray-900 dark:text-white leading-tight font-mono">{hasViewBudgetAccess ? formatCurrency(budget?.total_budget || 0) : 'N/A'}</p>
-                                <p className="text-xs text-gray-400 dark:text-gray-500">{t('Total Allocated')}</p>
                             </div>
                         </div>
                         <div className="flex items-center gap-3 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 shadow-sm hover:shadow-md transition-shadow duration-200 p-4">
@@ -791,12 +711,6 @@ export default function ProjectShow() {
                                     {t('Notes')}
                                 </TabsTrigger>
                             )}
-                            {hasViewBudgetAccess && (
-                                <TabsTrigger value="budget" className="min-w-0 justify-center px-2 py-3 text-xs sm:px-4 sm:py-2 sm:text-sm rounded-lg font-medium transition-all duration-300 data-[state=active]:bg-primary data-[state=active]:text-white data-[state=active]:shadow-lg sm:data-[state=active]:scale-105 hover:bg-primary/10 hover:text-primary dark:text-gray-400 dark:hover:text-primary dark:data-[state=active]:text-white">
-                                    <DollarSign className="h-4 w-4 shrink-0 mr-1.5 sm:mr-2" />
-                                    {t('Budget')}
-                                </TabsTrigger>
-                            )}
                             {hasPermission(permissions, 'expense_view_any') && (
                                 <TabsTrigger value="expense" className="min-w-0 justify-center px-2 py-3 text-xs sm:px-4 sm:py-2 sm:text-sm rounded-lg font-medium transition-all duration-300 data-[state=active]:bg-primary data-[state=active]:text-white data-[state=active]:shadow-lg sm:data-[state=active]:scale-105 hover:bg-primary/10 hover:text-primary dark:text-gray-400 dark:hover:text-primary dark:data-[state=active]:text-white">
                                     <CreditCard className="h-4 w-4 shrink-0 mr-1.5 sm:mr-2" />
@@ -807,12 +721,6 @@ export default function ProjectShow() {
                                 <TabsTrigger value="tasks" className="min-w-0 justify-center px-2 py-3 text-xs sm:px-4 sm:py-2 sm:text-sm rounded-lg font-medium transition-all duration-300 data-[state=active]:bg-primary data-[state=active]:text-white data-[state=active]:shadow-lg sm:data-[state=active]:scale-105 hover:bg-primary/10 hover:text-primary dark:text-gray-400 dark:hover:text-primary dark:data-[state=active]:text-white">
                                     <CheckSquare className="h-4 w-4 shrink-0 mr-1.5 sm:mr-2" />
                                     {t('Tasks')}
-                                </TabsTrigger>
-                            )}
-                            {hasPermission(permissions, 'bug_view_any') && (
-                                <TabsTrigger value="bugs" className="min-w-0 justify-center px-2 py-3 text-xs sm:px-4 sm:py-2 sm:text-sm rounded-lg font-medium transition-all duration-300 data-[state=active]:bg-primary data-[state=active]:text-white data-[state=active]:shadow-lg sm:data-[state=active]:scale-105 hover:bg-primary/10 hover:text-primary dark:text-gray-400 dark:hover:text-primary dark:data-[state=active]:text-white">
-                                    <Bug className="h-4 w-4 shrink-0 mr-1.5 sm:mr-2" />
-                                    {t('Bugs')}
                                 </TabsTrigger>
                             )}
                             {hasPermission(permissions, 'timesheet_view_any') && (
@@ -971,62 +879,6 @@ export default function ProjectShow() {
                                         </div>
                                     </CardContent>
                                 </Card>
-
-                                {hasViewBudgetAccess && (
-                                    <Card>
-                                        <CardHeader>
-                                            <CardTitle className="text-lg flex items-center gap-2">
-                                                <DollarSign className="h-5 w-5 text-yellow-500" />
-                                                {t('Budget Utilization')}
-                                            </CardTitle>
-                                        </CardHeader>
-                                        <CardContent>
-                                            <div className="space-y-4">
-                                                <div className="flex justify-between items-center">
-                                                    <span className="text-sm text-gray-600">{t('Total Budget')}:</span>
-                                                    <span className="font-semibold font-mono">{formatCurrency(budget?.total_budget || 0)}</span>
-                                                </div>
-                                                <div className="flex justify-between items-center">
-                                                    <span className="text-sm text-gray-600">{t('Amount Spent')}:</span>
-                                                    <span className="font-semibold text-red-600 font-mono">{formatCurrency(budget?.total_spent || 0)}</span>
-                                                </div>
-                                                <div className="flex justify-between items-center">
-                                                    <span className="text-sm text-gray-600">{t('Remaining')}:</span>
-                                                    <span className="font-semibold text-green-600 font-mono">{formatCurrency(budget?.remaining_budget || 0)}</span>
-                                                </div>
-                                                <div className="flex justify-between items-center">
-                                                    <span className="text-sm text-gray-600">{t('Utilization')}:</span>
-                                                    <span className="font-semibold">{budget?.utilization_percentage?.toFixed(1) || '0.0'}%</span>
-                                                </div>
-
-                                                {taskBudgetTotal > 0 && (
-                                                    <>
-                                                        <div className="border-t border-gray-200 dark:border-gray-700 pt-4 mt-4">
-                                                            <p className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-3">{t('Task Budget Breakdown')}</p>
-                                                            <div className="flex justify-between items-center">
-                                                                <span className="text-sm text-gray-600">{t('Total Task Costs')}:</span>
-                                                                <span className="font-semibold font-mono">{formatCurrency(taskBudgetTotal)}</span>
-                                                            </div>
-                                                            {(budget?.total_budget || project.budget) && (() => {
-                                                                const allocated = budget?.total_budget || project.budget || 0;
-                                                                const variance = allocated - taskBudgetTotal;
-                                                                const isOverBudget = variance < 0;
-                                                                return (
-                                                                    <div className="flex justify-between items-center mt-2">
-                                                                        <span className="text-sm text-gray-600">{t('Budget Variance')}:</span>
-                                                                        <span className={`font-semibold font-mono ${isOverBudget ? 'text-red-600' : 'text-green-600'}`}>
-                                                                            {isOverBudget ? '-' : '+'}{formatCurrency(Math.abs(variance))}
-                                                                        </span>
-                                                                    </div>
-                                                                );
-                                                            })()}
-                                                        </div>
-                                                    </>
-                                                )}
-                                            </div>
-                                        </CardContent>
-                                    </Card>
-                                )}
 
                                 <Card>
                                     <CardHeader>
@@ -1530,147 +1382,6 @@ export default function ProjectShow() {
                             )}
                         </TabsContent>
 
-                        {hasViewBudgetAccess && (
-                            <TabsContent value="budget" className="space-y-6 mt-0">
-                                <div className="flex justify-between items-center">
-                                    <h3 className="text-lg font-semibold">{t('Budget Management')}</h3>
-                                    {budget && hasViewBudgetAccess && (
-                                        <Button size="sm" onClick={() => router.get(route('budgets.show', budget.id))}>
-                                            <Eye className="h-4 w-4 mr-2" />
-                                            {t('Show Budget')}
-                                        </Button>
-                                    )}
-                                </div>
-
-                                {budget ? (
-                                    <div className="space-y-6">
-                                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                                            <Card>
-                                                <CardContent className="p-4">
-                                                    <div className="flex items-center gap-2 mb-2">
-                                                        <DollarSign className="h-4 w-4 text-green-500" />
-                                                        <span className="text-sm font-medium">{t('Total Budget')}</span>
-                                                    </div>
-                                                    <p className="text-lg font-bold font-mono">{formatCurrency(budget.total_budget || 0)}</p>
-                                                </CardContent>
-                                            </Card>
-                                            <Card>
-                                                <CardContent className="p-4">
-                                                    <div className="flex items-center gap-2 mb-2">
-                                                        <Receipt className="h-4 w-4 text-blue-500" />
-                                                        <span className="text-sm font-medium">{t('Total Spent')}</span>
-                                                    </div>
-                                                    <p className="text-lg font-bold font-mono">{formatCurrency(budget.total_spent || 0)}</p>
-                                                </CardContent>
-                                            </Card>
-                                            <Card>
-                                                <CardContent className="p-4">
-                                                    <div className="flex items-center gap-2 mb-2">
-                                                        <Clock className="h-4 w-4 text-orange-500" />
-                                                        <span className="text-sm font-medium">{t('Remaining')}</span>
-                                                    </div>
-                                                    <p className="text-lg font-bold font-mono">{formatCurrency(budget.remaining_budget || 0)}</p>
-                                                </CardContent>
-                                            </Card>
-                                        </div>
-
-                                        {taskBudgetTotal > 0 && (
-                                            <Card>
-                                                <CardHeader>
-                                                    <CardTitle className="text-lg">{t('Task Budget Variance')}</CardTitle>
-                                                </CardHeader>
-                                                <CardContent>
-                                                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                                                        <div className="text-center p-3 rounded-lg bg-gray-50 dark:bg-gray-800">
-                                                            <p className="text-xs text-gray-500 mb-1">{t('Allocated Budget')}</p>
-                                                            <p className="text-lg font-bold font-mono">{formatCurrency(budget.total_budget || 0)}</p>
-                                                        </div>
-                                                        <div className="text-center p-3 rounded-lg bg-gray-50 dark:bg-gray-800">
-                                                            <p className="text-xs text-gray-500 mb-1">{t('Total Task Costs')}</p>
-                                                            <p className="text-lg font-bold font-mono">{formatCurrency(taskBudgetTotal)}</p>
-                                                        </div>
-                                                        <div className="text-center p-3 rounded-lg bg-gray-50 dark:bg-gray-800">
-                                                            <p className="text-xs text-gray-500 mb-1">{t('Variance')}</p>
-                                                            {(() => {
-                                                                const allocated = budget.total_budget || 0;
-                                                                const variance = allocated - taskBudgetTotal;
-                                                                const isOverBudget = variance < 0;
-                                                                return (
-                                                                    <p className={`text-lg font-bold font-mono ${isOverBudget ? 'text-red-600' : 'text-green-600'}`}>
-                                                                        {isOverBudget ? '-' : '+'}{formatCurrency(Math.abs(variance))}
-                                                                    </p>
-                                                                );
-                                                            })()}
-                                                        </div>
-                                                    </div>
-                                                </CardContent>
-                                            </Card>
-                                        )}
-
-                                        <Card>
-                                            <CardHeader>
-                                                <CardTitle className="text-lg">{t('Budget Progress')}</CardTitle>
-                                            </CardHeader>
-                                            <CardContent>
-                                                <div className="space-y-2">
-                                                    <div className="flex justify-between">
-                                                        <span>{t('Utilization')}</span>
-                                                        <span>{budget.utilization_percentage?.toFixed(1) || 0}%</span>
-                                                    </div>
-                                                    <Progress value={budget.utilization_percentage || 0} className="h-2" />
-                                                </div>
-                                            </CardContent>
-                                        </Card>
-
-                                        <Card>
-                                            <CardHeader>
-                                                <CardTitle className="text-lg">{t('Recent Expenses')}</CardTitle>
-                                            </CardHeader>
-                                            <CardContent>
-                                                {budget.expenses?.length > 0 ? (
-                                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                                                        {budget.expenses.slice(0, 4).map((expense: any) => (
-                                                            <div key={expense.id} className="flex border justify-between items-center p-3 bg-gray-50 rounded hover:bg-gray-100 transition-colors">
-                                                                <div>
-                                                                    <p className="font-medium">{expense.title}</p>
-                                                                    <p className="text-sm text-gray-500">{expense.submitter?.name}</p>
-                                                                </div>
-                                                                <div className="text-right">
-                                                                    <p className="font-bold font-mono">{formatCurrency(expense.amount)}</p>
-                                                                    <span className={`inline-flex items-center rounded-md px-2 py-1 text-xs font-medium ${
-                                                                        expense.status === 'approved' ? 'bg-green-50 text-green-700 ring-1 ring-inset ring-green-600/20' :
-                                                                        expense.status === 'pending' ? 'bg-yellow-50 text-yellow-700 ring-1 ring-inset ring-yellow-600/20' :
-                                                                        expense.status === 'rejected' ? 'bg-red-50 text-red-700 ring-1 ring-inset ring-red-600/20' :
-                                                                        'bg-gray-50 text-gray-700 ring-1 ring-inset ring-gray-600/20'
-                                                                    }`}>{formatText(expense.status)}</span>
-                                                                </div>
-                                                            </div>
-                                                        ))}
-                                                    </div>
-                                                ) : (
-                                                    <p className="text-gray-500 text-center py-4">{t('No expenses recorded yet')}</p>
-                                                )}
-                                            </CardContent>
-                                        </Card>
-                                    </div>
-                                ) : (
-                                    <Card>
-                                        <CardContent className="p-8 text-center">
-                                            <DollarSign className="h-12 w-12 mx-auto mb-4 text-gray-400" />
-                                            <h3 className="text-lg font-semibold mb-2">{t('No Budget Set')}</h3>
-                                            <p className="text-gray-500 mb-4">{t('Create a budget to track project expenses and spending.')}</p>
-                                            {canCreateBudget && (
-                                                <Button onClick={() => router.get(route('budgets.index'))}>
-                                                    <Plus className="h-4 w-4 mr-2" />
-                                                    {t('Create Budget')}
-                                                </Button>
-                                            )}
-                                        </CardContent>
-                                    </Card>
-                                )}
-                            </TabsContent>
-                        )}
-
                         <TabsContent value="expense" className="space-y-6 mt-0">
                             <div className="flex justify-between items-center">
                                 <h3 className="text-lg font-semibold">{t('Project Expenses')}</h3>
@@ -1966,12 +1677,7 @@ export default function ProjectShow() {
                                                                         {task.end_date ? window.appSettings.formatDateTime(new Date(task.end_date),false) : '-'}
                                                                     </span>
                                                                 </div>
-                                                                {task.budget > 0 && (
-                                                                    <div className="flex items-center gap-1.5 py-0.5 px-2 rounded-lg bg-amber-50 dark:bg-amber-900/20 text-amber-600 dark:text-amber-400 text-[10px] font-medium">
-                                                                        <DollarSign className="h-3 w-3" />
-                                                                        <span>{formatCurrency(task.budget)}</span>
-                                                                    </div>
-                                                                )}
+
                                                             </div>
                                                         </div>
 
@@ -2026,173 +1732,6 @@ export default function ProjectShow() {
                                             <Button onClick={() => router.get(route('tasks.index', { project_id: project.id, project_name: project.title }))}>
                                                 <Plus className="h-4 w-4 mr-2" />
                                                 {t('Create First Task')}
-                                            </Button>
-                                        )}
-                                    </CardContent>
-                                </Card>
-                            )}
-                        </TabsContent>
-
-                        <TabsContent value="bugs" className="space-y-6 mt-0">
-                            <div className="flex justify-between items-center">
-                                <h3 className="text-lg font-semibold">{t('Project Bugs')}</h3>
-                                <div className="flex gap-2">
-                                    <Button size="sm" onClick={() => router.get(route('bugs.index', { project_id: project.id, project_name: project.title }))}>
-                                        <Eye className="h-4 w-4 mr-2" />
-                                        {t('Manage Bugs')}
-                                    </Button>
-                                </div>
-                            </div>
-
-                            {projectBugs && projectBugs.length > 0 ? (
-                                <div className="space-y-4">
-                                    {/* Bug Stats */}
-                                    <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                                        <Card>
-                                            <CardContent className="p-4">
-                                                <div className="flex items-center gap-2 mb-2">
-                                                    <Bug className="h-4 w-4 text-red-500" />
-                                                    <span className="text-sm font-medium">{t('Total Bugs')}</span>
-                                                </div>
-                                                <p className="text-lg font-bold">{projectBugs.length}</p>
-                                            </CardContent>
-                                        </Card>
-                                        <Card>
-                                            <CardContent className="p-4">
-                                                <div className="flex items-center gap-2 mb-2">
-                                                    <CheckCircle className="h-4 w-4 text-green-500" />
-                                                    <span className="text-sm font-medium">{t('Open Issues')}</span>
-                                                </div>
-                                                <p className="text-lg font-bold">
-                                                    {projectBugs.filter((bug: any) => !['Resolved', 'Closed'].includes(bug.bug_status?.name)).length}
-                                                </p>
-                                            </CardContent>
-                                        </Card>
-                                        <Card>
-                                            <CardContent className="p-4">
-                                                <div className="flex items-center gap-2 mb-2">
-                                                    <AlertTriangle className="h-4 w-4 text-orange-500" />
-                                                    <span className="text-sm font-medium">{t('Critical')}</span>
-                                                </div>
-                                                <p className="text-lg font-bold">
-                                                    {projectBugs.filter((bug: any) => bug.priority === 'critical').length}
-                                                </p>
-                                            </CardContent>
-                                        </Card>
-                                        <Card>
-                                            <CardContent className="p-4">
-                                                <div className="flex items-center gap-2 mb-2">
-                                                    <User className="h-4 w-4 text-purple-500" />
-                                                    <span className="text-sm font-medium">{t('Unassigned')}</span>
-                                                </div>
-                                                <p className="text-lg font-bold">
-                                                    {projectBugs.filter((bug: any) => !bug.assigned_to).length}
-                                                </p>
-                                            </CardContent>
-                                        </Card>
-                                    </div>
-
-                                    {/* Recent Bugs */}
-                                    <Card>
-                                        <CardHeader>
-                                            <CardTitle className="text-lg">{t('Recent Bugs')}</CardTitle>
-                                        </CardHeader>
-                                        <CardContent>
-                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                                                {projectBugs.slice(0, 6).map((bug: any) => (
-                                                    <div key={bug.id} className="flex items-center border justify-between p-3 rounded-lg transition-colors">
-                                                        <div className="flex-1">
-                                                            <div className="flex items-center gap-3">
-                                                                <div className="flex-1">
-                                                                    <h4 className="font-medium text-sm">{bug.title}</h4>
-                                                                    <p className="text-xs text-gray-500 mt-1 line-clamp-1">{bug.description || t('No description')}</p>
-                                                                </div>
-                                                                <div className="flex items-center gap-2">
-                                                                    <span
-                                                                        className={`inline-flex items-center rounded-md px-2 py-1 text-xs font-medium ${
-                                                                            bug.priority === 'critical' ? 'bg-red-50 text-red-700 ring-1 ring-inset ring-red-600/20' :
-                                                                            bug.priority === 'high' ? 'bg-orange-50 text-orange-700 ring-1 ring-inset ring-orange-600/20' :
-                                                                            bug.priority === 'medium' ? 'bg-yellow-50 text-yellow-700 ring-1 ring-inset ring-yellow-600/20' :
-                                                                            'bg-green-50 text-green-700 ring-1 ring-inset ring-green-600/20'
-                                                                        }`}
-                                                                    >
-                                                                        {formatText(bug.priority)}
-                                                                    </span>
-                                                                    <span
-                                                                        className={`inline-flex items-center rounded-md px-2 py-1 text-xs font-medium ${
-                                                                            bug.severity === 'blocker' ? 'bg-red-50 text-red-700 ring-1 ring-inset ring-red-600/20' :
-                                                                            bug.severity === 'critical' ? 'bg-orange-50 text-orange-700 ring-1 ring-inset ring-orange-600/20' :
-                                                                            bug.severity === 'major' ? 'bg-yellow-50 text-yellow-700 ring-1 ring-inset ring-yellow-600/20' :
-                                                                            'bg-green-50 text-green-700 ring-1 ring-inset ring-green-600/20'
-                                                                        }`}
-                                                                    >
-                                                                        {formatText(bug.severity)}
-                                                                    </span>
-                                                                    <span
-                                                                        className="inline-flex items-center rounded-md px-2 py-1 text-xs font-medium"
-                                                                        style={{
-                                                                            backgroundColor: bug.bug_status?.color + '1a',
-                                                                            boxShadow: `inset 0 0 0 1px ${bug.bug_status?.color}33`,
-                                                                            color: bug.bug_status?.color
-                                                                        }}
-                                                                    >
-                                                                        {formatText(bug.bug_status?.name)}
-                                                                    </span>
-                                                                </div>
-                                                            </div>
-                                                            <div className="flex items-center justify-between mt-2">
-                                                                <div className="flex items-center gap-2">
-                                                                    {bug.assigned_to ? (
-                                                                        <div className="flex items-center gap-1">
-                                                                            <Avatar className="h-5 w-5">
-                                                                                <AvatarImage src={bug.assigned_to.avatar} />
-                                                                                <AvatarFallback className="text-xs">
-                                                                                    {bug.assigned_to.name?.charAt(0)}
-                                                                                </AvatarFallback>
-                                                                            </Avatar>
-                                                                            <span className="text-xs text-gray-600">{bug.assigned_to.name}</span>
-                                                                        </div>
-                                                                    ) : (
-                                                                        <span className="text-xs text-gray-400">{t('Unassigned')}</span>
-                                                                    )}
-                                                                </div>
-                                                                <div className="flex items-center gap-2">
-                                                                    <span className="text-xs text-gray-500">
-                                                                        {t('Reported by')} {bug.reported_by?.name}
-                                                                    </span>
-                                                                    <span className="text-xs text-gray-500">
-                                                                        {bug.end_date ? window.appSettings.formatDateTime(new Date(bug.end_date),false) : t('No due date')}
-                                                                    </span>
-                                                                </div>
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                ))}
-                                            </div>
-                                            {projectBugs.length > 6 && (
-                                                <div className="mt-4 text-center">
-                                                    <Button
-                                                        variant="outline"
-                                                        size="sm"
-                                                        onClick={() => router.get(route('bugs.index', { project_id: project.id, project_name: project.title }))}
-                                                    >
-                                                        {t('View All')} {t('Bugs')}
-                                                    </Button>
-                                                </div>
-                                            )}
-                                        </CardContent>
-                                    </Card>
-                                </div>
-                            ) : (
-                                <Card>
-                                    <CardContent className="p-8 text-center">
-                                        <Bug className="h-12 w-12 mx-auto mb-4 text-gray-400" />
-                                        <h3 className="text-lg font-semibold mb-2">{t('No Bugs Reported')}</h3>
-                                        <p className="text-gray-500 mb-4">{t('Track and manage bugs for better project quality.')}</p>
-                                        {canManageProject && (
-                                            <Button onClick={() => router.get(route('bugs.index', { project_id: project.id, project_name: project.title }))}>
-                                                <Plus className="h-4 w-4 mr-2" />
-                                                {t('Report First Bug')}
                                             </Button>
                                         )}
                                     </CardContent>

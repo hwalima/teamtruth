@@ -187,26 +187,17 @@ export function useNavigation() {
             if (hasPermission(permissions, 'invoice_view_any') || hasPermission(permissions, 'invoice_view')) {
                 items.push({ title: t('Invoices'), href: route('invoices.index'), icon: FileText, group: t('Finance') });
             }
-            if (
-                hasPermission(permissions, 'budget_view_any') ||
-                hasPermission(permissions, 'budget_view') ||
-                hasPermission(permissions, 'expense_view_any') ||
-                hasPermission(permissions, 'expense_view')
-            ) {
-                const budgetChildren = [];
-                if (hasPermission(permissions, 'budget_dashboard_view'))
-                    budgetChildren.push({ title: t('Budget Dashboard'), href: route('budgets.dashboard') });
-                if (hasPermission(permissions, 'budget_view_any') || hasPermission(permissions, 'budget_view'))
-                    budgetChildren.push({ title: t('Budgets'), href: route('budgets.index') });
-                if (hasPermission(permissions, 'expense_view_any') || hasPermission(permissions, 'expense_view'))
-                    budgetChildren.push({ title: t('Expenses'), href: route('expenses.index') });
+            // Project budgets are no longer used; expenses stay.
+            if (hasPermission(permissions, 'expense_view_any') || hasPermission(permissions, 'expense_view')) {
+                const expenseChildren = [{ title: t('Expenses'), href: route('expenses.index') }];
                 if (hasPermission(permissions, 'expense_approval_approve'))
-                    budgetChildren.push({ title: t('Expense Approvals'), href: route('expense-approvals.index') });
+                    expenseChildren.push({ title: t('Expense Approvals'), href: route('expense-approvals.index') });
                 items.push({
-                    title: t('Budget & Expenses'),
+                    title: t('Expenses'),
                     icon: Receipt,
                     group: t('Finance'),
-                    children: budgetChildren.length > 0 ? budgetChildren : undefined,
+                    children: expenseChildren.length > 1 ? expenseChildren : undefined,
+                    href: expenseChildren.length > 1 ? undefined : route('expenses.index'),
                 });
             }
 

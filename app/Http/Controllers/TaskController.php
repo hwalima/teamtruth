@@ -2,27 +2,33 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Task;
+use App\Events\TaskAssigned;
+use App\Events\TaskCreated;
+use App\Events\TaskStageUpdated;
 use App\Models\Project;
+use App\Models\Task;
+use App\Models\TaskActivity;
 use App\Models\TaskStage;
-use App\Models\ProjectMilestone;
 use App\Models\User;
 use App\Services\GoogleCalendarService;
 use App\Traits\HasPermissionChecks;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class TaskController extends Controller
 {
     use HasPermissionChecks;
-    
+
     protected $googleCalendarService;
 
     public function __construct(GoogleCalendarService $googleCalendarService)
     {
         $this->googleCalendarService = $googleCalendarService;
     }
+
     public function index(Request $request): Response
     {
         $this->authorizePermission('task_view_any');
@@ -50,7 +56,7 @@ class TaskController extends Controller
             });
 
         // Filter tasks by assignment for members only (but not when viewing specific project)
-        if ($userWorkspaceRole === 'member' && !$request->project_id) {
+        if ($userWorkspaceRole === 'member' && ! $request->project_id) {
             $query->where(function ($taskQuery) use ($user) {
                 $taskQuery->where('assigned_to', $user->id)
                     ->orWhere('created_by', $user->id);
@@ -74,24 +80,24 @@ class TaskController extends Controller
         }
 
         if ($request->search) {
-            $query->where('title', 'like', '%' . $request->search . '%');
+            $query->where('title', 'like', '%'.$request->search.'%');
         }
 
         // Add sorting functionality
         $sortField = $request->get('sort_field', 'created_at');
         $sortDirection = $request->get('sort_direction', 'desc');
-        
+
         // Define allowed sort fields to prevent SQL injection
         $allowedSortFields = [
             'title',
-            'priority', 
+            'priority',
             'end_date',
             'start_date',
             'created_at',
             'updated_at',
-            'progress'
+            'progress',
         ];
-        
+
         if (in_array($sortField, $allowedSortFields)) {
             $query->orderBy($sortField, $sortDirection);
         } else {
@@ -105,12 +111,12 @@ class TaskController extends Controller
             $tasks = $query->get();
         } else {
             $perPage = $request->get('per_page', 10);
-            $perPage = in_array($perPage, [10 , 25, 50, 100]) ? $perPage : 10;
+            $perPage = in_array($perPage, [10, 25, 50, 100]) ? $perPage : 10;
             $tasks = $query->paginate($perPage);
         }
 
         // Process avatars for tasks
-        $taskCollection = ($tasks instanceof \Illuminate\Pagination\LengthAwarePaginator) ? $tasks->getCollection() : $tasks;
+        $taskCollection = ($tasks instanceof LengthAwarePaginator) ? $tasks->getCollection() : $tasks;
         $taskCollection->each(function ($task) {
             foreach (['assignedTo', 'creator'] as $relation) {
                 if ($task->$relation) {
@@ -171,7 +177,7 @@ class TaskController extends Controller
                 'add_attachments' => $this->checkPermission('task_add_attachments'),
                 'manage_checklists' => $this->checkPermission('task_manage_checklists'),
             ],
-            'googleCalendarEnabled' => $googleCalendarEnabled
+            'googleCalendarEnabled' => $googleCalendarEnabled,
         ]);
     }
 
@@ -208,7 +214,7 @@ class TaskController extends Controller
         $workspace = $currentUser->currentWorkspace;
 
         // Ensure task belongs to current workspace
-        if (!$workspace || $task->project->workspace_id != $workspace->id) {
+        if (! $workspace || $task->project->workspace_id != $workspace->id) {
             abort(403, 'Task not found in current workspace.');
         }
 
@@ -304,7 +310,7 @@ class TaskController extends Controller
                 'add_comments' => $this->checkPermission('task_add_comments'),
                 'add_attachments' => $this->checkPermission('task_add_attachments'),
                 'manage_checklists' => $this->checkPermission('task_manage_checklists'),
-            ]
+            ],
         ];
 
         // If request expects JSON (modal fetch), return JSON as before
@@ -316,8 +322,6 @@ class TaskController extends Controller
         return Inertia::render('tasks/Show', $responseData);
     }
 
-
-
     public function store(Request $request)
     {
         $this->authorizePermission('task_create');
@@ -325,7 +329,7 @@ class TaskController extends Controller
         $user = auth()->user();
         $workspace = $user->currentWorkspace;
 
-        if (!$workspace) {
+        if (! $workspace) {
             abort(403, 'No workspace selected.');
         }
         $validated = $request->validate([
@@ -338,12 +342,12 @@ class TaskController extends Controller
             'end_date' => 'nullable|date|after_or_equal:start_date',
             'assigned_to' => 'nullable|exists:users,id',
             'budget' => 'nullable|numeric|min:0',
-            'is_googlecalendar_sync' => 'nullable|boolean'
+            'is_googlecalendar_sync' => 'nullable|boolean',
         ]);
 
         // Ensure project belongs to current workspace
         $project = Project::find($validated['project_id']);
-        if (!$project || $project->workspace_id != $workspace->id) {
+        if (! $project || $project->workspace_id != $workspace->id) {
             abort(403, 'Project not found in current workspace.');
         }
 
@@ -356,7 +360,7 @@ class TaskController extends Controller
             ...$validated,
             'task_stage_id' => $firstStage->id,
             'created_by' => auth()->id(),
-            'progress' => 0
+            'progress' => 0,
         ]);
 
         // Sync with Google Calendar if enabled
@@ -364,19 +368,18 @@ class TaskController extends Controller
             $this->syncTaskWithGoogleCalendar($task);
         }
 
-    
         // Fire event for Slack notification
-        if (!config('app.is_demo', true)) {
-            event(new \App\Events\TaskCreated($task));
+        if (! config('app.is_demo', true)) {
+            event(new TaskCreated($task));
         }
 
         // Fire event for email notification if task is assigned
         if ($validated['assigned_to']) {
-            $assignedUser = \App\Models\User::find($validated['assigned_to']);
+            $assignedUser = User::find($validated['assigned_to']);
             if ($assignedUser) {
                 $task->load('project');
-                if (!config('app.is_demo', true)) {
-                    event(new \App\Events\TaskAssigned($task, $assignedUser, auth()->user()));
+                if (! config('app.is_demo', true)) {
+                    event(new TaskAssigned($task, $assignedUser, auth()->user()));
                 }
             }
         }
@@ -391,7 +394,7 @@ class TaskController extends Controller
         $user = auth()->user();
         $workspace = $user->currentWorkspace;
 
-        if (!$workspace || $task->project->workspace_id != $workspace->id) {
+        if (! $workspace || $task->project->workspace_id != $workspace->id) {
             abort(403, 'Task not found in current workspace.');
         }
         $validated = $request->validate([
@@ -403,7 +406,7 @@ class TaskController extends Controller
             'assigned_to' => 'nullable|exists:users,id',
             'milestone_id' => 'required|exists:project_milestones,id',
             'budget' => 'nullable|numeric|min:0',
-            'is_googlecalendar_sync' => 'boolean'
+            'is_googlecalendar_sync' => 'boolean',
         ]);
 
         // Track changes for activity log
@@ -419,14 +422,14 @@ class TaskController extends Controller
             $oldVal = $oldValues[$field] ?? null;
             $newVal = $task->$field;
             if ($oldVal != $newVal) {
-                \App\Models\TaskActivity::log($task, $field . '_changed', $field, (string) $oldVal, (string) $newVal);
+                TaskActivity::log($task, $field.'_changed', $field, (string) $oldVal, (string) $newVal);
             }
         }
 
         // Sync with Google Calendar if enabled
         if ($validated['is_googlecalendar_sync'] ?? false) {
             $this->syncTaskWithGoogleCalendar($task);
-        } elseif ($task->google_calendar_event_id && !($validated['is_googlecalendar_sync'] ?? false)) {
+        } elseif ($task->google_calendar_event_id && ! ($validated['is_googlecalendar_sync'] ?? false)) {
             // Remove from Google Calendar if sync was disabled
             $this->googleCalendarService->deleteEvent($task->google_calendar_event_id, auth()->id());
             $task->update(['google_calendar_event_id' => null]);
@@ -437,8 +440,8 @@ class TaskController extends Controller
             $assignedUser = User::find($newAssignedTo);
             if ($assignedUser) {
                 $task->load('project');
-                if (!config('app.is_demo', true)) {
-                    event(new \App\Events\TaskAssigned($task, $assignedUser, auth()->user()));
+                if (! config('app.is_demo', true)) {
+                    event(new TaskAssigned($task, $assignedUser, auth()->user()));
                 }
             }
         }
@@ -453,7 +456,7 @@ class TaskController extends Controller
         $user = auth()->user();
         $workspace = $user->currentWorkspace;
 
-        if (!$workspace || $task->project->workspace_id != $workspace->id) {
+        if (! $workspace || $task->project->workspace_id != $workspace->id) {
             abort(403, 'Task not found in current workspace.');
         }
 
@@ -465,7 +468,7 @@ class TaskController extends Controller
                 \Log::error('Failed to delete Google Calendar event', [
                     'task_id' => $task->id,
                     'event_id' => $task->google_calendar_event_id,
-                    'error' => $e->getMessage()
+                    'error' => $e->getMessage(),
                 ]);
             }
         }
@@ -482,11 +485,11 @@ class TaskController extends Controller
         $user = auth()->user();
         $workspace = $user->currentWorkspace;
 
-        if (!$workspace || $task->project->workspace_id != $workspace->id) {
+        if (! $workspace || $task->project->workspace_id != $workspace->id) {
             abort(403, 'Task not found in current workspace.');
         }
         $newTask = $task->replicate();
-        $newTask->title = $task->title . ' (Copy)';
+        $newTask->title = $task->title.' (Copy)';
         // $newTask->start_date = null;
         // $newTask->end_date = null;
         $newTask->progress = 0;
@@ -512,22 +515,22 @@ class TaskController extends Controller
         $user = auth()->user();
         $workspace = $user->currentWorkspace;
 
-        if (!$workspace || $task->project->workspace_id != $workspace->id) {
+        if (! $workspace || $task->project->workspace_id != $workspace->id) {
             abort(403, 'Task not found in current workspace.');
         }
         $validated = $request->validate([
-            'task_stage_id' => 'required|exists:task_stages,id'
+            'task_stage_id' => ['required', Rule::exists('task_stages', 'id')->where('workspace_id', $workspace->id)],
         ]);
 
         $oldStage = $task->taskStage->name ?? 'Unknown';
         $task->update($validated);
         $newStage = TaskStage::find($validated['task_stage_id'])->name ?? 'Unknown';
 
-        \App\Models\TaskActivity::log($task, 'stage_changed', 'stage', $oldStage, $newStage);
+        TaskActivity::log($task, 'stage_changed', 'stage', $oldStage, $newStage);
 
         // Fire event for Slack notification
-        if (!config('app.is_demo', true)) {
-            event(new \App\Events\TaskStageUpdated($task, $oldStage, $newStage));
+        if (! config('app.is_demo', true)) {
+            event(new TaskStageUpdated($task, $oldStage, $newStage));
         }
 
         return back()->with('success', __('Task stage updated successfully!'));
@@ -541,15 +544,15 @@ class TaskController extends Controller
         try {
             $user = auth()->user();
             $workspaceId = $user->current_workspace_id;
-            
+
             // Check if Google Calendar is enabled and configured from company owner
             $companyOwner = $user->currentWorkspace->owner;
             $googleCalendarEnabled = getSetting('is_googlecalendar_sync', '0', $companyOwner->id, $workspaceId);
-            
+
             if ($googleCalendarEnabled !== '1') {
                 return;
             }
-            
+
             if ($task->google_calendar_event_id) {
                 // Update existing event
                 $this->googleCalendarService->updateEvent($task->google_calendar_event_id, $task, $user->id, $workspaceId);
@@ -563,7 +566,7 @@ class TaskController extends Controller
         } catch (\Exception $e) {
             \Log::error('Failed to sync task with Google Calendar', [
                 'task_id' => $task->id,
-                'error' => $e->getMessage()
+                'error' => $e->getMessage(),
             ]);
         }
     }
@@ -576,7 +579,7 @@ class TaskController extends Controller
         $user = auth()->user();
         $workspace = $user->currentWorkspace;
         $calendarView = $request->get('calendar_view', 'local'); // 'local' or 'google'
-        
+
         $tasks = Task::with(['project', 'taskStage', 'assignedTo'])
             ->whereHas('project', function ($q) use ($user) {
                 $q->forWorkspace($user->current_workspace_id);
@@ -585,10 +588,10 @@ class TaskController extends Controller
                 $query->where('is_googlecalendar_sync', true);
             })
             ->get();
-            
+
         return response()->json([
             'tasks' => $tasks,
-            'calendar_view' => $calendarView
+            'calendar_view' => $calendarView,
         ]);
     }
 }

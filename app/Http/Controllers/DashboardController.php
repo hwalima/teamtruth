@@ -79,9 +79,9 @@ class DashboardController extends Controller
             ['route' => 'tasks.index', 'permission' => 'task_view_any'],
             ['route' => 'timesheets.index', 'permission' => 'timesheet_view_any'],
             ['route' => 'expenses.index', 'permission' => 'expense_view_any'],
-            ['route' => 'budgets.index', 'permission' => 'budget_view_any'],
+
             ['route' => 'invoices.index', 'permission' => 'invoice_view_any'],
-            ['route' => 'bugs.index', 'permission' => 'bug_view_any'],
+
             ['route' => 'workspaces.index', 'permission' => 'workspace_view_any'],
             ['route' => 'plans.index', 'permission' => 'plan_view_any'],
             ['route' => 'companies.index', 'permission' => 'company_view_any'],

@@ -68,7 +68,7 @@ export default function Show({ expense, permissions }: Props) {
 
     const breadcrumbs = [
         { title: t('Dashboard'), href: route('dashboard') },
-        { title: t('Budget & Expenses'), href: route('budgets.dashboard') },
+        { title: t('Expenses'), href: route('expenses.index') },
         { title: t('Expenses'), href: route('expenses.index') },
         { title: expense.title }
     ];

@@ -2,9 +2,9 @@
 
 namespace Database\Seeders;
 
-use Illuminate\Database\Seeder;
 use App\Models\TaskStage;
 use App\Models\Workspace;
+use Illuminate\Database\Seeder;
 
 class TaskStageSeeder extends Seeder
 {
@@ -14,8 +14,7 @@ class TaskStageSeeder extends Seeder
             ['name' => 'To Do', 'color' => '#ef4444', 'order' => 1, 'is_default' => true],
             ['name' => 'In Progress', 'color' => '#f59e0b', 'order' => 2],
             ['name' => 'Review', 'color' => '#3b82f6', 'order' => 3],
-            ['name' => 'Blocked', 'color' => '#a855f7', 'order' => 4], // New stage added
-            ['name' => 'Done', 'color' => '#10B77F', 'order' => 5],
+            ['name' => 'Done', 'color' => '#10B77F', 'order' => 4],
         ];
 
         // Create default stages for all existing workspaces that don't have stages yet
@@ -27,7 +26,7 @@ class TaskStageSeeder extends Seeder
                         'name' => $stage['name'],
                         'color' => $stage['color'],
                         'order' => $stage['order'],
-                        'is_default' => (isset($stage['is_default'])) ? true : false
+                        'is_default' => (isset($stage['is_default'])) ? true : false,
                     ]);
                 }
             }
@@ -40,8 +39,7 @@ class TaskStageSeeder extends Seeder
             ['name' => 'To Do', 'color' => '#ef4444', 'order' => 1, 'is_default' => true],
             ['name' => 'In Progress', 'color' => '#f59e0b', 'order' => 2],
             ['name' => 'Review', 'color' => '#3b82f6', 'order' => 3],
-            ['name' => 'Blocked', 'color' => '#a855f7', 'order' => 4],
-            ['name' => 'Done', 'color' => '#10B77F', 'order' => 5],
+            ['name' => 'Done', 'color' => '#10B77F', 'order' => 4],
         ];
 
         foreach ($defaultStages as $stage) {
@@ -50,7 +48,7 @@ class TaskStageSeeder extends Seeder
                 'name' => $stage['name'],
                 'color' => $stage['color'],
                 'order' => $stage['order'],
-               'is_default' => (isset($stage['is_default'])) ? true : false
+                'is_default' => (isset($stage['is_default'])) ? true : false,
             ]);
         }
     }

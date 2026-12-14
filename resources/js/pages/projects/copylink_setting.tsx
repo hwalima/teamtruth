@@ -1,6 +1,6 @@
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Progress } from '@/components/ui/progress';
-import { Users, Calendar, DollarSign, Clock, Pin, Paperclip, Bug, ChevronRight, CheckSquare, Timer, Receipt, BarChart3, AlertTriangle, CheckCircle, Eye, User, File, FileText, FileSpreadsheet, FileArchive, FileCode, Image } from 'lucide-react';
+import { Users, Calendar, DollarSign, Clock, Pin, Paperclip, ChevronRight, CheckSquare, Timer, Receipt, BarChart3, AlertTriangle, CheckCircle, Eye, User, File, FileText, FileSpreadsheet, FileArchive, FileCode, Image } from 'lucide-react';
 import { formatCurrency } from '@/utils/currency';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -36,10 +36,8 @@ function ProjectLinkContent({ project, encryptedId }: { project: any; encryptedI
         { id: 'member', label: t('Team Members'), icon: Users, permission: 'member' },
         { id: 'milestone', label: t('Milestones'), icon: Calendar, permission: 'milestone' },
         { id: 'notes', label: t('Notes'), icon: Pin, permission: 'notes' },
-        { id: 'budget', label: t('Budget'), icon: DollarSign, permission: 'budget' },
         { id: 'expenses', label: t('Expenses'), icon: Receipt, permission: 'expenses' },
         { id: 'task', label: t('Tasks'), icon: CheckSquare, permission: 'task' },
-        { id: 'recent_bugs', label: t('Recent Bugs'), icon: Bug, permission: 'recent_bugs' },
         { id: 'timesheet', label: t('Timesheets'), icon: Timer, permission: 'timesheet' },
         { id: 'files', label: t('Files'), icon: Paperclip, permission: 'files' },
         { id: 'activity', label: t('Activity'), icon: Clock, permission: 'activity' }
@@ -182,11 +180,10 @@ function ProjectLinkContent({ project, encryptedId }: { project: any; encryptedI
                                 </div>
                             </div>
                             {/* Stats Grid */}
-                            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                                 {[
                                     { label: t('Team Members'), value: (currentProject?.members?.length || 0) + (currentProject?.clients?.length || 0), icon: Users, iconBg: 'bg-purple-100 dark:bg-purple-900', iconColor: 'text-purple-600 dark:text-purple-100' },
                                     { label: t('Deadline'), value: currentProject?.deadline ? new Date(currentProject.deadline).toLocaleDateString() : t('Not set'), icon: Calendar, iconBg: 'bg-orange-100 dark:bg-orange-900', iconColor: 'text-orange-600 dark:text-orange-100' },
-                                    { label: t('Budget'), value: formatCurrency(currentProject?.budget?.total_budget || 0), icon: DollarSign, iconBg: 'bg-green-100 dark:bg-green-900', iconColor: 'text-green-600 dark:text-green-100' },
                                     { label: t('Est. Hours'), value: `${currentProject?.estimated_hours || 0}h`, icon: Clock, iconBg: 'bg-blue-100 dark:bg-blue-900', iconColor: 'text-blue-600 dark:text-blue-100' }
                                 ].map((item, i) => (
                                     <div key={i} className="p-4 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800">
@@ -348,54 +345,6 @@ function ProjectLinkContent({ project, encryptedId }: { project: any; encryptedI
                         </section>
                     )}
 
-                    {/* Budget Section */}
-                    {sharedSettings.budget !== false && currentProject?.budget && (
-                        <section id="budget">
-                            <div className="mb-4">
-                                <h2 className="text-xl font-bold text-gray-900 dark:text-gray-100">{t('Budget Overview')}</h2>
-                                <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">{t('Project budget and financial summary')}</p>
-                            </div>
-                            <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 shadow-sm p-6 space-y-5">
-                                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                                    {[
-                                        { label: t('Total Budget'), value: formatCurrency(currentProject.budget?.total_budget || 0), icon: DollarSign, iconBg: 'bg-blue-100 dark:bg-blue-900', iconColor: 'text-blue-600 dark:text-blue-100', valueColor: 'text-gray-900 dark:text-gray-100' },
-                                        { label: t('Total Spent'), value: formatCurrency(currentProject.budget?.total_spent || 0), icon: Receipt, iconBg: 'bg-red-100 dark:bg-red-900', iconColor: 'text-red-600 dark:text-red-100', valueColor: 'text-gray-900 dark:text-gray-100' },
-                                        { label: t('Remaining'), value: formatCurrency(currentProject.budget?.remaining_budget || 0), icon: DollarSign, iconBg: 'bg-green-100 dark:bg-green-900', iconColor: 'text-green-600 dark:text-green-100', valueColor: 'text-gray-900 dark:text-gray-100' },
-                                    ].map((item, i) => (
-                                        <div key={i} className="p-4 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800">
-                                            <div className="flex items-center gap-2 mb-2">
-                                                <div className={`p-1.5 ${item.iconBg} rounded-md`}>
-                                                    <item.icon className={`h-3.5 w-3.5 ${item.iconColor}`} />
-                                                </div>
-                                                <span className="text-xs font-medium text-gray-500 dark:text-gray-400">{item.label}</span>
-                                            </div>
-                                            <p className={`text-lg font-bold ${item.valueColor}`}>{item.value}</p>
-                                        </div>
-                                    ))}
-                                </div>
-                                <div className="p-4 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800">
-                                    <div className="flex items-center gap-2 mb-3">
-                                        <div className="p-1.5 bg-blue-100 dark:bg-blue-900 rounded-md">
-                                            <BarChart3 className="h-3.5 w-3.5 text-blue-600 dark:text-blue-100" />
-                                        </div>
-                                        <span className="text-sm font-semibold text-gray-900 dark:text-gray-100">{t('Budget Progress')}</span>
-                                        <span className="ml-auto text-sm font-bold text-gray-900 dark:text-gray-100">{(() => {
-                                            const totalBudget = currentProject.budget?.total_budget || 0;
-                                            const totalSpent = currentProject.budget?.total_spent || 0;
-                                            return totalBudget > 0 ? ((totalSpent / totalBudget) * 100).toFixed(1) : '0.0';
-                                        })()}%</span>
-                                    </div>
-                                    {(() => {
-                                        const totalBudget = currentProject.budget?.total_budget || 0;
-                                        const totalSpent = currentProject.budget?.total_spent || 0;
-                                        const percentage = totalBudget > 0 ? Math.round((totalSpent / totalBudget) * 100) : 0;
-                                        return <Progress value={percentage} className="h-1.5" />;
-                                    })()}
-                                </div>
-                            </div>
-                        </section>
-                    )}
-
                     {/* Expenses Section */}
                     {sharedSettings.expenses !== false && currentProject?.expenses && currentProject.expenses.length > 0 && (
                         <section id="expenses">
@@ -540,91 +489,6 @@ function ProjectLinkContent({ project, encryptedId }: { project: any; encryptedI
                                                             </div>
                                                             <span className="text-xs text-gray-400 dark:text-gray-500">{task.end_date ? new Date(task.end_date).toLocaleDateString() : t('No due date')}</span>
                                                         </div>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        ))}
-                                    </div>
-                                </div>
-                            </div>
-                        </section>
-                    )}
-
-                    {/* Bugs Section */}
-                    {sharedSettings.recent_bugs !== false && currentProject?.bugs && currentProject.bugs.length > 0 && (
-                        <section id="recent_bugs">
-                            <div className="mb-4">
-                                <h2 className="text-xl font-bold text-gray-900 dark:text-gray-100">{t('Project Bugs')}</h2>
-                                <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">{t('Current issues and bug reports')}</p>
-                            </div>
-                            <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 shadow-sm p-6 space-y-5">
-                                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                                    {[
-                                        { label: t('Total Bugs'), value: currentProject.bugs.length, icon: Bug, iconBg: 'bg-red-100 dark:bg-red-900', iconColor: 'text-red-600 dark:text-red-100', valueColor: 'text-gray-900 dark:text-gray-100' },
-                                        { label: t('Open Issues'), value: currentProject.bugs.filter((b: any) => !['Resolved','Closed'].includes(b.bug_status?.name)).length, icon: CheckSquare, iconBg: 'bg-green-100 dark:bg-green-900', iconColor: 'text-green-600 dark:text-green-100', valueColor: 'text-gray-900 dark:text-gray-100' },
-                                        { label: t('Critical'), value: currentProject.bugs.filter((b: any) => b.priority === 'critical').length, icon: AlertTriangle, iconBg: 'bg-orange-100 dark:bg-orange-900', iconColor: 'text-orange-600 dark:text-orange-100', valueColor: 'text-gray-900 dark:text-gray-100' },
-                                        { label: t('Unassigned'), value: currentProject.bugs.filter((b: any) => !b.assigned_to).length, icon: Users, iconBg: 'bg-purple-100 dark:bg-purple-900', iconColor: 'text-purple-600 dark:text-purple-100', valueColor: 'text-gray-900 dark:text-gray-100' },
-                                    ].map((item, i) => (
-                                        <div key={i} className="p-4 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800">
-                                            <div className="flex items-center gap-2 mb-2">
-                                                <div className={`p-1.5 ${item.iconBg} rounded-md`}>
-                                                    <item.icon className={`h-3.5 w-3.5 ${item.iconColor}`} />
-                                                </div>
-                                                <span className="text-xs font-medium text-gray-500 dark:text-gray-400">{item.label}</span>
-                                            </div>
-                                            <p className={`text-xl font-bold ${item.valueColor}`}>{item.value}</p>
-                                        </div>
-                                    ))}
-                                </div>
-                                <div>
-                                    <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3">{t('Recent Bugs')}</h3>
-                                    <div className={`space-y-3 ${currentProject.bugs.length > 5 ? 'max-h-96 overflow-y-auto pr-1' : ''}`}>
-                                        {currentProject.bugs.map((bug: any) => (
-                                            <div key={bug.id} className="flex items-start gap-3 p-4 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800">
-                                                <div className="p-2 bg-red-100 dark:bg-red-900 rounded-md shrink-0 mt-0.5">
-                                                    <Bug className="h-4 w-4 text-red-600 dark:text-red-100" />
-                                                </div>
-                                                <div className="flex-1 min-w-0">
-                                                    <div className="flex items-start justify-between gap-2 mb-1">
-                                                        <div className="min-w-0">
-                                                            <h4 className="text-sm font-semibold text-gray-900 dark:text-gray-100 truncate">{bug.title}</h4>
-                                                            <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5 line-clamp-1">{bug.description || t('No description')}</p>
-                                                        </div>
-                                                        <div className="flex gap-1.5 shrink-0 flex-wrap justify-end">
-                                                            <span className={`inline-flex items-center rounded-md px-2 py-1 text-xs font-medium ${getPriorityColor(bug.priority)}`}>{formatText(bug.priority)}</span>
-                                                            <span className={`inline-flex items-center rounded-md px-2 py-1 text-xs font-medium ${
-                                                                bug.severity === 'blocker' ? 'bg-red-50 text-red-700 ring-1 ring-inset ring-red-600/20' :
-                                                                bug.severity === 'critical' ? 'bg-orange-50 text-orange-700 ring-1 ring-inset ring-orange-600/20' :
-                                                                bug.severity === 'major' ? 'bg-yellow-50 text-yellow-700 ring-1 ring-inset ring-yellow-600/20' :
-                                                                'bg-green-50 text-green-700 ring-1 ring-inset ring-green-600/20'
-                                                            }`}>{formatText(bug.severity || 'minor')}</span>
-                                                            <span className={`inline-flex items-center rounded-md px-2 py-1 text-xs font-medium ${
-                                                                bug.bug_status?.name === 'New' ? 'bg-red-50 text-red-700 ring-1 ring-inset ring-red-600/20' :
-                                                                bug.bug_status?.name === 'In Progress' ? 'bg-blue-50 text-blue-700 ring-1 ring-inset ring-blue-600/20' :
-                                                                bug.bug_status?.name === 'Resolved' ? 'bg-green-50 text-green-700 ring-1 ring-inset ring-green-600/20' :
-                                                                'bg-gray-50 text-gray-700 ring-1 ring-inset ring-gray-600/20'
-                                                            }`}>{bug.bug_status?.name || 'New'}</span>
-                                                        </div>
-                                                    </div>
-                                                    <div className="flex items-center justify-between text-xs text-gray-500 dark:text-gray-400">
-                                                        <span className="flex items-center gap-1.5">
-                                                            <Avatar className="h-5 w-5">
-                                                                {bug.assigned_to?.avatar && <AvatarImage src={bug.assigned_to.avatar} />}
-                                                                <AvatarFallback className="text-[10px] bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300">
-                                                                    {bug.assigned_to?.name?.charAt(0) || <User className="h-3 w-3" />}
-                                                                </AvatarFallback>
-                                                            </Avatar>
-                                                            {bug.assigned_to?.name || t('Unassigned')}
-                                                        </span>
-                                                        <span className="flex items-center gap-1.5">
-                                                            <Avatar className="h-5 w-5">
-                                                                {bug.reported_by?.avatar && <AvatarImage src={bug.reported_by.avatar} />}
-                                                                <AvatarFallback className="text-[10px] bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300">
-                                                                    {bug.reported_by?.name?.charAt(0) || <User className="h-3 w-3" />}
-                                                                </AvatarFallback>
-                                                            </Avatar>
-                                                            {t('Reported by')} {bug.reported_by?.name}
-                                                        </span>
                                                     </div>
                                                 </div>
                                             </div>

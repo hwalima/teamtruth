@@ -741,7 +741,6 @@ export default function Dashboard({ dashboardData, isSuperAdmin, isSaasMode = tr
   const projects = dashboardData?.projects || { total: 0, active: 0, completed: 0, overdue: 0 };
   const tasks = dashboardData?.tasks || { total: 0, pending: 0, inProgress: 0, completed: 0 };
   const timesheets = dashboardData?.timesheets || { totalHours: 0, thisWeek: 0, pendingApprovals: 0 };
-  const budgets = dashboardData?.budgets || { totalBudget: 0, spent: 0, remaining: 0, utilization: 0 };
   const invoices = dashboardData?.invoices || { total: 0, paid: 0, pending: 0, overdue: 0 };
   const recentActivities = dashboardData?.recentActivities || [];
 
@@ -1113,7 +1112,7 @@ export default function Dashboard({ dashboardData, isSuperAdmin, isSaasMode = tr
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-2">
           {/* Time Tracking */}
           {dashboardData?.timesheets && (
-            <Card className={`group border border-border bg-card hover:shadow-md transition-all duration-300${!(dashboardData?.bugs && dashboardData.bugs.length > 0 && auth?.permissions?.includes('bug_view_any')) ? ' lg:col-span-2' : ''}`}>
+            <Card className="group border border-border bg-card hover:shadow-md transition-all duration-300 lg:col-span-2">
               <CardHeader className="pb-4 pt-5 px-5 border-b">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-3">
@@ -1169,69 +1168,13 @@ export default function Dashboard({ dashboardData, isSuperAdmin, isSaasMode = tr
             </Card>
           )}
 
-          {/* Bug Tracking */}
-          {dashboardData?.bugs && dashboardData.bugs.length > 0 && auth?.permissions?.includes('bug_view_any') && (
-            <Card className="group border border-border bg-card hover:shadow-md transition-all duration-300">
-              <CardHeader className="pb-4 pt-5 px-5 border-b">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <div>
-                      <CardTitle className="text-base font-semibold">{t('Bug Tracking')}</CardTitle>
-                      <p className="text-xs text-muted-foreground mt-0.5">{t('Recently reported bugs')}</p>
-                    </div>
-                  </div>
-                  {auth?.permissions?.includes('bug_view_any') && (
-                    <Link href={route('bugs.index')} className="flex items-center gap-1 text-xs font-semibold text-primary hover:gap-1.5 transition-all duration-150">
-                      {t('View all')} <ChevronRight className="h-3.5 w-3.5" />
-                    </Link>
-                  )}
-                </div>
-              </CardHeader>
-              <CardContent className="p-0">
-                {dashboardData?.recentBugs && dashboardData.recentBugs.length > 0 ? (
-                  <div className="overflow-y-auto max-h-[360px]">
-                    {dashboardData.recentBugs.map((bug: any) => {
-                      const priorityColors: Record<string, string> = {
-                        critical: 'bg-rose-50 dark:bg-rose-900/30 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800',
-                        high:     'bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800',
-                        medium:   'bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800',
-                        low:      'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800',
-                      };
-                      return (
-                        <div key={bug.id} className="flex items-center justify-between px-5 py-3.5 hover:bg-muted/50 transition-colors duration-150">
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <div className="p-1.5 rounded-lg bg-rose-50 dark:bg-rose-900/20 border border-rose-200/50 dark:border-rose-800/50 shrink-0">
-                              <Bug className="h-3.5 w-3.5 text-rose-500" />
-                            </div>
-                            <div className="min-w-0">
-                              <p className="text-sm font-semibold text-foreground truncate leading-tight">{bug.title}</p>
-                              <p className="text-xs text-muted-foreground truncate mt-0.5">{bug.project}</p>
-                            </div>
-                          </div>
-                          <div className="flex flex-col items-end gap-1 shrink-0">
-                            <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium border capitalize ${priorityColors[bug.priority] ?? priorityColors.medium}`}>{bug.priority}</span>
-                            <span className="text-[11px] text-muted-foreground">{bug.reported_at}</span>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <div className="flex flex-col items-center justify-center py-8 text-muted-foreground">
-                    <Bug className="h-8 w-8 opacity-30 mb-2" />
-                    <p className="text-xs">{t('No recent bugs')}</p>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-          )}
         </div>
 
-        {/* ── COMPANY CHUNK 3: Project Status Overview + Budget Pie ── */}
+        {/* ── COMPANY CHUNK 3: Project Status Overview ── */}
         <div className="grid gap-6 lg:grid-cols-2">
           {/* Project Status Overview */}
           {dashboardData?.ongoingProjects !== undefined && (
-          <Card className={`border border-border bg-card overflow-hidden${!(dashboardData?.budgets && auth?.permissions?.includes('budget_view_any')) ? ' lg:col-span-2' : ''}`}>
+          <Card className="border border-border bg-card overflow-hidden lg:col-span-2">
             <CardHeader className="pb-4 pt-5 px-5 border-b">
               <div className="flex items-center justify-between">
                 <div>
@@ -1281,80 +1224,6 @@ export default function Dashboard({ dashboardData, isSuperAdmin, isSaasMode = tr
               )}
             </CardContent>
           </Card>
-          )}
-
-          {/* Budget Overview Pie Chart */}
-          {dashboardData?.budgets && auth?.permissions?.includes('budget_view_any') && (
-            <Card className="border border-border bg-card overflow-hidden flex flex-col flex-1">
-              <CardHeader className="pb-4 pt-5 px-5 border-b">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <CardTitle className="text-base font-semibold">{t('Budget Overview')}</CardTitle>
-                    <p className="text-xs text-muted-foreground mt-0.5">{t('Spend vs remaining budget')}</p>
-                  </div>
-                </div>
-              </CardHeader>
-              <CardContent className="p-5 flex flex-col flex-1">
-                {budgets.totalBudget > 0 ? (
-                  <div className="flex items-center justify-center gap-6 flex-1">
-                    <ResponsiveContainer width={180} height={180}>
-                      <PieChart>
-                        <Pie
-                          data={[
-                            { name: t('Spent'),     value: budgets.spent,     color: '#ef4444' },
-                            { name: t('Remaining'), value: budgets.remaining > 0 ? budgets.remaining : 0, color: '#10b981' },
-                          ]}
-                          dataKey="value"
-                          nameKey="name"
-                          cx="50%"
-                          cy="50%"
-                          innerRadius={50}
-                          outerRadius={80}
-                          paddingAngle={3}
-                          isAnimationActive={false}
-                        >
-                          {[
-                            { color: '#ef4444' },
-                            { color: '#10b981' },
-                          ].map((entry, index) => (
-                            <Cell key={index} fill={entry.color} />
-                          ))}
-                        </Pie>
-                        <Tooltip
-                          contentStyle={{ fontSize: 12, borderRadius: 8, border: '1px solid hsl(var(--border))', background: 'hsl(var(--popover))', color: 'hsl(var(--popover-foreground))' }}
-                          formatter={(value: number, name: string) => [formatCurrency(value), name]}
-                        />
-                      </PieChart>
-                    </ResponsiveContainer>
-                    <div className="flex-1 space-y-3">
-                      {[
-                        { label: t('Spent'),     value: budgets.spent,     color: '#ef4444' },
-                        { label: t('Remaining'), value: budgets.remaining > 0 ? budgets.remaining : 0, color: '#10b981' },
-                      ].map((item) => {
-                        const pct = budgets.totalBudget > 0 ? Math.round((item.value / budgets.totalBudget) * 100) : 0;
-                        return (
-                          <div key={item.label} className="flex items-center justify-between">
-                            <div className="flex items-center gap-2">
-                              <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: item.color }} />
-                              <span className="text-sm text-foreground">{item.label}</span>
-                            </div>
-                            <div className="flex items-center gap-3">
-                              <span className="text-sm font-bold text-foreground font-mono">{formatCurrency(item.value)}</span>
-                              <span className="text-xs text-muted-foreground w-8 text-right">{pct}%</span>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ) : (
-                  <div className="flex flex-col items-center justify-center py-8 text-muted-foreground">
-                    <Wallet className="h-8 w-8 opacity-30 mb-2" />
-                    <p className="text-xs">{t('No budget data available')}</p>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
           )}
         </div>
 
