@@ -2,7 +2,7 @@ import { useLiveSearch } from '@/hooks/use-live-search';
 import { ActionButton } from '@/components/erp/record-actions';
 import { formatAmounts, VendorFormDialog, type VendorFields } from '@/components/erp/vendor-form-dialog';
 import { Link, router } from '@inertiajs/react';
-import { Eye, FileDown, Pencil, Plus, Power, RotateCcw, Search, Upload } from 'lucide-react';
+import { Copy, Eye, FileDown, Pencil, Plus, Power, RotateCcw, Search, Upload } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { route } from 'ziggy-js';
 
@@ -100,6 +100,12 @@ export default function VendorsIndex({ company, vendors, filters, counts, curren
                         className="border-border/70 bg-background/40 hover:bg-primary/10 inline-flex min-h-10 items-center gap-2 rounded-xl border px-4 text-sm font-medium transition-colors"
                     >
                         <Upload className="size-4" /> Import
+                    </a>
+                    <a
+                        href={route('erp.data-import.cleanup', { type: 'vendor' })}
+                        className="border-border/70 bg-background/40 hover:bg-primary/10 inline-flex min-h-10 items-center gap-2 rounded-xl border px-4 text-sm font-medium transition-colors"
+                    >
+                        <Copy className="size-4" /> Duplicates
                     </a>
                     <button
                         type="button"

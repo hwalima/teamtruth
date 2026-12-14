@@ -132,6 +132,7 @@ use App\Modules\Core\Http\Controllers\ErpDashboardController;
 use App\Modules\Core\Http\Controllers\ExchangeRateController;
 use App\Modules\Core\Http\Controllers\StartController;
 use App\Modules\DataImport\Http\Controllers\DataImportController;
+use App\Modules\DataImport\Http\Controllers\RecordCleanupController;
 use App\Modules\Hrm\Http\Controllers\AttendanceController;
 use App\Modules\Hrm\Http\Controllers\ContractTemplateController;
 use App\Modules\Hrm\Http\Controllers\CostCenterController;
@@ -340,6 +341,11 @@ Route::middleware(['auth', 'verified'])->prefix('erp')->name('erp.')->group(func
             ->middleware('erp.permission:erp.stock.manage')
             ->name('inventory.valuation.post');
 
+        Route::get('data-import/cleanup', [RecordCleanupController::class, 'index'])
+            ->name('data-import.cleanup');
+        Route::post('data-import/cleanup/merge', [RecordCleanupController::class, 'merge'])
+            ->middleware('throttle:30,1')
+            ->name('data-import.cleanup.merge');
         Route::get('data-import', [DataImportController::class, 'index'])
             ->name('data-import.index');
         Route::post('data-import', [DataImportController::class, 'store'])

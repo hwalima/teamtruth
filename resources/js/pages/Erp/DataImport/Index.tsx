@@ -1,6 +1,6 @@
-import { Card, Checkbox, Empty, Field, Page, Select, StatusBadge, formatDate, humanize, primaryButton, type Options } from '@/components/hrm/ui';
+import { Card, Checkbox, Empty, Field, Page, Select, StatusBadge, formatDate, humanize, primaryButton, secondaryButton, type Options } from '@/components/hrm/ui';
 import { useForm } from '@inertiajs/react';
-import { FileUp } from 'lucide-react';
+import { FileUp, Sparkles } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { route } from 'ziggy-js';
 
@@ -65,7 +65,15 @@ export default function DataImportIndex({ company, models, locations, accounts, 
     };
 
     return (
-        <Page title="Data import" subtitle="Bring records across from Odoo. Every file is previewed first; nothing is saved until you confirm.">
+        <Page
+            title="Data import"
+            subtitle="Bring records across from Odoo. Every file is previewed first; nothing is saved until you confirm."
+            actions={
+                <a href={route('erp.data-import.cleanup')} className={secondaryButton}>
+                    <Sparkles className="mr-2 size-4" /> Clean up records
+                </a>
+            }
+        >
             <CompanyBanner company={company} />
 
             <Card title="Upload an Odoo export">
