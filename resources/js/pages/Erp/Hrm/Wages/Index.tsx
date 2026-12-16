@@ -13,8 +13,8 @@ import {
 } from '@/components/erp/list-tools';
 import { ActionButton } from '@/components/erp/record-actions';
 import { useLiveSearch } from '@/hooks/use-live-search';
-import { Link } from '@inertiajs/react';
-import { Building2, CalendarCheck, CheckCircle2, FileText, HandCoins, Upload, Users, Wallet, X } from 'lucide-react';
+import { Link, router } from '@inertiajs/react';
+import { Building2, CalendarCheck, CheckCircle2, FileText, HandCoins, Upload, UserPlus, Users, Wallet, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { route } from 'ziggy-js';
 
@@ -47,6 +47,8 @@ type Props = {
     departmentBars: Group[];
     rounds: Round[];
     canManage: boolean;
+    notOnStaffList: number;
+    canAddEmployees: boolean;
 };
 
 const money = (amount: number) => amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -153,8 +155,17 @@ export default function SalariesIndex({
     departmentBars,
     rounds,
     canManage,
+    notOnStaffList,
+    canAddEmployees,
 }: Props) {
     const [search, setSearch] = useState(filters.search);
+    const [adding, setAdding] = useState(false);
+    const addEmployees = () =>
+        router.post(
+            route('erp.hrm.wages.employees.store'),
+            {},
+            { preserveScroll: true, onStart: () => setAdding(true), onFinish: () => setAdding(false) },
+        );
     const go = (changes: Partial<Filters> & { page?: number }) => {
         const next = { ...filters, search, ...changes };
         visitList(route('erp.hrm.wages.index'), {
@@ -244,6 +255,32 @@ export default function SalariesIndex({
                     </div>
                 )}
             </section>
+
+            {canAddEmployees && notOnStaffList > 0 && (
+                <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300/60 bg-amber-50 px-5 py-4 dark:border-amber-500/30 dark:bg-amber-500/10">
+                    <div className="flex items-start gap-3">
+                        <UserPlus className="mt-0.5 size-5 text-amber-700 dark:text-amber-300" aria-hidden />
+                        <div>
+                            <p className="font-semibold">
+                                {notOnStaffList} {notOnStaffList === 1 ? 'person on this register is' : 'people on this register are'} not on the
+                                staff list yet
+                            </p>
+                            <p className="text-muted-foreground text-sm">
+                                Each is matched to an existing employee by number or name; anyone not found is added as an employee in the department
+                                the payments sheets list them under.
+                            </p>
+                        </div>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={addEmployees}
+                        disabled={adding}
+                        className="bg-primary text-primary-foreground inline-flex min-h-10 items-center gap-2 rounded-xl px-4 text-sm font-semibold shadow-sm disabled:opacity-60"
+                    >
+                        <UserPlus className="size-4" /> {adding ? 'Adding…' : 'Add them to employees'}
+                    </button>
+                </section>
+            )}
 
             {nothingYet ? (
                 <section className="text-muted-foreground rounded-2xl border border-dashed px-4 py-16 text-center text-sm">

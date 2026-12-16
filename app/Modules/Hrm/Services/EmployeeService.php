@@ -245,7 +245,7 @@ class EmployeeService
         }
     }
 
-    private function generateEmployeeNumber(Company $company): string
+    public function generateEmployeeNumber(Company $company): string
     {
         $prefix = preg_replace('/[^A-Z]/', '', strtoupper((string) ($company->code ?: $company->name))) ?: 'EMP';
         $prefix = substr($prefix, 0, 6);

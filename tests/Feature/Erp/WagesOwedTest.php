@@ -3,8 +3,12 @@
 use App\Models\User;
 use App\Modules\Core\Models\Company;
 use App\Modules\Core\Models\CompanySignatory;
+use App\Modules\Core\Services\CompanyContext;
 use App\Modules\Core\Services\ErpRoleService;
 use App\Modules\Core\Services\ListExporter;
+use App\Modules\Hrm\Models\Department;
+use App\Modules\Hrm\Models\Employee;
+use App\Modules\Hrm\Models\Position;
 use App\Modules\Hrm\Models\WageAccount;
 use App\Modules\Hrm\Models\WageEntry;
 use Illuminate\Http\UploadedFile;
@@ -312,19 +316,21 @@ test('wages owed need payroll access, and another company cannot see them', func
     $this->get(route('erp.hrm.wages.index'))->assertInertia(fn (Assert $page) => $page->where('totals.people', 0));
 });
 
-test('a salary statement is compiled by HR, acknowledged by the employee and authorised by the owner', function () {
+test('a salary statement is compiled by the HR manager, acknowledged by the employee and authorised by the owner', function () {
     Storage::fake('public');
     importOwed($this);
     $alpha = WageAccount::query()->where('code', 'S-001')->firstOrFail();
-
-    // The owner has a saved signature; the HR officer printing the statement does not.
     $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=');
-    Storage::disk('public')->put('signatures/owner.png', $png);
-    CompanySignatory::create(['company_id' => $this->company->id, 'user_id' => $this->user->id, 'name' => 'Sample Owner', 'title' => 'Director',
-        'signature_image_path' => 'signatures/owner.png', 'is_active' => true]);
-    $hr = User::factory()->create(['name' => 'Sample HR Officer']);
     app(ErpRoleService::class)->createDefaultRoles($this->company);
-    $this->company->users()->attach($hr->id, ['role' => 'hr-officer', 'erp_role_id' => $this->company->erpRoles()->where('slug', 'hr-officer')->value('id'), 'is_active' => true]);
+    $role = fn (string $slug) => $this->company->erpRoles()->where('slug', $slug)->value('id');
+
+    // The owner's signature is on their profile and their job title on their employee record.
+    $this->user->forceFill(['name' => 'Sample Owner', 'signature_path' => 'signatures/owner.png'])->save();
+    Storage::disk('local')->put('signatures/owner.png', $png);
+    $office = Department::create(['company_id' => $this->company->id, 'name' => 'Sample Admin', 'code' => 'ADM']);
+    $job = Position::create(['company_id' => $this->company->id, 'department_id' => $office->id, 'name' => 'Sample Group Administration Manager', 'code' => 'GAM']);
+    Employee::create(['company_id' => $this->company->id, 'user_id' => $this->user->id, 'employee_number' => 'X-1', 'first_name' => 'Sample', 'last_name' => 'Owner',
+        'hire_date' => '2026-01-01', 'position_id' => $job->id]);
 
     $captured = [];
     $this->mock(ListExporter::class)->shouldReceive('download')->andReturnUsing(function (...$args) use (&$captured) {
@@ -332,23 +338,78 @@ test('a salary statement is compiled by HR, acknowledged by the employee and aut
 
         return response('pdf');
     });
+    $signOff = function (array $query) use (&$captured) {
+        $this->get(route('erp.hrm.wages.statement.export', ['format' => 'pdf', ...$query]))->assertOk();
 
-    $this->get(route('erp.hrm.wages.statement.export', ['format' => 'pdf', 'account' => $alpha->id]))->assertOk();
-    [$company, $format, $title] = $captured;
-    $signOff = $captured['signOff'] ?? $captured[10] ?? null;
-    expect($title)->toBe('Salary statement')
-        ->and($signOff)->toHaveCount(3)
-        ->and($signOff[0])->toMatchArray(['role' => 'Compiled by', 'name' => 'Sample Owner'])
-        ->and($signOff[1])->toMatchArray(['role' => 'Acknowledged by', 'name' => 'Sample Alpha', 'title' => 'Employee', 'signature' => null])
-        ->and($signOff[2])->toMatchArray(['role' => 'Authorised by', 'name' => 'Sample Owner', 'title' => 'Director'])
-        ->and($signOff[2]['signature'])->toStartWith('data:image/png;base64,');
+        return $captured['signOff'] ?? $captured[10] ?? null;
+    };
 
-    // Printed by someone else, it is compiled in their name; a department statement leaves the
-    // acknowledging name blank.
-    $this->actingAs($hr)->withSession(['active_erp_company_id' => $this->company->id]);
-    $this->get(route('erp.hrm.wages.statement.export', ['format' => 'pdf', 'employer' => 'Sample Mine']))->assertOk();
-    $signOff = $captured['signOff'] ?? $captured[10] ?? null;
-    expect($signOff[0])->toMatchArray(['role' => 'Compiled by', 'name' => 'Sample HR Officer', 'title' => 'Human Resources', 'signature' => null])
-        ->and($signOff[1])->toMatchArray(['name' => null, 'title' => 'For Sample Mine'])
-        ->and($signOff[2]['name'])->toBe('Sample Owner');
+    // With no HR manager yet, whoever prints it compiles it.
+    $lines = $signOff(['account' => $alpha->id]);
+    expect($captured[2])->toBe('Salary statement')
+        ->and($lines)->toHaveCount(3)
+        ->and($lines[0])->toMatchArray(['role' => 'Compiled by', 'name' => 'Sample Owner'])
+        ->and($lines[1])->toMatchArray(['role' => 'Acknowledged by', 'name' => 'Sample Alpha', 'title' => 'Employee', 'signature' => null, 'date' => null])
+        ->and($lines[2])->toMatchArray(['role' => 'Authorised by', 'name' => 'Sample Owner', 'title' => 'Sample Group Administration Manager', 'date' => null])
+        ->and($lines[2]['signature'])->toStartWith('data:image/png;base64,');
+
+    // The HR manager compiles it, whoever prints it, with the signature saved as a company signatory.
+    $manager = User::factory()->create(['name' => 'Sample HR Manager']);
+    $this->company->users()->attach($manager->id, ['role' => 'hr-manager', 'erp_role_id' => $role('hr-manager'), 'is_active' => true]);
+    Storage::disk('public')->put('signatures/hr.png', $png);
+    CompanySignatory::create(['company_id' => $this->company->id, 'user_id' => $manager->id, 'name' => 'Sample HR Manager', 'title' => 'Human Resources Manager', 'signature_image_path' => 'signatures/hr.png', 'is_active' => true]);
+    $officer = User::factory()->create(['name' => 'Sample HR Officer']);
+    $this->company->users()->attach($officer->id, ['role' => 'hr-officer', 'erp_role_id' => $role('hr-officer'), 'is_active' => true]);
+    $this->actingAs($officer)->withSession(['active_erp_company_id' => $this->company->id]);
+
+    $lines = $signOff(['employer' => 'Sample Mine']);
+    expect($lines[0])->toMatchArray(['role' => 'Compiled by', 'name' => 'Sample HR Manager', 'title' => 'Human Resources Manager'])
+        ->and($lines[0]['signature'])->toStartWith('data:image/png;base64,')
+        ->and($lines[0]['date'])->not->toBeNull()
+        ->and($lines[1])->toMatchArray(['name' => null, 'title' => 'For Sample Mine'])
+        ->and($lines[2]['name'])->toBe('Sample Owner');
+});
+
+test('everyone on the register goes on the staff list, in their department', function () {
+    app(CompanyContext::class)->setActiveCompany($this->company);
+    // An employee already on the staff list, with the name the other way round.
+    Employee::create(['company_id' => $this->company->id, 'employee_number' => 'E-7', 'first_name' => 'Gamma', 'last_name' => 'Sample', 'hire_date' => '2025-01-01']);
+
+    importOwed($this);
+    $accounts = WageAccount::query()->with('employee')->orderBy('code')->get()->keyBy('code');
+    expect(Employee::query()->count())->toBe(3)
+        ->and($accounts->pluck('employee_id')->filter())->toHaveCount(3)
+        ->and($accounts['S-003']->employee->employee_number)->toBe('E-7')
+        ->and($accounts['S-001']->employee->only(['employee_number', 'first_name', 'last_name']))->toBe(['employee_number' => 'S-001', 'first_name' => 'Alpha', 'last_name' => 'Sample'])
+        ->and($accounts['S-001']->employee->hire_date->toDateString())->toBe('2026-06-01')
+        ->and($accounts['S-001']->employee->department_id)->toBeNull();
+
+    // The payments sheets name the departments; importing them places everyone.
+    $preview = previewPayments($this);
+    $choices = collect($preview['lines'])->mapWithKeys(fn ($line) => [$line['key'] => $line['account_id']])->all();
+    $this->post(route('erp.hrm.wages.import.commit'), ['choices' => $choices])->assertRedirect(route('erp.hrm.wages.index'));
+
+    $departments = Department::query()->pluck('id', 'name');
+    expect($departments->keys()->sort()->values()->all())->toBe(['Crew', 'Office'])
+        ->and(Employee::query()->where('employee_number', 'S-001')->value('department_id'))->toBe($departments['Crew'])
+        ->and(Employee::query()->where('employee_number', 'E-7')->value('department_id'))->toBe($departments['Crew']);
+
+    // Nothing left to add; the button reports that.
+    $this->get(route('erp.hrm.wages.index'))->assertInertia(fn (Assert $page) => $page->where('notOnStaffList', 0)->where('canAddEmployees', true));
+    $this->post(route('erp.hrm.wages.employees.store'))->assertSessionHas('success', 'Everyone on the register is already on the staff list.');
+
+    // Someone added by hand to the register shows up for the button.
+    WageAccount::create(['company_id' => $this->company->id, 'code' => null, 'name' => 'Sample Delta K', 'department' => 'Office']);
+    $this->get(route('erp.hrm.wages.index'))->assertInertia(fn (Assert $page) => $page->where('notOnStaffList', 1));
+    $this->post(route('erp.hrm.wages.employees.store'))->assertSessionHas('success');
+    $delta = Employee::query()->where('last_name', 'Sample')->where('first_name', 'Delta')->firstOrFail();
+    expect($delta->middle_name)->toBe('K')
+        ->and($delta->department_id)->toBe($departments['Office']);
+
+    // Payroll staff without employee access cannot add people to the staff list.
+    $clerk = User::factory()->create();
+    app(ErpRoleService::class)->createDefaultRoles($this->company);
+    $this->company->users()->attach($clerk->id, ['role' => 'finance', 'erp_role_id' => $this->company->erpRoles()->where('slug', 'finance')->value('id'), 'is_active' => true]);
+    $this->actingAs($clerk)->withSession(['active_erp_company_id' => $this->company->id]);
+    $this->post(route('erp.hrm.wages.employees.store'))->assertForbidden();
 });

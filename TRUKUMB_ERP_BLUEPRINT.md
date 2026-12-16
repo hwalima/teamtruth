@@ -518,7 +518,7 @@ For each subsidiary, collect before go-live:
 
 ## 14. Progress Tracker
 
-_Last reviewed: 16 December 2026. 500 automated tests pass._
+_Last reviewed: 16 December 2026. 501 automated tests pass._
 
 Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not started
 
@@ -603,6 +603,7 @@ Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not 
   - [x] Customer and invoice lists: status tabs, icon actions, PDF and Excel export; Excel on vendors (14 Dec 2026)
   - [x] Wages owed: amounts owed less payments as funds come in, per person, department and employer, with statements (16 Dec 2026)
   - [x] Salaries owed redesign, signed salary statements, payroll access for HR officers (16 Dec 2026)
+  - [x] Salary statements signed by the HR manager and the owner from saved signatures; the register feeds the staff list (16 Dec 2026)
   - [x] Sales: leads, opportunities, quotations with approval, sales orders, delivery from stock, invoice from what was delivered
     - [x] Quotations: list with search and status tabs, multi-line quotation form with live totals, quotation page, branded PDF, email to the customer
     - [x] Quotation actions: edit a draft, duplicate, cancel (withdraws a pending approval), delete (only quotations with no approval or order history), with buttons on the list and the quotation page
@@ -709,6 +710,8 @@ Found while reviewing the code on 22 November 2026, most valuable first.
 ---
 
 ## 18. Change log
+
+- **16 Dec 2026 — Salary statement signers; the salaries register feeds the staff list.** "Compiled by" is now the company's HR manager (a member with the HR Manager role; whoever prints it when there is none). "Authorised by" is the owner. Each signer's signature comes from Company signatories, else the signature they saved on their own profile; their title from their signatory record, else the job (position) on their employee record, else their company role, else "Human Resources Manager" or "Owner". Everyone on the salaries-owed register is linked to an employee record (new column hrm_wage_accounts.employee_id): matched by employee number (the register's code) or by name in either word order, otherwise added as an employee. The register writes names surname first, so that is how they are split; the hire date is the first month owed. Departments come from the payments sheets and are created when missing; people brought in from the amounts-owed sheet (which has no departments) are placed when the payments come in. This runs after every import, and an "Add them to employees" banner on the Salaries owed page covers anyone left (needs payroll and employee management access). One new test.
 
 - **16 Dec 2026 — Salaries owed: redesign, signed statements, HR officers run payroll.** "Wages owed" now reads "Salaries owed" throughout, at /erp/hrm/salaries (the old /wages address redirects). The page opens with what is still owed and a paid-versus-owed bar, then tiles (owed, paid, people still owed, paid in full), a chart of the latest payment rounds (hover for the amount and people), employer cards that filter the list, and departments as paid-versus-owed bars linking to their statements. People sort by most owed, most paid, paid most recently or name, each with a paid-so-far bar; departments and employers show as cards. The PDF is now a "Salary statement" and ends with three sign-off boxes: compiled by the person printing it (with their saved signature, if any, and the date), acknowledged by the employee (name printed, space to sign and date; blank name on department and employer statements), and authorised by the company owner with their saved signature. The HR Officer role gains payroll view and manage in every company (a data migration updates existing companies); posting payroll to the books stays with Finance. One new test.
 

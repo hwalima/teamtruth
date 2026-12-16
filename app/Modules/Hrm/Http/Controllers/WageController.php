@@ -10,6 +10,7 @@ use App\Modules\Core\Services\ListExporter;
 use App\Modules\Core\Services\SavedSignatures;
 use App\Modules\Hrm\Models\WageAccount;
 use App\Modules\Hrm\Models\WageEntry;
+use App\Modules\Hrm\Services\WageEmployeeService;
 use App\Modules\Hrm\Services\WageImportService;
 use App\Modules\Hrm\Services\WageLedgerService;
 use Illuminate\Http\RedirectResponse;
@@ -32,6 +33,7 @@ class WageController extends Controller
     public function __construct(
         private WageLedgerService $ledger,
         private WageImportService $importer,
+        private WageEmployeeService $staff,
     ) {}
 
     public function index(Request $request): Response
@@ -70,7 +72,18 @@ class WageController extends Controller
             'departmentBars' => $byDepartment->sortByDesc('balance')->values(),
             'rounds' => $this->ledger->paymentRounds($company, $filters),
             'canManage' => $this->canManage(),
+            'notOnStaffList' => $this->staff->unlinked($company)->count(),
+            'canAddEmployees' => $this->canAddEmployees(),
         ]);
+    }
+
+    /** Everyone on the register who is not on the staff list yet is added as an employee. */
+    public function addEmployees(Request $request): RedirectResponse
+    {
+        abort_unless($this->canAddEmployees(), 403);
+        $result = $this->staff->addMissing($this->company(), $request->user());
+
+        return back()->with('success', $this->staffMessage($result) ?: 'Everyone on the register is already on the staff list.');
     }
 
     public function export(Request $request, string $format, ListExporter $exporter)
@@ -165,15 +178,14 @@ class WageController extends Controller
      */
     private function signOff(Request $request, Company $company, array $scope, Collection $accounts, SavedSignatures $signatures): array
     {
-        $user = $request->user();
+        // Compiled by the company's HR manager; with none set up, by whoever prints it.
+        $compiler = $signatures->hrManager($company) ?? $signatures->block($request->user(), $company, 'Human Resources');
         $owner = $signatures->owner($company);
 
         return [
             [
                 'role' => 'Compiled by',
-                'name' => $signatures->signatory($user, $company)?->name ?: $user->name,
-                'title' => $signatures->signatory($user, $company)?->title ?: 'Human Resources',
-                'signature' => $signatures->dataUri($user, $company),
+                ...$compiler,
                 'date' => ListExporter::date(now()),
             ],
             [
@@ -353,6 +365,10 @@ class WageController extends Controller
         }
 
         $this->forgetPending($request);
+        // Everyone brought in goes on the staff list too.
+        if ($this->canAddEmployees()) {
+            $message = trim($message.' '.$this->staffMessage($this->staff->addMissing($company, $request->user())));
+        }
 
         return redirect()->route('erp.hrm.wages.index')->with('success', $message);
     }
@@ -454,6 +470,31 @@ class WageController extends Controller
     private function company(): Company
     {
         return app(CompanyContext::class)->requireActiveCompany();
+    }
+
+    private function canAddEmployees(): bool
+    {
+        return $this->canManage() && $this->allowsErpPermission('erp.hrm.employee.manage');
+    }
+
+    /** @param  array{linked: int, created: int, departments: int, placed: int}  $result */
+    private function staffMessage(array $result): string
+    {
+        $parts = [];
+        if ($result['created']) {
+            $parts[] = $result['created'].' added to the staff list';
+        }
+        if ($result['linked']) {
+            $parts[] = $result['linked'].' matched to existing employees';
+        }
+        if ($result['placed']) {
+            $parts[] = $result['placed'].' placed in their department';
+        }
+        if ($result['departments']) {
+            $parts[] = $result['departments'].' new '.($result['departments'] === 1 ? 'department' : 'departments');
+        }
+
+        return $parts === [] ? '' : 'Staff list: '.implode(', ', $parts).'.';
     }
 
     private function canManage(): bool

@@ -105,7 +105,8 @@ export default function WagesImport({ company, preview, accountCount, year }: Pr
                 </Link>
                 <h1 className="mt-2 text-2xl font-semibold">Import salary spreadsheets</h1>
                 <p className="text-muted-foreground mt-1 text-sm">
-                    {company.name}. First the amounts owed, then the payments. Nothing is saved until you check it and confirm.
+                    {company.name}. First the amounts owed, then the payments. Nothing is saved until you check it and confirm. Everyone brought in is
+                    also put on the staff list, in their department.
                 </p>
             </header>
             {preview === null && <UploadForms accountCount={accountCount} year={year} />}
