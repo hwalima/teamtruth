@@ -277,7 +277,7 @@ test('staff see only their own payslips; finance enters rates but HR prepares pa
                 && collect($staff)->firstWhere('first_name', 'Fay')['pay_basis'] === 'fixed'));
 });
 
-test('with no contracts yet, setup lists missing rates for the company currency only', function () {
+test('with no contracts yet, setup works in the company currency only', function () {
     DB::table('hrm_contracts')->delete();
     foreach (['ZAR', 'EUR', 'GBP'] as $code) {
         Currency::query()->firstOrCreate(['code' => $code], ['name' => $code, 'symbol' => $code]);
@@ -285,5 +285,7 @@ test('with no contracts yet, setup lists missing rates for the company currency 
     expect(Currency::query()->count())->toBeGreaterThan(1);
     $finance = prMember($this->company, 'finance', 'Finn Finance');
     prActing($this, $finance)->get(route('erp.hrm.payroll.setup'))
-        ->assertInertia(fn (Assert $page) => $page->where('missing', fn ($missing) => collect($missing)->keys()->all() === [$this->company->default_currency ?: 'USD']));
+        ->assertInertia(fn (Assert $page) => $page->where('missing', fn ($missing) => collect($missing)->keys()->all() === [$this->company->default_currency ?: 'USD'])
+            // The rate and tax table forms offer only that currency, so it is the one picked.
+            ->where('currencies', [$this->company->default_currency ?: 'USD']));
 });

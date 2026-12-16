@@ -49,19 +49,20 @@ class PayrollController extends HrmController
     }
 
     /**
-     * Currencies staff are paid in: those on active contracts and earlier pay runs, else the
-     * company's own currency. Never every currency in the system: the setup page lists the
-     * rates still missing for each of these.
+     * Currencies payroll works in: the company's own currency first, then any other on
+     * active contracts or earlier pay runs. Never every currency in the system: setup
+     * offers only these and lists the rates still missing for each.
      */
     private function payCurrencies(): array
     {
         $company = $this->company();
-        $used = DB::table('hrm_contracts')->where('company_id', $company->id)
+        $default = $company->default_currency ?: 'USD';
+        $others = DB::table('hrm_contracts')->where('company_id', $company->id)
             ->where('status', ContractStatus::Active->value)->whereNotNull('currency_code')->distinct()->pluck('currency_code')
             ->merge(PayRun::query()->distinct()->pluck('currency_code'))
-            ->filter()->unique()->sort()->values()->all();
+            ->filter()->unique()->reject(fn ($code) => $code === $default)->sort()->values()->all();
 
-        return $used ?: [$company->default_currency ?: 'USD'];
+        return [$default, ...$others];
     }
 
     // ---- Setup -------------------------------------------------------
@@ -95,7 +96,7 @@ class PayrollController extends HrmController
             'rates' => StatutoryRate::query()->orderBy('code')->orderBy('currency_code')->orderByDesc('effective_from')->get()
                 ->map(fn (StatutoryRate $r) => [...$r->only(['id', 'code', 'currency_code', 'value']), 'effective_from' => $r->effective_from->toDateString()]),
             'rateCodes' => collect(StatutoryRate::CODES)->map(fn ($c) => ['label' => $c[0], 'unit' => $c[1], 'required' => $c[2]]),
-            'currencies' => $this->currencies(),
+            'currencies' => $payCurrencies,
             'missing' => collect($payCurrencies)->mapWithKeys(fn ($c) => [$c => $this->payroll->missingRates($c, CarbonImmutable::now()->startOfMonth())]),
             'canManage' => $this->canManage(),
             'canFinance' => $this->canFinance(),
