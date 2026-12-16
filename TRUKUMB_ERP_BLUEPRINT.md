@@ -518,7 +518,7 @@ For each subsidiary, collect before go-live:
 
 ## 14. Progress Tracker
 
-_Last reviewed: 16 December 2026. 502 automated tests pass._
+_Last reviewed: 16 December 2026. 504 automated tests pass._
 
 Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not started
 
@@ -605,6 +605,7 @@ Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not 
   - [x] Salaries owed redesign, signed salary statements, payroll access for HR officers (16 Dec 2026)
   - [x] Salary statements signed by the HR manager and the owner from saved signatures; the register feeds the staff list (16 Dec 2026)
   - [x] Terminated list on Salaries owed: terminated staff still owed are paid from their own list (16 Dec 2026)
+  - [x] Salaries owed: select one, many or all people to terminate or move back; edit or remove any statement line (16 Dec 2026)
   - [x] Sales: leads, opportunities, quotations with approval, sales orders, delivery from stock, invoice from what was delivered
     - [x] Quotations: list with search and status tabs, multi-line quotation form with live totals, quotation page, branded PDF, email to the customer
     - [x] Quotation actions: edit a draft, duplicate, cancel (withdraws a pending approval), delete (only quotations with no approval or order history), with buttons on the list and the quotation page
@@ -711,6 +712,8 @@ Found while reviewing the code on 22 November 2026, most valuable first.
 ---
 
 ## 18. Change log
+
+- **16 Dec 2026 — Salaries owed: select, terminate, and correct any line.** People on the Salaries owed list can be ticked one at a time, a whole page at once, or everyone matching the filters across all pages. On the Current staff list the selection can be terminated (date and optional reason), which terminates their employee records the same way the HR employee page does and moves them to the Terminated list; anyone not yet on the staff list is added first. On the Terminated list the selection can be moved back to current staff, which undoes the termination and keeps the hire date. Both need payroll management plus the employee terminate permission. Every line on a person's statement can now be edited (type, date, amount, period, reference, notes) or removed, including lines brought in from a spreadsheet; those carry a reminder that importing the spreadsheet again restores what it says. Edits and removals are written to the audit log with the before and after values. Two new tests.
 
 - **16 Dec 2026 — Salaries owed: a terminated list.** The Salaries owed page has two lists, Current staff and Terminated, each with its head count and what is still owed. A person moves to the Terminated list when their linked employee record is terminated (people not yet linked stay on Current staff). The Terminated list has everything the current one has: the same tiles, payment rounds, employer cards, department bars, views, filters, sort and exports (titled "Salaries owed to terminated staff"). Payments are recorded on a terminated person's statement as before; it shows when they were terminated, and department or employer statements opened from a list cover only that list. One new test.
 

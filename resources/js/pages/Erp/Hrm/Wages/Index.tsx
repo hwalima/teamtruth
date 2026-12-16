@@ -12,10 +12,11 @@ import {
     type PaginatedList,
 } from '@/components/erp/list-tools';
 import { ActionButton } from '@/components/erp/record-actions';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useLiveSearch } from '@/hooks/use-live-search';
 import { Link, router } from '@inertiajs/react';
-import { Building2, CalendarCheck, CheckCircle2, FileText, HandCoins, Upload, UserPlus, UserX, Users, Wallet, X } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { Building2, CalendarCheck, CheckCircle2, FileText, HandCoins, Undo2, Upload, UserPlus, UserX, Users, Wallet, X } from 'lucide-react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { route } from 'ziggy-js';
 
 type View = 'people' | 'departments' | 'employers';
@@ -53,6 +54,7 @@ type Props = {
     lists: Record<List, { people: number; balance: number }>;
     notOnStaffList: number;
     canAddEmployees: boolean;
+    canTerminate: boolean;
 };
 
 const money = (amount: number) => amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -67,6 +69,36 @@ const initials = (name: string) =>
         .map((word) => word[0]?.toUpperCase())
         .join('');
 const selectClass = 'border-input bg-background/70 min-h-10 rounded-xl border px-3 text-sm';
+const inputClass = 'border-input bg-background min-h-10 w-full rounded-xl border px-3 text-sm';
+const today = () => new Date().toLocaleDateString('en-CA');
+
+/** A tick box that can also show "some ticked". */
+function TickBox({
+    checked,
+    mixed = false,
+    onChange,
+    label,
+}: {
+    checked: boolean;
+    mixed?: boolean;
+    onChange: (checked: boolean) => void;
+    label: string;
+}) {
+    const ref = useRef<HTMLInputElement>(null);
+    useEffect(() => {
+        if (ref.current) ref.current.indeterminate = mixed;
+    }, [mixed]);
+    return (
+        <input
+            ref={ref}
+            type="checkbox"
+            checked={checked}
+            onChange={(e) => onChange(e.target.checked)}
+            aria-label={label}
+            className="accent-primary size-4 cursor-pointer align-middle"
+        />
+    );
+}
 const card = 'bg-card/70 rounded-2xl border p-5';
 
 /** A paid-versus-owed meter: the filled part is what has been paid. */
@@ -162,8 +194,74 @@ export default function SalariesIndex({
     lists,
     notOnStaffList,
     canAddEmployees,
+    canTerminate,
 }: Props) {
     const [search, setSearch] = useState(filters.search);
+    const [selected, setSelected] = useState<Set<number>>(new Set());
+    const [allMatching, setAllMatching] = useState(false);
+    const [terminating, setTerminating] = useState(false);
+    const [ending, setEnding] = useState({ termination_date: today(), termination_reason: '' });
+    const [busy, setBusy] = useState(false);
+    const [errors, setErrors] = useState<Record<string, string>>({});
+    const pageIds = people?.data.map((person) => person.id) ?? [];
+    const pageTicked = pageIds.length > 0 && pageIds.every((id) => selected.has(id));
+    const someTicked = pageIds.some((id) => selected.has(id));
+    const chosenCount = allMatching ? (people?.total ?? 0) : selected.size;
+    const clearSelection = () => {
+        setSelected(new Set());
+        setAllMatching(false);
+    };
+    useEffect(() => {
+        setSelected(new Set());
+        setAllMatching(false);
+    }, [filters]);
+    const tick = (id: number, on: boolean) => {
+        setAllMatching(false);
+        setSelected((current) => {
+            const next = new Set(current);
+            if (on) next.add(id);
+            else next.delete(id);
+            return next;
+        });
+    };
+    const tickPage = (on: boolean) => {
+        setAllMatching(false);
+        setSelected((current) => {
+            const next = new Set(current);
+            pageIds.forEach((id) => (on ? next.add(id) : next.delete(id)));
+            return next;
+        });
+    };
+    const chosen = () =>
+        allMatching
+            ? { all: true, filters: { employer: filters.employer, department: filters.department, search: filters.search, status: filters.status } }
+            : { ids: Array.from(selected) };
+    const submitTerminate = (event: FormEvent) => {
+        event.preventDefault();
+        router.post(
+            route('erp.hrm.wages.terminate'),
+            { ...chosen(), ...ending },
+            {
+                preserveScroll: true,
+                onStart: () => setBusy(true),
+                onFinish: () => setBusy(false),
+                onError: (errs) => setErrors(errs),
+                onSuccess: () => {
+                    setTerminating(false);
+                    setErrors({});
+                    setEnding({ termination_date: today(), termination_reason: '' });
+                },
+            },
+        );
+    };
+    const reinstate = () => {
+        if (!confirm(`Move ${chosenCount} ${chosenCount === 1 ? 'person' : 'people'} back to current staff? Their termination is undone.`)) return;
+        router.post(route('erp.hrm.wages.reinstate'), chosen(), {
+            preserveScroll: true,
+            onStart: () => setBusy(true),
+            onFinish: () => setBusy(false),
+        });
+    };
     const [adding, setAdding] = useState(false);
     const addEmployees = () =>
         router.post(
@@ -542,10 +640,69 @@ export default function SalariesIndex({
                                     active={filters.status}
                                     onChange={(status) => go({ status })}
                                 />
+                                {canTerminate && chosenCount > 0 && (
+                                    <div
+                                        className="border-primary/30 bg-primary/5 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border px-4 py-3 text-sm"
+                                        role="region"
+                                        aria-label="Selected people"
+                                    >
+                                        <span className="font-semibold">
+                                            {chosenCount} {chosenCount === 1 ? 'person' : 'people'} selected
+                                        </span>
+                                        {!allMatching && pageTicked && people.total > selected.size && (
+                                            <button
+                                                type="button"
+                                                onClick={() => setAllMatching(true)}
+                                                className="text-primary font-medium hover:underline"
+                                            >
+                                                Select all {people.total} matching
+                                            </button>
+                                        )}
+                                        {allMatching && <span className="text-muted-foreground">Everyone matching these filters, on every page</span>}
+                                        <span className="ml-auto flex flex-wrap items-center gap-2">
+                                            {terminatedList ? (
+                                                <button
+                                                    type="button"
+                                                    disabled={busy}
+                                                    onClick={reinstate}
+                                                    className="bg-background inline-flex min-h-10 items-center gap-2 rounded-xl border px-4 font-semibold disabled:opacity-60"
+                                                >
+                                                    <Undo2 className="size-4" /> Move back to current staff
+                                                </button>
+                                            ) : (
+                                                <button
+                                                    type="button"
+                                                    disabled={busy}
+                                                    onClick={() => setTerminating(true)}
+                                                    className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-rose-600 px-4 font-semibold text-white hover:bg-rose-700 disabled:opacity-60"
+                                                >
+                                                    <UserX className="size-4" /> Terminate
+                                                </button>
+                                            )}
+                                            <button
+                                                type="button"
+                                                onClick={clearSelection}
+                                                className="text-muted-foreground hover:text-foreground inline-flex min-h-10 items-center gap-1 px-2"
+                                            >
+                                                <X className="size-4" /> Clear
+                                            </button>
+                                        </span>
+                                    </div>
+                                )}
                                 <ListTable empty={people.data.length === 0} emptyMessage="Nobody matches these filters.">
                                     <table className="w-full min-w-[920px] text-sm">
                                         <thead className={theadClass}>
                                             <tr>
+                                                {canTerminate && (
+                                                    <th className={`${thClass} w-10`}>
+                                                        <TickBox
+                                                            checked={pageTicked || allMatching}
+                                                            mixed={!pageTicked && someTicked}
+                                                            onChange={tickPage}
+                                                            label="Select everyone on this page"
+                                                        />
+                                                    </th>
+                                                )}
                                                 <th className={thClass}>Person</th>
                                                 <th className={thClass}>Department</th>
                                                 <th className={`${thClass} w-48`}>Paid so far</th>
@@ -559,7 +716,19 @@ export default function SalariesIndex({
                                             {people.data.map((person) => {
                                                 const href = route('erp.hrm.wages.statement', { account: person.id });
                                                 return (
-                                                    <tr key={person.id} className="hover:bg-muted/30 transition-colors">
+                                                    <tr
+                                                        key={person.id}
+                                                        className={`transition-colors ${allMatching || selected.has(person.id) ? 'bg-primary/5' : 'hover:bg-muted/30'}`}
+                                                    >
+                                                        {canTerminate && (
+                                                            <td className="w-10 px-4 py-3">
+                                                                <TickBox
+                                                                    checked={allMatching || selected.has(person.id)}
+                                                                    onChange={(on) => tick(person.id, on)}
+                                                                    label={`Select ${person.name}`}
+                                                                />
+                                                            </td>
+                                                        )}
                                                         <td className="px-4 py-3">
                                                             <Link href={href} className="flex items-center gap-3">
                                                                 <span className="bg-primary/10 text-primary grid size-9 shrink-0 place-items-center rounded-full text-xs font-semibold">
@@ -628,6 +797,60 @@ export default function SalariesIndex({
                                 <ListPager page={people} onPage={(page) => go({ page })} />
                             </>
                         )}
+
+                        <Dialog open={terminating} onOpenChange={(open) => !open && setTerminating(false)}>
+                            <DialogContent className="sm:max-w-lg">
+                                <DialogHeader>
+                                    <DialogTitle>
+                                        Terminate {chosenCount} {chosenCount === 1 ? 'person' : 'people'}
+                                    </DialogTitle>
+                                    <DialogDescription>
+                                        They are marked terminated on the staff list and move to the Terminated list here, where what they are still
+                                        owed can still be paid. Anyone not on the staff list yet is added first.
+                                    </DialogDescription>
+                                </DialogHeader>
+                                <form onSubmit={submitTerminate} className="grid gap-4">
+                                    <label className="grid gap-1 text-sm">
+                                        <span>Termination date</span>
+                                        <input
+                                            type="date"
+                                            required
+                                            value={ending.termination_date}
+                                            onChange={(e) => setEnding({ ...ending, termination_date: e.target.value })}
+                                            className={inputClass}
+                                        />
+                                        {errors.termination_date && <span className="text-destructive text-xs">{errors.termination_date}</span>}
+                                    </label>
+                                    <label className="grid gap-1 text-sm">
+                                        <span>Reason (optional)</span>
+                                        <textarea
+                                            rows={3}
+                                            maxLength={2000}
+                                            value={ending.termination_reason}
+                                            onChange={(e) => setEnding({ ...ending, termination_reason: e.target.value })}
+                                            className={`${inputClass} py-2`}
+                                        />
+                                    </label>
+                                    {errors.ids && <p className="text-destructive text-sm">{errors.ids}</p>}
+                                    <div className="flex justify-end gap-2">
+                                        <button
+                                            type="button"
+                                            onClick={() => setTerminating(false)}
+                                            className="min-h-10 rounded-xl border px-4 text-sm"
+                                        >
+                                            Cancel
+                                        </button>
+                                        <button
+                                            type="submit"
+                                            disabled={busy}
+                                            className="min-h-10 rounded-xl bg-rose-600 px-4 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-60"
+                                        >
+                                            Terminate
+                                        </button>
+                                    </div>
+                                </form>
+                            </DialogContent>
+                        </Dialog>
 
                         {groups && (
                             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">

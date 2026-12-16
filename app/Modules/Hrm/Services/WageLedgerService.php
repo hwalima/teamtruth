@@ -130,6 +130,15 @@ class WageLedgerService
                 'people' => 1,
                 'entry_id' => $entry->id,
                 'manual' => $entry->source === WageEntry::SOURCE_MANUAL,
+                'entry' => [
+                    'kind' => $entry->kind,
+                    'date' => $entry->entry_date->toDateString(),
+                    'amount' => round((float) $entry->amount, 2),
+                    'period_label' => $entry->period_label,
+                    'reference' => $entry->reference,
+                    'notes' => $entry->notes,
+                    'source' => $entry->source,
+                ],
             ])
             : $entries->groupBy(fn (WageEntry $entry) => implode('|', [$entry->entry_date->toDateString(), $entry->kind, $entry->period_label, $entry->department]))
                 ->map(fn (Collection $group) => [
@@ -140,6 +149,7 @@ class WageLedgerService
                     'people' => $group->pluck('wage_account_id')->unique()->count(),
                     'entry_id' => null,
                     'manual' => false,
+                    'entry' => null,
                 ])->values();
 
         $balance = 0.0;
@@ -149,7 +159,7 @@ class WageLedgerService
             $paid = $line['kind'] === WageEntry::PAID ? $line['amount'] : 0.0;
             $balance = round($balance + $owed - $paid, 2);
             $rows[] = ['date' => $line['date'], 'description' => $line['description'], 'owed' => $owed, 'paid' => $paid, 'balance' => $balance,
-                'people' => $line['people'], 'entry_id' => $line['entry_id'], 'manual' => $line['manual']];
+                'people' => $line['people'], 'entry_id' => $line['entry_id'], 'manual' => $line['manual'], 'entry' => $line['entry']];
         }
 
         $owed = round((float) $entries->where('kind', WageEntry::OWED)->sum('amount'), 2);

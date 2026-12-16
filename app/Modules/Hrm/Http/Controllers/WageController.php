@@ -8,8 +8,10 @@ use App\Modules\Core\Services\AuditLogService;
 use App\Modules\Core\Services\CompanyContext;
 use App\Modules\Core\Services\ListExporter;
 use App\Modules\Core\Services\SavedSignatures;
+use App\Modules\Hrm\Enums\EmployeeStatus;
 use App\Modules\Hrm\Models\WageAccount;
 use App\Modules\Hrm\Models\WageEntry;
+use App\Modules\Hrm\Services\EmployeeService;
 use App\Modules\Hrm\Services\WageEmployeeService;
 use App\Modules\Hrm\Services\WageImportService;
 use App\Modules\Hrm\Services\WageLedgerService;
@@ -19,6 +21,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -79,6 +82,7 @@ class WageController extends Controller
             }),
             'notOnStaffList' => $this->staff->unlinked($company)->count(),
             'canAddEmployees' => $this->canAddEmployees(),
+            'canTerminate' => $this->canTerminate(),
         ]);
     }
 
@@ -245,16 +249,131 @@ class WageController extends Controller
             : 'Amount owed of '.number_format($entry->amount, 2).' added for '.$account->name.'.');
     }
 
+    /**
+     * Corrects an amount owed or paid. A line from a spreadsheet can be corrected too;
+     * importing that spreadsheet again replaces it with what the spreadsheet says.
+     */
+    public function updateEntry(Request $request, WageEntry $entry, AuditLogService $audit): RedirectResponse
+    {
+        $this->authorizeManage();
+        $company = $this->company();
+        abort_unless((int) $entry->company_id === (int) $company->id, 404);
+        $data = $request->validate([
+            'kind' => ['required', Rule::in([WageEntry::PAID, WageEntry::OWED])],
+            'entry_date' => ['required', 'date', 'before_or_equal:'.now()->addDays(31)->toDateString()],
+            'amount' => ['required', 'numeric', 'min:0.01', 'max:9999999'],
+            'period_label' => ['nullable', 'string', 'max:80'],
+            'reference' => ['nullable', 'string', 'max:120'],
+            'notes' => ['nullable', 'string', 'max:1000'],
+        ]);
+        $before = $entry->only(['kind', 'entry_date', 'amount', 'period_label', 'reference', 'notes']);
+        $account = $entry->account;
+
+        $entry->fill([
+            'kind' => $data['kind'],
+            'entry_date' => $data['entry_date'],
+            'amount' => round((float) $data['amount'], 2),
+            'period_label' => trim((string) ($data['period_label'] ?? '')) ?: ListExporter::date($data['entry_date']),
+            'reference' => $data['reference'] ?? null,
+            'notes' => $data['notes'] ?? null,
+        ]);
+        if ($entry->isDirty('kind')) {
+            $entry->department = $data['kind'] === WageEntry::PAID ? $account?->department : null;
+        }
+        $entry->save();
+        $audit->record($company, 'hrm.wages.entry_updated', $entry, changes: ['before' => $before, 'after' => $entry->only(array_keys($before))], actor: $request->user());
+
+        return back()->with('success', 'Line updated.'.$this->importNote($entry));
+    }
+
     public function destroyEntry(Request $request, WageEntry $entry, AuditLogService $audit): RedirectResponse
     {
         $this->authorizeManage();
-        if ($entry->source !== WageEntry::SOURCE_MANUAL) {
-            return back()->withErrors(['entry' => 'Lines from a spreadsheet import change only by importing the spreadsheet again.']);
-        }
-        $audit->record($this->company(), 'hrm.wages.entry_deleted', $entry, changes: ['kind' => $entry->kind, 'amount' => $entry->amount], actor: $request->user());
+        abort_unless((int) $entry->company_id === (int) $this->company()->id, 404);
+        $audit->record($this->company(), 'hrm.wages.entry_deleted', $entry, changes: ['kind' => $entry->kind, 'amount' => $entry->amount, 'source' => $entry->source], actor: $request->user());
+        $note = $this->importNote($entry);
         $entry->delete();
 
-        return back()->with('success', 'Line removed.');
+        return back()->with('success', 'Line removed.'.$note);
+    }
+
+    private function importNote(WageEntry $entry): string
+    {
+        return $entry->source === WageEntry::SOURCE_MANUAL ? ''
+            : ' It came from a spreadsheet: importing that spreadsheet again brings back what the spreadsheet says, so correct the spreadsheet too.';
+    }
+
+    /**
+     * Terminates the employees of the people selected, moving them to the terminated list
+     * where what they are still owed is paid. Anyone not yet on the staff list is added first.
+     */
+    public function terminate(Request $request, EmployeeService $employees): RedirectResponse
+    {
+        abort_unless($this->canTerminate(), 403);
+        $company = $this->company();
+        $data = $request->validate([
+            'termination_date' => ['required', 'date'],
+            'termination_reason' => ['nullable', 'string', 'max:2000'],
+        ]);
+        $ids = $this->selectedIds($request, $company, WageLedgerService::CURRENT);
+        $this->staff->addMissing($company, $request->user(), $ids);
+
+        $done = 0;
+        WageAccount::query()->with('employee')->whereIn('id', $ids)->get()->each(function (WageAccount $account) use ($employees, $request, $data, &$done) {
+            if ($account->employee && $account->employee->canBeTerminated()) {
+                $employees->terminateEmployee($request->user(), $account->employee, $data);
+                $done++;
+            }
+        });
+
+        return redirect()->route('erp.hrm.wages.index', ['list' => WageLedgerService::TERMINATED])
+            ->with('success', $done.' '.($done === 1 ? 'person' : 'people').' terminated and moved to the terminated list.');
+    }
+
+    /** Undoes a termination: the people selected go back to current staff, keeping their hire date. */
+    public function reinstate(Request $request, EmployeeService $employees): RedirectResponse
+    {
+        abort_unless($this->canTerminate(), 403);
+        $company = $this->company();
+        $ids = $this->selectedIds($request, $company, WageLedgerService::TERMINATED);
+
+        $done = 0;
+        WageAccount::query()->with('employee')->whereIn('id', $ids)->get()->each(function (WageAccount $account) use ($employees, $request, &$done) {
+            if ($account->employee?->status === EmployeeStatus::Terminated) {
+                $employees->rehireEmployee($request->user(), $account->employee, ['rehire_date' => $account->employee->hire_date?->toDateString()]);
+                $done++;
+            }
+        });
+
+        return redirect()->route('erp.hrm.wages.index')
+            ->with('success', $done.' '.($done === 1 ? 'person' : 'people').' moved back to current staff.');
+    }
+
+    /**
+     * The people chosen on a list: those ticked, or everyone matching the list's filters.
+     *
+     * @return list<int>
+     */
+    private function selectedIds(Request $request, Company $company, string $list): array
+    {
+        $data = $request->validate([
+            'all' => ['boolean'],
+            'ids' => ['required_without:all', 'array', 'max:2000'],
+            'ids.*' => ['integer'],
+            'filters' => ['array'],
+        ]);
+        if ($data['all'] ?? false) {
+            $filters = new Request($data['filters'] ?? []);
+            $query = $this->peopleQuery($company, ['list' => $list] + $this->filters($filters));
+        } else {
+            $query = $this->ledger->accounts($company, ['list' => $list])->whereIn('id', $data['ids'] ?? []);
+        }
+        $ids = $query->pluck('hrm_wage_accounts.id')->map(fn ($id) => (int) $id)->all();
+        if ($ids === []) {
+            throw ValidationException::withMessages(['ids' => 'Choose at least one person on this list.']);
+        }
+
+        return $ids;
     }
 
     /* ------------------------------------------------------------------ import */
@@ -480,6 +599,11 @@ class WageController extends Controller
     private function company(): Company
     {
         return app(CompanyContext::class)->requireActiveCompany();
+    }
+
+    private function canTerminate(): bool
+    {
+        return $this->canManage() && $this->allowsErpPermission('erp.hrm.employee.terminate');
     }
 
     private function canAddEmployees(): bool

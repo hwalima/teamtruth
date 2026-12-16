@@ -1013,7 +1013,10 @@ Route::middleware(['auth', 'verified'])->prefix('erp')->name('erp.')->group(func
             Route::get('statement/export/{format}', [WageController::class, 'statementExport'])->whereIn('format', ['pdf', 'xlsx'])->name('statement.export');
             Route::post('entries', [WageController::class, 'storeEntry'])->name('entries.store');
             Route::post('employees', [WageController::class, 'addEmployees'])->name('employees.store');
+            Route::put('entries/{entry}', [WageController::class, 'updateEntry'])->name('entries.update');
             Route::delete('entries/{entry}', [WageController::class, 'destroyEntry'])->name('entries.destroy');
+            Route::post('terminate', [WageController::class, 'terminate'])->name('terminate');
+            Route::post('reinstate', [WageController::class, 'reinstate'])->name('reinstate');
             Route::get('import', [WageController::class, 'import'])->name('import');
             Route::post('import', [WageController::class, 'upload'])->name('import.upload');
             Route::post('import/commit', [WageController::class, 'commit'])->name('import.commit');

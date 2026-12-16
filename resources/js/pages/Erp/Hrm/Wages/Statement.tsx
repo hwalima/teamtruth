@@ -1,8 +1,8 @@
 import { ExportButtons, readableDate, thClass, theadClass } from '@/components/erp/list-tools';
 import { ActionButton } from '@/components/erp/record-actions';
 import { Link, router, useForm, usePage } from '@inertiajs/react';
-import { ArrowLeft, Trash2 } from 'lucide-react';
-import type { FormEvent } from 'react';
+import { ArrowLeft, Pencil, Trash2 } from 'lucide-react';
+import { useRef, useState, type FormEvent } from 'react';
 import { route } from 'ziggy-js';
 
 type Line = {
@@ -14,6 +14,15 @@ type Line = {
     people: number;
     entry_id: number | null;
     manual: boolean;
+    entry: {
+        kind: 'owed' | 'paid';
+        date: string;
+        amount: number;
+        period_label: string | null;
+        reference: string | null;
+        notes: string | null;
+        source: string;
+    } | null;
 };
 type Person = {
     id: number;
@@ -57,16 +66,57 @@ export default function WagesStatement({ company, scope, title, account, stateme
         reference: '',
         notes: '',
     });
+    const [editing, setEditing] = useState<Line | null>(null);
+    const formRef = useRef<HTMLFormElement>(null);
+    const fromSheet = editing?.entry !== null && editing?.entry?.source !== 'manual';
+    const stopEditing = () => {
+        setEditing(null);
+        form.clearErrors();
+        form.setData({
+            ...form.data,
+            kind: 'paid',
+            entry_date: new Date().toISOString().slice(0, 10),
+            amount: '',
+            period_label: '',
+            reference: '',
+            notes: '',
+        });
+    };
     const record = (event: FormEvent) => {
         event.preventDefault();
+        if (editing?.entry_id) {
+            form.put(route('erp.hrm.wages.entries.update', editing.entry_id), { preserveScroll: true, onSuccess: stopEditing });
+            return;
+        }
         form.post(route('erp.hrm.wages.entries.store'), {
             preserveScroll: true,
             onSuccess: () => form.reset('amount', 'period_label', 'reference', 'notes'),
         });
     };
+    const edit = (line: Line) => {
+        if (!line.entry) return;
+        setEditing(line);
+        form.clearErrors();
+        form.setData({
+            ...form.data,
+            kind: line.entry.kind,
+            entry_date: line.entry.date,
+            amount: String(line.entry.amount),
+            period_label: line.entry.period_label ?? '',
+            reference: line.entry.reference ?? '',
+            notes: line.entry.notes ?? '',
+        });
+        formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    };
     const remove = (line: Line) => {
-        if (line.entry_id && window.confirm(`Remove "${line.description}" of ${money(line.owed || line.paid)}?`)) {
-            router.delete(route('erp.hrm.wages.entries.destroy', line.entry_id), { preserveScroll: true });
+        const sheetNote = line.manual
+            ? ''
+            : '\n\nThis line came from a spreadsheet. Importing that spreadsheet again brings it back, so correct the spreadsheet too.';
+        if (line.entry_id && window.confirm(`Remove "${line.description}" of ${money(line.owed || line.paid)}?${sheetNote}`)) {
+            router.delete(route('erp.hrm.wages.entries.destroy', line.entry_id), {
+                preserveScroll: true,
+                onSuccess: () => editing?.entry_id === line.entry_id && stopEditing(),
+            });
         }
     };
 
@@ -117,8 +167,19 @@ export default function WagesStatement({ company, scope, title, account, stateme
             {errors.entry && <p className="text-destructive text-sm">{errors.entry}</p>}
 
             {account && canManage && (
-                <form onSubmit={record} className="bg-card/70 grid gap-3 rounded-xl border p-4 sm:grid-cols-6">
-                    <h2 className="font-medium sm:col-span-6">Record a payment</h2>
+                <form
+                    ref={formRef}
+                    onSubmit={record}
+                    className={`bg-card/70 grid gap-3 rounded-xl border p-4 sm:grid-cols-6 ${editing ? 'border-primary ring-primary/20 ring-2' : ''}`}
+                >
+                    <div className="flex flex-wrap items-baseline justify-between gap-2 sm:col-span-6">
+                        <h2 className="font-medium">{editing ? `Edit line: ${editing.description}` : 'Record a payment'}</h2>
+                        {editing && fromSheet && (
+                            <p className="text-xs text-amber-700 dark:text-amber-400">
+                                From a spreadsheet: importing that spreadsheet again replaces this with what the spreadsheet says.
+                            </p>
+                        )}
+                    </div>
                     <label className="grid gap-1 text-sm">
                         <span>What</span>
                         <select value={form.data.kind} onChange={(e) => form.setData('kind', e.target.value)} className={inputClass}>
@@ -169,14 +230,19 @@ export default function WagesStatement({ company, scope, title, account, stateme
                             maxLength={120}
                         />
                     </label>
-                    <div className="flex items-end">
+                    <div className="flex items-end gap-2">
                         <button
                             type="submit"
                             disabled={form.processing}
                             className="bg-primary text-primary-foreground min-h-10 w-full rounded-xl px-4 text-sm font-semibold disabled:opacity-60"
                         >
-                            Save
+                            {editing ? 'Save changes' : 'Save'}
                         </button>
+                        {editing && (
+                            <button type="button" onClick={stopEditing} className="min-h-10 rounded-xl border px-3 text-sm">
+                                Cancel
+                            </button>
+                        )}
                     </div>
                 </form>
             )}
@@ -204,7 +270,7 @@ export default function WagesStatement({ company, scope, title, account, stateme
                                 </tr>
                             )}
                             {statement.lines.map((line, index) => (
-                                <tr key={index}>
+                                <tr key={index} className={editing && editing.entry_id === line.entry_id ? 'bg-primary/5' : ''}>
                                     <td className="px-4 py-2.5 whitespace-nowrap">{readableDate(line.date)}</td>
                                     <td className="px-4 py-2.5">{line.description}</td>
                                     {grouped && <td className="text-muted-foreground px-4 py-2.5 text-right tabular-nums">{line.people}</td>}
@@ -213,7 +279,12 @@ export default function WagesStatement({ company, scope, title, account, stateme
                                     <td className="px-4 py-2.5 text-right font-medium tabular-nums">{money(line.balance)}</td>
                                     {canManage && !grouped && (
                                         <td className="px-2 py-1.5 text-right">
-                                            {line.manual && <ActionButton icon={Trash2} label="Remove" tone="delete" onClick={() => remove(line)} />}
+                                            {line.entry_id && (
+                                                <span className="inline-flex gap-1">
+                                                    <ActionButton icon={Pencil} label="Edit" tone="edit" onClick={() => edit(line)} />
+                                                    <ActionButton icon={Trash2} label="Remove" tone="delete" onClick={() => remove(line)} />
+                                                </span>
+                                            )}
                                         </td>
                                     )}
                                 </tr>

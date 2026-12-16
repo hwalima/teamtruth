@@ -268,9 +268,7 @@ test('payments recorded by hand stay when the payments sheet is imported again',
     expect((float) WageEntry::query()->where('kind', 'paid')->sum('amount'))->toBe(240.0 + 25.5)
         ->and($manual->fresh())->not->toBeNull();
 
-    // Imported lines cannot be removed one by one; hand-recorded ones can.
-    $imported = WageEntry::query()->where('source', 'paid_import')->firstOrFail();
-    $this->delete(route('erp.hrm.wages.entries.destroy', $imported))->assertSessionHasErrors('entry');
+    // Hand-recorded lines can be removed.
     $this->delete(route('erp.hrm.wages.entries.destroy', $manual))->assertSessionHasNoErrors();
     expect(WageEntry::query()->whereKey($manual->id)->exists())->toBeFalse();
 });
@@ -472,4 +470,80 @@ test('a terminated employee moves to the terminated list and is still paid from 
     $this->get(route('erp.hrm.wages.export', ['format' => 'pdf', 'list' => 'terminated']))->assertOk();
     expect($captured[2])->toBe('Salaries owed to terminated staff')
         ->and($captured[4])->toHaveCount(1);
+});
+
+test('any line can be corrected or removed, imported ones included', function () {
+    importOwed($this);
+    $preview = previewPayments($this);
+    $this->post(route('erp.hrm.wages.import.commit'), ['choices' => collect($preview['lines'])->mapWithKeys(fn ($l) => [$l['key'] => $l['account_id']])->all()]);
+    $alpha = WageAccount::query()->where('code', 'S-001')->firstOrFail();
+    $imported = $alpha->entries()->where('source', 'paid_import')->where('amount', 50)->firstOrFail();
+
+    // The statement carries each line's details, so it can be edited in place.
+    $this->get(route('erp.hrm.wages.statement', ['account' => $alpha->id]))
+        ->assertInertia(fn (Assert $page) => $page->where('statement.lines', fn ($lines) => collect($lines)
+            ->contains(fn ($line) => $line['entry_id'] === $imported->id && $line['entry']['amount'] == 50 && $line['entry']['source'] === 'paid_import')));
+
+    $this->put(route('erp.hrm.wages.entries.update', $imported), [
+        'kind' => 'paid', 'entry_date' => '2026-08-09', 'amount' => '55.25', 'period_label' => '', 'reference' => 'Voucher 12',
+    ])->assertSessionHasNoErrors()->assertSessionHas('success', fn ($message) => str_contains($message, 'spreadsheet'));
+    $imported->refresh();
+    expect((float) $imported->amount)->toBe(55.25)
+        ->and($imported->entry_date->toDateString())->toBe('2026-08-09')
+        ->and($imported->reference)->toBe('Voucher 12')
+        ->and($imported->period_label)->toBe(ListExporter::date('2026-08-09'))
+        ->and($imported->department)->toBe('Crew');
+
+    $this->put(route('erp.hrm.wages.entries.update', $imported), ['kind' => 'paid', 'entry_date' => '2026-08-09', 'amount' => 0])
+        ->assertSessionHasErrors('amount');
+
+    $this->delete(route('erp.hrm.wages.entries.destroy', $imported))->assertSessionHasNoErrors();
+    expect(WageEntry::query()->whereKey($imported->id)->exists())->toBeFalse();
+
+    // Another company's lines are out of reach.
+    $other = Company::create(['code' => 'OTH', 'name' => 'Sample Other Ltd', 'default_currency' => 'USD']);
+    app(CompanyContext::class)->setActiveCompany($other);
+    $foreignAccount = WageAccount::query()->create(['company_id' => $other->id, 'name' => 'Sample Foreign']);
+    $foreign = $foreignAccount->entries()->create(['company_id' => $other->id, 'kind' => 'owed', 'entry_date' => '2026-06-30', 'period_label' => 'Jun 2026', 'amount' => 10, 'source' => 'manual']);
+    $this->delete(route('erp.hrm.wages.entries.destroy', $foreign->id))->assertNotFound();
+    expect(WageEntry::query()->withoutGlobalScopes()->whereKey($foreign->id)->exists())->toBeTrue();
+});
+
+test('people chosen on the list are terminated together, and can be moved back', function () {
+    importOwed($this);
+    $preview = previewPayments($this);
+    $this->post(route('erp.hrm.wages.import.commit'), ['choices' => collect($preview['lines'])->mapWithKeys(fn ($l) => [$l['key'] => $l['account_id']])->all()]);
+    $alpha = WageAccount::query()->where('code', 'S-001')->firstOrFail();
+
+    $this->get(route('erp.hrm.wages.index'))->assertInertia(fn (Assert $page) => $page->where('canTerminate', true));
+
+    // One person ticked.
+    $this->post(route('erp.hrm.wages.terminate'), ['ids' => [$alpha->id], 'termination_date' => '2026-12-15', 'termination_reason' => 'Contract ended'])
+        ->assertRedirect(route('erp.hrm.wages.index', ['list' => 'terminated']))
+        ->assertSessionHas('success');
+    $employee = Employee::query()->findOrFail($alpha->employee_id);
+    expect($employee->status->value)->toBe('terminated')
+        ->and($employee->termination_date->toDateString())->toBe('2026-12-15')
+        ->and($employee->termination_reason)->toBe('Contract ended');
+    $this->get(route('erp.hrm.wages.index', ['status' => 'all']))
+        ->assertInertia(fn (Assert $page) => $page->where('lists.current.people', 2)->where('lists.terminated.people', 1));
+
+    // Moving back undoes the termination and keeps the hire date.
+    $hired = $employee->hire_date?->toDateString();
+    $this->post(route('erp.hrm.wages.reinstate'), ['all' => true, 'filters' => ['status' => 'all']])->assertRedirect(route('erp.hrm.wages.index'));
+    $employee->refresh();
+    expect($employee->status->value)->toBe('active')
+        ->and($employee->termination_date)->toBeNull()
+        ->and($employee->hire_date?->toDateString())->toBe($hired);
+
+    // Everyone matching the filters, across pages: only Sample Mine here.
+    $this->post(route('erp.hrm.wages.terminate'), ['all' => true, 'filters' => ['status' => 'all', 'employer' => 'Sample Mine'], 'termination_date' => '2026-12-16'])
+        ->assertSessionHasNoErrors();
+    $this->get(route('erp.hrm.wages.index', ['list' => 'terminated', 'status' => 'all']))
+        ->assertInertia(fn (Assert $page) => $page->where('totals.people', 2)
+            ->where('people.data', fn ($people) => collect($people)->pluck('employer')->unique()->values()->all() === ['Sample Mine']));
+
+    // Someone already on the terminated list cannot be terminated again from the current list.
+    $this->post(route('erp.hrm.wages.terminate'), ['ids' => [$alpha->id], 'termination_date' => '2026-12-16'])->assertSessionHasErrors('ids');
+    $this->post(route('erp.hrm.wages.terminate'), ['termination_date' => '2026-12-16'])->assertSessionHasErrors('ids');
 });

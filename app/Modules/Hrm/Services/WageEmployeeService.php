@@ -31,9 +31,11 @@ class WageEmployeeService
     ) {}
 
     /** People on the register not yet linked to an employee. */
-    public function unlinked(Company $company): Collection
+    public function unlinked(Company $company, ?array $onlyIds = null): Collection
     {
-        return WageAccount::query()->where('company_id', $company->id)->whereNull('employee_id')->orderBy('name')->get();
+        return WageAccount::query()->where('company_id', $company->id)->whereNull('employee_id')
+            ->when($onlyIds !== null, fn ($q) => $q->whereIn('id', $onlyIds))
+            ->orderBy('name')->get();
     }
 
     /**
@@ -43,9 +45,9 @@ class WageEmployeeService
      *
      * @return array{linked: int, created: int, departments: int, placed: int}
      */
-    public function addMissing(Company $company, User $user): array
+    public function addMissing(Company $company, User $user, ?array $onlyIds = null): array
     {
-        $accounts = $this->unlinked($company);
+        $accounts = $this->unlinked($company, $onlyIds);
         $unplaced = WageAccount::query()->with('employee')->where('company_id', $company->id)->whereNotNull('employee_id')
             ->whereNotNull('department')->where('department', '!=', '')
             ->whereHas('employee', fn ($q) => $q->withoutGlobalScopes()->whereNull('department_id'))->get();
