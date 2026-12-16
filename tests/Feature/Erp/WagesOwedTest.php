@@ -1,0 +1,289 @@
+<?php
+
+use App\Models\User;
+use App\Modules\Core\Models\Company;
+use App\Modules\Hrm\Models\WageAccount;
+use App\Modules\Hrm\Models\WageEntry;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Inertia\Testing\AssertableInertia as Assert;
+use PhpOffice\PhpSpreadsheet\Shared\Date as ExcelDate;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
+
+function wagesWorkbook(callable $fill, string $name): UploadedFile
+{
+    $book = new Spreadsheet;
+    $book->removeSheetByIndex(0);
+    $fill($book);
+    $path = tempnam(sys_get_temp_dir(), 'wages').'.xlsx';
+    (new Xlsx($book))->setPreCalculateFormulas(true)->save($path);
+
+    return new UploadedFile($path, $name, null, null, true);
+}
+
+/** Amounts owed: one row per person, one column per month, a total column, a total row. */
+function owedWorkbook(): UploadedFile
+{
+    return wagesWorkbook(function (Spreadsheet $book) {
+        $guide = $book->createSheet()->setTitle('Guide');
+        $guide->setCellValue('B2', 'How this workbook works');
+        $sheet = $book->createSheet()->setTitle('Summary');
+        $sheet->setCellValue('A1', 'Combined monthly net salary');
+        $sheet->fromArray(['Employee ID', 'Employee', 'Company', 'Jun 2026', 'Jul 2026', 'Total Jun-Jul', 'Months Paid'], null, 'A4');
+        $rows = [
+            ['S-001', 'Sample Alpha', 'Sample Mine', 100, 200],
+            ['S-002', 'Sample Beta', 'Sample Mine', 150, 0],
+            ['S-003', 'Sample Gamma', 'Sample Minerals', 80, 80],
+            ['S-004', 'Other Person', 'Other Enterprises', 999, 0],
+        ];
+        foreach ($rows as $i => $row) {
+            $r = 5 + $i;
+            $sheet->fromArray($row, null, 'A'.$r);
+            $sheet->setCellValue('F'.$r, "=SUM(D$r:E$r)");
+            $sheet->setCellValue('G'.$r, "=COUNTIF(D$r:E$r,\">0\")");
+        }
+        $sheet->setCellValue('B9', 'TOTAL');
+        $sheet->setCellValue('D9', '=SUM(D5:D8)');
+    }, 'Net salary.xlsx');
+}
+
+/** Payments: one sheet per department, dates across the top, a total column. */
+function paymentsWorkbook(array $crew = []): UploadedFile
+{
+    return wagesWorkbook(function (Spreadsheet $book) use ($crew) {
+        $sheet = $book->createSheet()->setTitle('Crew ');
+        $sheet->setCellValue('B2', 'Name');
+        $sheet->setCellValue('C2', ExcelDate::PHPToExcel(new DateTime('2026-08-08')));
+        $sheet->setCellValue('D2', '13 - 24 Aug');
+        // E2 left blank on purpose: an amount under no heading.
+        $sheet->setCellValue('F2', 'Total paid');
+        $rows = $crew ?: [
+            ['Sample Alpha', 50, 60, 10],      // exact
+            ['Smple Beta', 40, null, null],    // close spelling
+            ['Gamma Sample', 20, 30, null],    // first name and surname swapped
+            ['Nobody Known', 30, null, null],  // no match
+        ];
+        foreach ($rows as $i => $row) {
+            $r = 3 + $i;
+            $sheet->fromArray($row, null, 'B'.$r);
+            // The sheet's own total leaves out column E, as in the real workbook.
+            $sheet->setCellValue('F'.$r, "=SUM(C$r:D$r)");
+        }
+
+        $office = $book->createSheet()->setTitle('Office');
+        $office->setCellValue('B4', 'Sample Beta');
+        $office->setCellValue('C3', ExcelDate::PHPToExcel(new DateTime('2026-09-05')));
+        $office->setCellValue('D3', '06-14 Sep');
+        $office->setCellValue('C4', 25);
+        $office->setCellValue('D4', 5);
+        // A total column with no heading: =SUM in every row. Must not count as a payment.
+        $office->setCellValue('E4', '=SUM(C4:D4)');
+    }, 'Payments.xlsx');
+}
+
+beforeEach(function () {
+    Storage::fake('local');
+    $this->user = User::factory()->create();
+    $this->company = Company::create(['code' => 'WGS', 'name' => 'Sample Wages Ltd', 'default_currency' => 'USD']);
+    $this->company->users()->attach($this->user->id, ['role' => 'owner', 'is_active' => true]);
+    $this->actingAs($this->user)->withSession(['active_erp_company_id' => $this->company->id]);
+});
+
+function importOwed($test, array $employers = ['Sample Mine', 'Sample Minerals']): void
+{
+    $test->post(route('erp.hrm.wages.import.upload'), ['type' => 'owed', 'file' => owedWorkbook()])->assertRedirect(route('erp.hrm.wages.import'));
+    $test->post(route('erp.hrm.wages.import.commit'), ['employers' => $employers])->assertRedirect(route('erp.hrm.wages.index'));
+}
+
+function previewPayments($test, ?UploadedFile $file = null): array
+{
+    $test->post(route('erp.hrm.wages.import.upload'), ['type' => 'payments', 'year' => 2026, 'file' => $file ?? paymentsWorkbook()])->assertRedirect();
+    $preview = null;
+    $test->get(route('erp.hrm.wages.import'))->assertOk()->assertInertia(function (Assert $page) use (&$preview) {
+        $page->component('Erp/Hrm/Wages/Import')->where('preview.type', 'payments');
+        $preview = $page->toArray()['props']['preview'];
+    });
+
+    return $preview;
+}
+
+test('amounts owed come in for the employers chosen, and importing again replaces them', function () {
+    $this->post(route('erp.hrm.wages.import.upload'), ['type' => 'owed', 'file' => owedWorkbook()]);
+    $this->get(route('erp.hrm.wages.import'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('preview.type', 'owed')
+            ->where('preview.sheet', 'Summary')
+            ->where('preview.months', ['Jun 2026', 'Jul 2026'])
+            ->where('preview.people', 4)
+            ->where('preview.employers.0', ['name' => 'Other Enterprises', 'people' => 1, 'total' => 999])
+            ->where('preview.employers.1', ['name' => 'Sample Mine', 'people' => 2, 'total' => 450])
+            ->where('preview.employers.2', ['name' => 'Sample Minerals', 'people' => 1, 'total' => 160]));
+
+    $this->post(route('erp.hrm.wages.import.commit'), ['employers' => ['Sample Mine', 'Sample Minerals']])
+        ->assertRedirect(route('erp.hrm.wages.index'))
+        ->assertSessionHas('success');
+
+    expect(WageAccount::query()->pluck('name')->sort()->values()->all())->toBe(['Sample Alpha', 'Sample Beta', 'Sample Gamma'])
+        ->and(WageEntry::query()->where('kind', 'owed')->sum('amount'))->toEqual(610)
+        // A zero month is not an amount owed; June is dated at the month end.
+        ->and(WageEntry::query()->where('kind', 'owed')->count())->toBe(5)
+        ->and(WageEntry::query()->where('period_label', 'Jun 2026')->first()->entry_date->toDateString())->toBe('2026-06-30');
+
+    importOwed($this);
+    expect(WageEntry::query()->where('kind', 'owed')->sum('amount'))->toEqual(610)
+        ->and(WageAccount::query()->count())->toBe(3);
+    Storage::disk('local')->assertDirectoryEmpty('wage-imports');
+});
+
+test('payment names are matched exactly, across word order, or by close spelling for a person to confirm', function () {
+    importOwed($this);
+    $preview = previewPayments($this);
+    $lines = collect($preview['lines'])->keyBy('name');
+
+    expect($lines['Sample Alpha']['match'])->toBe('exact')
+        ->and($lines['Gamma Sample']['match'])->toBe('exact')
+        ->and($lines['Smple Beta']['match'])->toBe('likely')
+        ->and($lines['Smple Beta']['suggestion'])->toBe('Sample Beta')
+        ->and($lines['Nobody Known']['match'])->toBe('none')
+        ->and($lines['Nobody Known']['account_id'])->toBeNull()
+        // The blank-headed column is kept and reported; the sheet's own total disagrees.
+        ->and($lines['Sample Alpha']['total'])->toEqual(120)
+        ->and($lines['Sample Alpha']['sheetTotal'])->toEqual(110)
+        ->and(collect($lines['Sample Alpha']['payments'])->pluck('date')->all())->toBe(['2026-08-08', '2026-08-24', '2026-08-24'])
+        ->and($preview['undated'])->toBe(['Crew column E'])
+        // The unheaded =SUM column on the Office sheet is a total, not a payment.
+        ->and($lines['Sample Beta']['total'])->toEqual(30)
+        ->and(collect($lines['Sample Beta']['payments'])->pluck('date')->all())->toBe(['2026-09-05', '2026-09-14']);
+});
+
+test('payments come off what is owed, with balances per person, department and employer', function () {
+    importOwed($this);
+    $preview = previewPayments($this);
+    $choices = collect($preview['lines'])->mapWithKeys(fn ($line) => [$line['key'] => $line['account_id']])->all();
+
+    $this->post(route('erp.hrm.wages.import.commit'), ['choices' => $choices, 'skip_columns' => ['Crew column E']])
+        ->assertRedirect(route('erp.hrm.wages.index'));
+
+    $alpha = WageAccount::query()->where('code', 'S-001')->firstOrFail();
+    $beta = WageAccount::query()->where('code', 'S-002')->firstOrFail();
+    // Alpha 300 - 110 (E skipped) = 190; Beta 150 - 40 - 30 = 80; Gamma 160 - 50 = 110.
+    $this->get(route('erp.hrm.wages.index', ['status' => 'all']))
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('Erp/Hrm/Wages/Index')
+            ->where('totals', ['people' => 3, 'owing' => 3, 'owed' => 610, 'paid' => 230, 'balance' => 380])
+            ->has('people.data', 3)
+            ->where('people.data.0.name', 'Sample Alpha')
+            ->where('people.data.0.balance', 190)
+            ->where('people.data.0.last_paid_on', '2026-08-24')
+            ->where('people.data.1.balance', 80)
+            ->where('employers', ['Sample Mine', 'Sample Minerals']));
+
+    // The spelling on the payments sheet is remembered, and the department is set from the sheet.
+    expect($beta->fresh()->aliases)->toBe(['Smple Beta'])
+        ->and($beta->fresh()->department)->toBe('Office');
+
+    $this->get(route('erp.hrm.wages.index', ['view' => 'departments']))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('groups.0', ['name' => 'Crew', 'people' => 2, 'owing' => 2, 'owed' => 460, 'paid' => 160, 'balance' => 300, 'last_paid_on' => '2026-08-24'])
+            ->where('groups.1.name', 'Office')
+            ->where('groups.1.balance', 80));
+    $this->get(route('erp.hrm.wages.index', ['view' => 'employers']))
+        ->assertInertia(fn (Assert $page) => $page->where('groups.0.name', 'Sample Mine')->where('groups.0.balance', 270));
+
+    // A person's statement runs in date order with the balance after each line.
+    $this->get(route('erp.hrm.wages.statement', ['account' => $alpha->id]))
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('Erp/Hrm/Wages/Statement')
+            ->where('statement.owed', 300)
+            ->where('statement.paid', 110)
+            ->where('statement.balance', 190)
+            ->where('statement.lines.0.description', 'Owed for Jun 2026')
+            ->where('statement.lines.0.balance', 100)
+            ->where('statement.lines.2.description', 'Paid · Crew')
+            ->where('statement.lines.2.balance', 250)
+            ->where('statement.lines.3.description', 'Paid (13 - 24 Aug) · Crew')
+            ->where('statement.lines.3.balance', 190));
+
+    // A department statement adds up each day's payments, with the number of people.
+    $this->get(route('erp.hrm.wages.statement', ['department' => 'Crew']))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('scope', ['type' => 'department', 'value' => 'Crew'])
+            ->where('statement.balance', 300)
+            ->where('statement.lines.0.description', 'Owed for Jun 2026')
+            ->where('statement.lines.0.owed', 180)
+            ->where('statement.lines.0.people', 2)
+            ->has('people', 2));
+    $this->get(route('erp.hrm.wages.statement', ['employer' => 'Sample Minerals']))
+        ->assertInertia(fn (Assert $page) => $page->where('statement.balance', 110));
+    $this->get(route('erp.hrm.wages.statement', ['department' => 'Nowhere']))->assertNotFound();
+});
+
+test('payments recorded by hand stay when the payments sheet is imported again', function () {
+    importOwed($this);
+    $preview = previewPayments($this);
+    $choices = collect($preview['lines'])->mapWithKeys(fn ($line) => [$line['key'] => $line['account_id']])->all();
+    $this->post(route('erp.hrm.wages.import.commit'), ['choices' => $choices]);
+    $alpha = WageAccount::query()->where('code', 'S-001')->firstOrFail();
+
+    $this->post(route('erp.hrm.wages.entries.store'), [
+        'wage_account_id' => $alpha->id, 'kind' => 'paid', 'entry_date' => '2026-12-01', 'amount' => '25.50', 'reference' => 'Cash',
+    ])->assertSessionHasNoErrors()->assertSessionHas('success');
+    $manual = WageEntry::query()->where('source', 'manual')->firstOrFail();
+
+    // Importing the same sheet again does not count its payments twice, and the remembered
+    // spelling now matches straight away.
+    $again = previewPayments($this);
+    expect(collect($again['lines'])->firstWhere('name', 'Smple Beta')['match'])->toBe('exact')
+        ->and($again['replaces'])->toBe(8);
+    $this->post(route('erp.hrm.wages.import.commit'), ['choices' => collect($again['lines'])->mapWithKeys(fn ($l) => [$l['key'] => $l['account_id']])->all()]);
+    expect((float) WageEntry::query()->where('kind', 'paid')->sum('amount'))->toBe(240.0 + 25.5)
+        ->and($manual->fresh())->not->toBeNull();
+
+    // Imported lines cannot be removed one by one; hand-recorded ones can.
+    $imported = WageEntry::query()->where('source', 'paid_import')->firstOrFail();
+    $this->delete(route('erp.hrm.wages.entries.destroy', $imported))->assertSessionHasErrors('entry');
+    $this->delete(route('erp.hrm.wages.entries.destroy', $manual))->assertSessionHasNoErrors();
+    expect(WageEntry::query()->whereKey($manual->id)->exists())->toBeFalse();
+});
+
+test('wages owed and statements export to PDF and Excel', function () {
+    importOwed($this);
+    $alpha = WageAccount::query()->where('code', 'S-001')->firstOrFail();
+
+    foreach ([
+        route('erp.hrm.wages.export', ['format' => 'pdf']),
+        route('erp.hrm.wages.export', ['format' => 'pdf', 'view' => 'departments']),
+        route('erp.hrm.wages.statement.export', ['format' => 'pdf', 'account' => $alpha->id]),
+        route('erp.hrm.wages.statement.export', ['format' => 'pdf', 'employer' => 'Sample Mine']),
+    ] as $url) {
+        $this->get($url)->assertOk()->assertHeader('Content-Type', 'application/pdf');
+    }
+    foreach ([
+        route('erp.hrm.wages.export', ['format' => 'xlsx', 'view' => 'employers']),
+        route('erp.hrm.wages.statement.export', ['format' => 'xlsx', 'account' => $alpha->id]),
+    ] as $url) {
+        $response = $this->get($url)->assertOk();
+        expect($response->streamedContent())->toStartWith('PK');
+    }
+});
+
+test('wages owed need payroll access, and another company cannot see them', function () {
+    importOwed($this);
+    $alpha = WageAccount::query()->where('code', 'S-001')->firstOrFail();
+
+    $clerk = User::factory()->create();
+    $this->company->users()->attach($clerk->id, ['role' => 'finance-clerk', 'is_active' => true]);
+    $this->actingAs($clerk)->withSession(['active_erp_company_id' => $this->company->id]);
+    $this->withExceptionHandling();
+    $this->get(route('erp.hrm.wages.index'))->assertForbidden();
+    $this->get(route('erp.hrm.wages.import'))->assertForbidden();
+
+    $other = Company::create(['code' => 'OTW', 'name' => 'Other Sample Co', 'default_currency' => 'USD']);
+    $other->users()->attach($this->user->id, ['role' => 'owner', 'is_active' => true]);
+    $this->actingAs($this->user)->withSession(['active_erp_company_id' => $other->id]);
+    $this->get(route('erp.hrm.wages.statement', ['account' => $alpha->id]))->assertNotFound();
+    $this->post(route('erp.hrm.wages.entries.store'), ['wage_account_id' => $alpha->id, 'kind' => 'paid', 'entry_date' => '2026-12-01', 'amount' => 5])
+        ->assertSessionHasErrors('wage_account_id');
+    $this->get(route('erp.hrm.wages.index'))->assertInertia(fn (Assert $page) => $page->where('totals.people', 0));
+});

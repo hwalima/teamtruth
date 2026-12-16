@@ -154,6 +154,7 @@ use App\Modules\Hrm\Http\Controllers\PositionController;
 use App\Modules\Hrm\Http\Controllers\PublicHolidayController;
 use App\Modules\Hrm\Http\Controllers\SelfServiceController;
 use App\Modules\Hrm\Http\Controllers\TimesheetController as HrmTimesheetController;
+use App\Modules\Hrm\Http\Controllers\WageController;
 use App\Modules\Inventory\Http\Controllers\InventoryProductController;
 use App\Modules\Inventory\Http\Controllers\InventoryProductImportExportController;
 use App\Modules\Inventory\Http\Controllers\InventorySetupController;
@@ -999,6 +1000,21 @@ Route::middleware(['auth', 'verified'])->prefix('erp')->name('erp.')->group(func
                 Route::post('staff/clock-ids', [AttendanceController::class, 'assignClockIds'])->name('staff.clock-ids');
                 Route::put('staff/{employee}', [AttendanceController::class, 'updateStaff'])->name('staff.update');
             });
+        });
+
+        // Wages owed: what each person is due, less payments made as money comes in.
+        // Permission checks (payroll view / manage / finance) are in the controller.
+        Route::prefix('wages')->name('wages.')->group(function () {
+            Route::get('/', [WageController::class, 'index'])->name('index');
+            Route::get('export/{format}', [WageController::class, 'export'])->whereIn('format', ['pdf', 'xlsx'])->name('export');
+            Route::get('statement', [WageController::class, 'statement'])->name('statement');
+            Route::get('statement/export/{format}', [WageController::class, 'statementExport'])->whereIn('format', ['pdf', 'xlsx'])->name('statement.export');
+            Route::post('entries', [WageController::class, 'storeEntry'])->name('entries.store');
+            Route::delete('entries/{entry}', [WageController::class, 'destroyEntry'])->name('entries.destroy');
+            Route::get('import', [WageController::class, 'import'])->name('import');
+            Route::post('import', [WageController::class, 'upload'])->name('import.upload');
+            Route::post('import/commit', [WageController::class, 'commit'])->name('import.commit');
+            Route::post('import/cancel', [WageController::class, 'cancel'])->name('import.cancel');
         });
 
         // Payroll: setup, staff pay, monthly pay runs and payslips

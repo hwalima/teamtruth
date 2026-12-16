@@ -329,6 +329,7 @@ Requisition types: **Purchase**, **Stock/Store issue**, **Petty cash / Cash adva
 - Loans, salary advances, garnishees, overtime, back-pay, final-pay/termination calculations.
 - Statutory reports: PAYE return, NSSA schedule, ZIMDEF, payroll summary, cost by department, year-end tax certificates (ITF16 equivalent) per current ZIMRA format.
 - Payroll data: strictest permissions, encrypted amounts at rest where practical, approval before release.
+- **Wages owed (built, Dec 2026).** While pay goes out as money comes in rather than on fixed dates, HR keeps a running account per person: amounts owed per month (imported from the salary workbook, chosen by employer) less payments made (imported from the payments workbook, one sheet per department, one column per payment date, or recorded by hand). Shows what is still owed per person, department and employer, with a dated statement and running balance for each, in PDF and Excel. Payment names are matched to people exactly, across word order, or by close spelling for HR to confirm; the spelling used is remembered. Re-importing either workbook replaces the earlier import; hand-recorded lines stay. These accounts stand apart from employee files and pay runs.
 
 ### 7.11 HRM: Performance Management
 
@@ -517,7 +518,7 @@ For each subsidiary, collect before go-live:
 
 ## 14. Progress Tracker
 
-_Last reviewed: 14 December 2026. 493 automated tests pass._
+_Last reviewed: 16 December 2026. 499 automated tests pass._
 
 Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not started
 
@@ -600,6 +601,7 @@ Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not 
   - [x] Clean up records: merge duplicate vendors and customers, and a list of odd records to check (14 Dec 2026)
   - [x] Accounting split into overview, journal entries, chart of accounts, journals and fiscal years pages (14 Dec 2026)
   - [x] Customer and invoice lists: status tabs, icon actions, PDF and Excel export; Excel on vendors (14 Dec 2026)
+  - [x] Wages owed: amounts owed less payments as funds come in, per person, department and employer, with statements (16 Dec 2026)
   - [x] Sales: leads, opportunities, quotations with approval, sales orders, delivery from stock, invoice from what was delivered
     - [x] Quotations: list with search and status tabs, multi-line quotation form with live totals, quotation page, branded PDF, email to the customer
     - [x] Quotation actions: edit a draft, duplicate, cancel (withdraws a pending approval), delete (only quotations with no approval or order history), with buttons on the list and the quotation page
@@ -706,6 +708,8 @@ Found while reviewing the code on 22 November 2026, most valuable first.
 ---
 
 ## 18. Change log
+
+- **16 Dec 2026 — Wages owed.** A new page under Human Resources → Payroll for paying wages as money comes in. Import the salary workbook (one row per person, one column per month; tick the employers to bring in) to set what each person is owed, then the payments workbook (one sheet per department, one column per payment date, including ranges like "13 - 24 Aug"). Before saving, HR checks each payment name's match (exact, swapped word order, or close spelling), can leave a name out, and sees where the sheet's own total disagrees with its cells and which columns have amounts under no date heading. The page shows what is owed, paid and still owed per person, department or employer, each with a statement and running balance, in PDF and Excel. Payments and extra amounts owed can also be recorded by hand on a person's statement. Re-importing replaces the earlier import; hand-recorded lines stay. New tables `hrm_wage_accounts` and `hrm_wage_entries`. Six new tests.
 
 - **14 Dec 2026 — Customer and invoice lists match the vendor list.** The customer list is now a table with Active, Inactive and All tabs, what each customer owes (open invoices less unused credit notes, in two queries rather than one per row), a red mark when they are over their credit limit, icon actions (view, edit, new invoice, deactivate, delete) and links to Import and Duplicates. "New invoice" opens with that customer already chosen. The invoice list gains status tabs with counts that follow the other filters, replacing the status drop-down. Customers and invoices export to PDF or Excel; the vendor list gains Excel next to its PDF. Five new tests.
 

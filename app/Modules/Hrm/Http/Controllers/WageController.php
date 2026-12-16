@@ -1,0 +1,413 @@
+<?php
+
+namespace App\Modules\Hrm\Http\Controllers;
+
+use App\Http\Controllers\Controller;
+use App\Modules\Core\Models\Company;
+use App\Modules\Core\Services\AuditLogService;
+use App\Modules\Core\Services\CompanyContext;
+use App\Modules\Core\Services\ListExporter;
+use App\Modules\Hrm\Models\WageAccount;
+use App\Modules\Hrm\Models\WageEntry;
+use App\Modules\Hrm\Services\WageImportService;
+use App\Modules\Hrm\Services\WageLedgerService;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Inertia\Inertia;
+use Inertia\Response;
+
+/**
+ * Wages owed: what each person was due, less what has been paid as money came in,
+ * with balances and statements per person, department and employer.
+ */
+class WageController extends Controller
+{
+    private const SESSION_KEY = 'hrm_wage_import';
+
+    public function __construct(
+        private WageLedgerService $ledger,
+        private WageImportService $importer,
+    ) {}
+
+    public function index(Request $request): Response
+    {
+        $this->authorizeView();
+        $company = $this->company();
+        $filters = $this->filters($request);
+
+        $rows = null;
+        $groups = null;
+        if ($filters['view'] === 'people') {
+            $rows = $this->peopleQuery($company, $filters)->paginate(50)->withQueryString()
+                ->through(fn (WageAccount $account) => $this->ledger->row($account));
+        } else {
+            $groups = $this->ledger->groups($company, $filters['view'] === 'departments' ? 'department' : 'employer', $filters);
+        }
+
+        $all = $this->ledger->groups($company, 'employer', $filters);
+
+        return Inertia::render('Erp/Hrm/Wages/Index', [
+            'company' => $company->only(['id', 'code', 'name', 'default_currency']),
+            'filters' => $filters,
+            'people' => $rows,
+            'groups' => $groups,
+            'totals' => [
+                'people' => $all->sum('people'),
+                'owing' => $all->sum('owing'),
+                'owed' => round($all->sum('owed'), 2),
+                'paid' => round($all->sum('paid'), 2),
+                'balance' => round($all->sum('balance'), 2),
+            ],
+            'employers' => $this->ledger->employers($company),
+            'departments' => $this->ledger->departments($company),
+            'canManage' => $this->canManage(),
+        ]);
+    }
+
+    public function export(Request $request, string $format, ListExporter $exporter)
+    {
+        $this->authorizeView();
+        $company = $this->company();
+        $filters = $this->filters($request);
+        $money = fn ($amount) => number_format((float) $amount, 2, '.', '');
+
+        if ($filters['view'] === 'people') {
+            $rows = $this->peopleQuery($company, $filters)->limit(5000)->get()->map(fn (WageAccount $account) => $this->ledger->row($account));
+            $columns = ['Code', 'Name', 'Employer', 'Department', 'Owed', 'Paid', 'Balance', 'Last paid'];
+            $data = $rows->map(fn ($row) => [$row['code'], $row['name'], $row['employer'], $row['department'], $money($row['owed']), $money($row['paid']), $money($row['balance']), ListExporter::date($row['last_paid_on'])]);
+            $numeric = [4, 5, 6];
+        } else {
+            $rows = $this->ledger->groups($company, $filters['view'] === 'departments' ? 'department' : 'employer', $filters);
+            $columns = [$filters['view'] === 'departments' ? 'Department' : 'Employer', 'People', 'Still owed to', 'Owed', 'Paid', 'Balance', 'Last paid'];
+            $data = $rows->map(fn ($row) => [$row['name'], $row['people'], $row['owing'], $money($row['owed']), $money($row['paid']), $money($row['balance']), ListExporter::date($row['last_paid_on'])]);
+            $numeric = [1, 2, 3, 4, 5];
+        }
+
+        return $exporter->download(
+            $company,
+            $format,
+            'Wages owed',
+            $columns,
+            $data->all(),
+            subtitle: $this->filterText($filters),
+            numericColumns: $numeric,
+            stats: [
+                'Owed' => $money($rows->sum('owed')),
+                'Paid' => $money($rows->sum('paid')),
+                'Still owed' => $money($rows->sum('balance')),
+            ],
+            landscape: true,
+            emptyMessage: 'No wages match these filters.',
+        );
+    }
+
+    public function statement(Request $request): Response
+    {
+        $this->authorizeView();
+        $company = $this->company();
+        [$scope, $title, $accounts] = $this->scope($request, $company);
+
+        return Inertia::render('Erp/Hrm/Wages/Statement', [
+            'company' => $company->only(['id', 'code', 'name', 'default_currency']),
+            'scope' => $scope,
+            'title' => $title,
+            'account' => $scope['type'] === 'person' ? $this->ledger->row($accounts->first()) + ['aliases' => $accounts->first()->aliases ?? []] : null,
+            'statement' => $this->ledger->statement($company, $accounts->pluck('id'), $scope['type'] === 'person'),
+            'people' => $scope['type'] === 'person' ? [] : $accounts->map(fn (WageAccount $account) => $this->ledger->row($account))->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)->values(),
+            'canManage' => $this->canManage(),
+        ]);
+    }
+
+    public function statementExport(Request $request, string $format, ListExporter $exporter)
+    {
+        $this->authorizeView();
+        $company = $this->company();
+        [$scope, $title, $accounts] = $this->scope($request, $company);
+        $statement = $this->ledger->statement($company, $accounts->pluck('id'), $scope['type'] === 'person');
+        $money = fn ($amount) => $amount ? number_format((float) $amount, 2, '.', '') : '';
+        $grouped = $scope['type'] !== 'person';
+
+        $columns = $grouped ? ['Date', 'Description', 'People', 'Owed', 'Paid', 'Balance'] : ['Date', 'Description', 'Owed', 'Paid', 'Balance'];
+        $rows = array_map(fn ($line) => $grouped
+            ? [ListExporter::date($line['date']), $line['description'], $line['people'], $money($line['owed']), $money($line['paid']), number_format($line['balance'], 2, '.', '')]
+            : [ListExporter::date($line['date']), $line['description'], $money($line['owed']), $money($line['paid']), number_format($line['balance'], 2, '.', '')], $statement['lines']);
+
+        return $exporter->download(
+            $company,
+            $format,
+            'Wages statement',
+            $columns,
+            $rows,
+            subtitle: $title.' · as at '.ListExporter::date(now()),
+            numericColumns: $grouped ? [2, 3, 4, 5] : [2, 3, 4],
+            stats: [
+                'Owed' => number_format($statement['owed'], 2),
+                'Paid' => number_format($statement['paid'], 2),
+                'Still owed' => number_format($statement['balance'], 2),
+            ],
+            emptyMessage: 'Nothing has been owed or paid yet.',
+        );
+    }
+
+    /** A payment made, or an extra amount owed, recorded by hand. */
+    public function storeEntry(Request $request, AuditLogService $audit): RedirectResponse
+    {
+        $this->authorizeManage();
+        $company = $this->company();
+        $data = $request->validate([
+            'wage_account_id' => ['required', 'integer', Rule::exists('hrm_wage_accounts', 'id')->where('company_id', $company->id)],
+            'kind' => ['required', Rule::in([WageEntry::PAID, WageEntry::OWED])],
+            'entry_date' => ['required', 'date', 'before_or_equal:'.now()->addDays(31)->toDateString()],
+            'amount' => ['required', 'numeric', 'min:0.01', 'max:9999999'],
+            'period_label' => ['nullable', 'string', 'max:80'],
+            'reference' => ['nullable', 'string', 'max:120'],
+            'notes' => ['nullable', 'string', 'max:1000'],
+        ]);
+        $account = WageAccount::query()->findOrFail($data['wage_account_id']);
+
+        $entry = $account->entries()->create([
+            'company_id' => $company->id,
+            'kind' => $data['kind'],
+            'entry_date' => $data['entry_date'],
+            'period_label' => trim((string) ($data['period_label'] ?? '')) ?: ListExporter::date($data['entry_date']),
+            'amount' => round((float) $data['amount'], 2),
+            'department' => $data['kind'] === WageEntry::PAID ? $account->department : null,
+            'source' => WageEntry::SOURCE_MANUAL,
+            'reference' => $data['reference'] ?? null,
+            'notes' => $data['notes'] ?? null,
+            'created_by' => $request->user()->id,
+        ]);
+        $audit->record($company, 'hrm.wages.entry_recorded', $entry, changes: ['kind' => $entry->kind, 'amount' => $entry->amount, 'account' => $account->name], actor: $request->user());
+
+        return back()->with('success', $data['kind'] === WageEntry::PAID
+            ? 'Payment of '.number_format($entry->amount, 2).' recorded for '.$account->name.'.'
+            : 'Amount owed of '.number_format($entry->amount, 2).' added for '.$account->name.'.');
+    }
+
+    public function destroyEntry(Request $request, WageEntry $entry, AuditLogService $audit): RedirectResponse
+    {
+        $this->authorizeManage();
+        if ($entry->source !== WageEntry::SOURCE_MANUAL) {
+            return back()->withErrors(['entry' => 'Lines from a spreadsheet import change only by importing the spreadsheet again.']);
+        }
+        $audit->record($this->company(), 'hrm.wages.entry_deleted', $entry, changes: ['kind' => $entry->kind, 'amount' => $entry->amount], actor: $request->user());
+        $entry->delete();
+
+        return back()->with('success', 'Line removed.');
+    }
+
+    /* ------------------------------------------------------------------ import */
+
+    public function import(Request $request): Response
+    {
+        $this->authorizeManage();
+        $company = $this->company();
+        $pending = $request->session()->get(self::SESSION_KEY);
+        $preview = null;
+
+        if ($pending && Storage::disk('local')->exists($pending['path'])) {
+            $path = Storage::disk('local')->path($pending['path']);
+            if ($pending['type'] === 'owed') {
+                $read = $this->importer->readOwed($path);
+                $preview = [
+                    'type' => 'owed',
+                    'file' => $pending['name'],
+                    'sheet' => $read['sheet'],
+                    'months' => $read['months'],
+                    'employers' => $read['employers'],
+                    'people' => count($read['people']),
+                ];
+            } else {
+                $read = $this->importer->readPayments($company, $path, $pending['year']);
+                $preview = [
+                    'type' => 'payments',
+                    'file' => $pending['name'],
+                    'undated' => $read['undated'],
+                    'lines' => $read['lines'],
+                    'accounts' => WageAccount::query()->where('company_id', $company->id)->orderBy('name')->get(['id', 'code', 'name', 'employer']),
+                    'replaces' => WageEntry::query()->where('company_id', $company->id)->where('source', WageEntry::SOURCE_PAID_IMPORT)->count(),
+                ];
+            }
+        } elseif ($pending) {
+            $request->session()->forget(self::SESSION_KEY);
+        }
+
+        return Inertia::render('Erp/Hrm/Wages/Import', [
+            'company' => $company->only(['id', 'code', 'name']),
+            'preview' => $preview,
+            'accountCount' => WageAccount::query()->where('company_id', $company->id)->count(),
+            'year' => (int) now()->year,
+        ]);
+    }
+
+    public function upload(Request $request): RedirectResponse
+    {
+        $this->authorizeManage();
+        $data = $request->validate([
+            'type' => ['required', Rule::in(['owed', 'payments'])],
+            'file' => ['required', 'file', 'max:20480', 'mimes:xlsx,xls'],
+            'year' => ['nullable', 'integer', 'min:2000', 'max:2100'],
+        ]);
+        $this->forgetPending($request);
+
+        $file = $data['file'];
+        $path = $file->storeAs('wage-imports', Str::uuid().'.'.strtolower($file->getClientOriginalExtension() ?: 'xlsx'), 'local');
+        $request->session()->put(self::SESSION_KEY, [
+            'type' => $data['type'],
+            'path' => $path,
+            'name' => $file->getClientOriginalName(),
+            'year' => (int) ($data['year'] ?? now()->year),
+        ]);
+
+        return redirect()->route('erp.hrm.wages.import');
+    }
+
+    public function commit(Request $request): RedirectResponse
+    {
+        $this->authorizeManage();
+        $company = $this->company();
+        $pending = $request->session()->get(self::SESSION_KEY);
+        if (! $pending || ! Storage::disk('local')->exists($pending['path'])) {
+            return redirect()->route('erp.hrm.wages.import')->withErrors(['file' => 'Upload the spreadsheet again; the earlier upload has expired.']);
+        }
+        $path = Storage::disk('local')->path($pending['path']);
+
+        if ($pending['type'] === 'owed') {
+            $data = $request->validate(['employers' => ['required', 'array', 'min:1'], 'employers.*' => ['string', 'max:160']]);
+            $result = $this->importer->importOwed($company, $this->importer->readOwed($path), $data['employers'], $request->user());
+            $message = 'Amounts owed brought in for '.$result['people'].' people, '.number_format($result['total'], 2).' in all.';
+        } else {
+            $data = $request->validate([
+                'choices' => ['array'],
+                'choices.*' => ['nullable', 'integer'],
+                'skip_columns' => ['array'],
+                'skip_columns.*' => ['string', 'max:200'],
+            ]);
+            $read = $this->importer->readPayments($company, $path, $pending['year']);
+            $skip = $data['skip_columns'] ?? [];
+            $read['lines'] = array_map(function ($line) use ($skip) {
+                $line['payments'] = array_values(array_filter($line['payments'], fn ($payment) => ! in_array($line['department'].' column '.$payment['column'], $skip, true)));
+
+                return $line;
+            }, $read['lines']);
+            $result = $this->importer->importPayments($company, $read, $data['choices'] ?? [], $request->user());
+            $message = 'Payments brought in: '.$result['payments'].' payments to '.$result['people'].' people, '.number_format($result['total'], 2).' in all.'
+                .($result['skipped'] ? ' '.$result['skipped'].' names were left out.' : '');
+        }
+
+        $this->forgetPending($request);
+
+        return redirect()->route('erp.hrm.wages.index')->with('success', $message);
+    }
+
+    public function cancel(Request $request): RedirectResponse
+    {
+        $this->authorizeManage();
+        $this->forgetPending($request);
+
+        return redirect()->route('erp.hrm.wages.import');
+    }
+
+    /* ------------------------------------------------------------------ helpers */
+
+    private function peopleQuery(Company $company, array $filters)
+    {
+        $query = $this->ledger->accounts($company, $filters);
+        $balance = "(select coalesce(sum(case when e.kind = 'owed' then e.amount else -e.amount end), 0) from hrm_wage_entries e where e.wage_account_id = hrm_wage_accounts.id)";
+
+        if ($filters['status'] === 'owing') {
+            $query->whereRaw("$balance > 0.004");
+        } elseif ($filters['status'] === 'settled') {
+            $query->whereRaw("$balance <= 0.004");
+        }
+
+        return $query->orderBy('name');
+    }
+
+    /** @return array{0: array{type: string, value: string|int}, 1: string, 2: Collection} */
+    private function scope(Request $request, Company $company): array
+    {
+        $data = $request->validate([
+            'account' => ['nullable', 'integer'],
+            'department' => ['nullable', 'string', 'max:160'],
+            'employer' => ['nullable', 'string', 'max:160'],
+        ]);
+
+        if (! empty($data['account'])) {
+            $account = $this->ledger->accounts($company)->findOrFail($data['account']);
+
+            return [['type' => 'person', 'value' => $account->id], $account->name.($account->code ? ' ('.$account->code.')' : ''), collect([$account])];
+        }
+        foreach (['department', 'employer'] as $type) {
+            if (! empty($data[$type])) {
+                $accounts = $this->ledger->accounts($company, [$type => $data[$type]])->get();
+                abort_if($accounts->isEmpty(), 404);
+
+                return [['type' => $type, 'value' => $data[$type]], $data[$type], $accounts];
+            }
+        }
+        abort(404);
+    }
+
+    private function filters(Request $request): array
+    {
+        $data = $request->validate([
+            'view' => ['nullable', Rule::in(['people', 'departments', 'employers'])],
+            'status' => ['nullable', Rule::in(['owing', 'settled', 'all'])],
+            'employer' => ['nullable', 'string', 'max:160'],
+            'department' => ['nullable', 'string', 'max:160'],
+            'search' => ['nullable', 'string', 'max:120'],
+        ]);
+
+        return [
+            'view' => $data['view'] ?? 'people',
+            'status' => $data['status'] ?? 'owing',
+            'employer' => $data['employer'] ?? '',
+            'department' => $data['department'] ?? '',
+            'search' => trim((string) ($data['search'] ?? '')),
+        ];
+    }
+
+    private function filterText(array $filters): string
+    {
+        return implode(' · ', array_filter([
+            $filters['view'] === 'people' ? ['owing' => 'People still owed', 'settled' => 'People paid in full', 'all' => 'Everyone'][$filters['status']] : 'By '.rtrim($filters['view'], 's'),
+            $filters['employer'] ?: null,
+            $filters['department'] ?: null,
+            $filters['search'] !== '' ? 'Matching "'.$filters['search'].'"' : null,
+            'As at '.ListExporter::date(now()),
+        ]));
+    }
+
+    private function forgetPending(Request $request): void
+    {
+        $pending = $request->session()->pull(self::SESSION_KEY);
+        if ($pending) {
+            Storage::disk('local')->delete($pending['path']);
+        }
+    }
+
+    private function company(): Company
+    {
+        return app(CompanyContext::class)->requireActiveCompany();
+    }
+
+    private function canManage(): bool
+    {
+        return $this->allowsErpPermission('erp.hrm.payroll.manage') || $this->allowsErpPermission('erp.hrm.payroll.finance');
+    }
+
+    private function authorizeView(): void
+    {
+        abort_unless($this->canManage() || $this->allowsErpPermission('erp.hrm.payroll.view'), 403);
+    }
+
+    private function authorizeManage(): void
+    {
+        abort_unless($this->canManage(), 403);
+    }
+}
