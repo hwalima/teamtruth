@@ -1,4 +1,4 @@
-import { StatusTabs, thClass, theadClass } from '@/components/erp/list-tools';
+import { StatusTabs, readableDate, thClass, theadClass } from '@/components/erp/list-tools';
 import { Link, router, useForm, usePage } from '@inertiajs/react';
 import { AlertTriangle, ArrowLeft, Upload } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
@@ -26,7 +26,64 @@ type OwedPreview = {
     employers: { name: string; people: number; total: number }[];
     people: number;
 };
-type PaymentsPreview = { type: 'payments'; file: string; undated: string[]; lines: Line[]; accounts: Account[]; replaces: number };
+type Previous = { account_id: number; department: string; date: string; amount: number };
+type PaymentsPreview = {
+    type: 'payments';
+    file: string;
+    undated: string[];
+    lines: Line[];
+    accounts: Account[];
+    replaces: number;
+    previous: Previous[];
+};
+type Change = { added: { date: string; amount: number }[]; removed: Previous[] };
+
+/**
+ * Compares what this file would save with what the last import saved, per person and sheet, by date
+ * and amount. A payment whose date or amount was corrected shows as one removed and one added.
+ * Previous payments for a person and sheet that no line now covers come back as "gone".
+ */
+export function compareWithPrevious(
+    lines: { key: string; department: string; payments: { date: string; amount: number }[] }[],
+    accountFor: (key: string) => number | null,
+    previous: Previous[],
+): { changes: Record<string, Change>; gone: Previous[] } {
+    const left = new Map<string, Map<string, Previous[]>>();
+    previous.forEach((entry) => {
+        const group = `${entry.account_id}|${entry.department}`;
+        const byPayment = left.get(group) ?? new Map<string, Previous[]>();
+        const key = `${entry.date}|${entry.amount.toFixed(2)}`;
+        byPayment.set(key, [...(byPayment.get(key) ?? []), entry]);
+        left.set(group, byPayment);
+    });
+
+    const changes: Record<string, Change> = {};
+    const firstLine = new Map<string, string>();
+    lines.forEach((line) => {
+        const account = accountFor(line.key);
+        if (!account) return;
+        const group = `${account}|${line.department}`;
+        if (!firstLine.has(group)) firstLine.set(group, line.key);
+        const byPayment = left.get(group);
+        const change: Change = { added: [], removed: [] };
+        line.payments.forEach((payment) => {
+            const same = byPayment?.get(`${payment.date}|${payment.amount.toFixed(2)}`);
+            if (same && same.length > 0) same.pop();
+            else change.added.push(payment);
+        });
+        changes[line.key] = change;
+    });
+
+    const gone: Previous[] = [];
+    left.forEach((byPayment, group) => {
+        const rest = [...byPayment.values()].flat().sort((a, b) => a.date.localeCompare(b.date));
+        const key = firstLine.get(group);
+        if (key) changes[key].removed.push(...rest);
+        else gone.push(...rest);
+    });
+
+    return { changes, gone };
+}
 type Props = {
     company: { id: number; code: string; name: string };
     preview: OwedPreview | PaymentsPreview | null;
@@ -194,7 +251,7 @@ function OwedReview({ preview }: { preview: OwedPreview }) {
     );
 }
 
-type Filter = 'check' | 'skipped' | 'all';
+type Filter = 'changes' | 'check' | 'skipped' | 'all';
 
 function PaymentsReview({ preview }: { preview: PaymentsPreview }) {
     const initial = useMemo(
@@ -203,7 +260,8 @@ function PaymentsReview({ preview }: { preview: PaymentsPreview }) {
     );
     const [choices, setChoices] = useState<Record<string, string>>(initial);
     const [skipColumns, setSkipColumns] = useState<string[]>([]);
-    const [filter, setFilter] = useState<Filter>('check');
+    const firstImport = preview.previous.length === 0;
+    const [filter, setFilter] = useState<Filter>(firstImport ? 'check' : 'changes');
     const [saving, setSaving] = useState(false);
 
     const mismatch = (line: Line) => line.sheetTotal !== null && Math.abs(line.sheetTotal - line.total) > 0.01;
@@ -219,11 +277,32 @@ function PaymentsReview({ preview }: { preview: PaymentsPreview }) {
     const isRepeated = (line: Line) => !!choices[line.key] && (repeated.get(`${line.department}|${choices[line.key]}`) ?? 0) > 1;
     const needsLook = (line: Line) => line.match !== 'exact' || mismatch(line) || isRepeated(line) || line.payments.some((p) => p.undated);
 
-    const counted = (line: Line) =>
-        line.payments.filter((p) => !skipColumns.includes(`${line.department} column ${p.column}`)).reduce((sum, p) => sum + p.amount, 0);
+    const countedPayments = (line: Line) => line.payments.filter((p) => !skipColumns.includes(`${line.department} column ${p.column}`));
+    const counted = (line: Line) => countedPayments(line).reduce((sum, p) => sum + p.amount, 0);
+    const { changes, gone } = useMemo(
+        () =>
+            compareWithPrevious(
+                preview.lines.map((line) => ({ ...line, payments: countedPayments(line) })),
+                (key) => (choices[key] ? Number(choices[key]) : null),
+                preview.previous,
+            ),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [preview.lines, preview.previous, choices, skipColumns],
+    );
+    const changed = (line: Line) =>
+        !firstImport && !!changes[line.key] && (changes[line.key].added.length > 0 || changes[line.key].removed.length > 0);
+    const allAdded = Object.values(changes).flatMap((change) => change.added);
+    const allRemoved = [...Object.values(changes).flatMap((change) => change.removed), ...gone];
+    const goneByPerson = gone.reduce<Record<string, Previous[]>>((groups, entry) => {
+        const key = `${entry.account_id}|${entry.department}`;
+        return { ...groups, [key]: [...(groups[key] ?? []), entry] };
+    }, {});
     const kept = preview.lines.filter((line) => choices[line.key]);
     const skipped = preview.lines.filter((line) => !choices[line.key]);
-    const shown = preview.lines.filter((line) => (filter === 'all' ? true : filter === 'skipped' ? !choices[line.key] : needsLook(line)));
+    const shown = preview.lines.filter((line) =>
+        filter === 'all' ? true : filter === 'skipped' ? !choices[line.key] : filter === 'changes' ? changed(line) : needsLook(line),
+    );
+    const accountLabel = (id: number) => preview.accounts.find((account) => account.id === id)?.name ?? `Person ${id}`;
     const accountName = (id: string) => preview.accounts.find((account) => String(account.id) === id);
 
     const save = () => {
@@ -252,6 +331,44 @@ function PaymentsReview({ preview }: { preview: PaymentsPreview }) {
                         recorded by hand stay.
                     </p>
                 </div>
+                {!firstImport && (
+                    <div className="border-primary/30 bg-primary/5 rounded-xl border p-3 text-sm">
+                        <p className="font-medium">Since the last import</p>
+                        <p className="mt-1">
+                            <strong>{allAdded.length}</strong> new payments, <strong>{money(allAdded.reduce((sum, p) => sum + p.amount, 0))}</strong>
+                            {allAdded.length > 0 && (
+                                <span className="text-muted-foreground">
+                                    {' '}
+                                    (dated{' '}
+                                    {[...new Set(allAdded.map((p) => p.date))]
+                                        .sort()
+                                        .map((date) => readableDate(date))
+                                        .join(', ')}
+                                    )
+                                </span>
+                            )}
+                            .{' '}
+                            {allRemoved.length > 0 ? (
+                                <>
+                                    <strong>{allRemoved.length}</strong> earlier payments, {money(allRemoved.reduce((sum, p) => sum + p.amount, 0))},
+                                    are no longer on the sheet as they were: changed, moved or removed.
+                                </>
+                            ) : (
+                                'Every earlier payment is still on the sheet.'
+                            )}
+                        </p>
+                        {gone.length > 0 && (
+                            <ul className="text-muted-foreground mt-2 list-disc space-y-0.5 pl-5 text-xs">
+                                {Object.entries(goneByPerson).map(([key, entries]) => (
+                                    <li key={key}>
+                                        {accountLabel(entries[0].account_id)}, {entries[0].department || 'no sheet'}: no line on this file now;{' '}
+                                        {entries.map((p) => `${readableDate(p.date)} ${money(p.amount)}`).join(', ')} would be removed
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                    </div>
+                )}
                 {preview.undated.length > 0 && (
                     <div className="rounded-xl border border-amber-500/40 bg-amber-500/5 p-3 text-sm">
                         <p className="flex items-center gap-2 font-medium">
@@ -276,6 +393,7 @@ function PaymentsReview({ preview }: { preview: PaymentsPreview }) {
 
             <StatusTabs<Filter>
                 tabs={[
+                    ...(firstImport ? [] : [{ key: 'changes' as Filter, label: 'New or changed', count: preview.lines.filter(changed).length }]),
                     { key: 'check', label: 'Needs a look', count: preview.lines.filter(needsLook).length },
                     { key: 'skipped', label: 'Left out', count: skipped.length },
                     { key: 'all', label: 'All names', count: preview.lines.length },
@@ -331,6 +449,17 @@ function PaymentsReview({ preview }: { preview: PaymentsPreview }) {
                                     </td>
                                     <td className="px-4 py-2.5 text-right tabular-nums">{money(counted(line))}</td>
                                     <td className="space-y-0.5 px-4 py-2.5 text-xs">
+                                        {changed(line) && changes[line.key].added.length > 0 && (
+                                            <p className="font-medium text-emerald-700 dark:text-emerald-400">
+                                                New: {changes[line.key].added.map((p) => `${readableDate(p.date)} ${money(p.amount)}`).join(', ')}
+                                            </p>
+                                        )}
+                                        {changed(line) && changes[line.key].removed.length > 0 && (
+                                            <p className="text-amber-700 dark:text-amber-400">
+                                                No longer on the sheet:{' '}
+                                                {changes[line.key].removed.map((p) => `${readableDate(p.date)} ${money(p.amount)}`).join(', ')}
+                                            </p>
+                                        )}
                                         {line.match === 'likely' && (
                                             <p className="text-amber-700 dark:text-amber-400">Close spelling: {line.suggestion}</p>
                                         )}

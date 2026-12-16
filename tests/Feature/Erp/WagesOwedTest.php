@@ -235,7 +235,11 @@ test('payments recorded by hand stay when the payments sheet is imported again',
     // spelling now matches straight away.
     $again = previewPayments($this);
     expect(collect($again['lines'])->firstWhere('name', 'Smple Beta')['match'])->toBe('exact')
-        ->and($again['replaces'])->toBe(8);
+        ->and($again['replaces'])->toBe(8)
+        // The last import's payments come with the preview, so it can show what is new or changed.
+        ->and($again['previous'])->toHaveCount(8)
+        ->and(collect($again['previous'])->where('account_id', $alpha->id)->where('department', 'Crew')->pluck('date')->all())->toBe(['2026-08-08', '2026-08-24', '2026-08-24'])
+        ->and(collect($again['previous'])->sum('amount'))->toEqual(240);
     $this->post(route('erp.hrm.wages.import.commit'), ['choices' => collect($again['lines'])->mapWithKeys(fn ($l) => [$l['key'] => $l['account_id']])->all()]);
     expect((float) WageEntry::query()->where('kind', 'paid')->sum('amount'))->toBe(240.0 + 25.5)
         ->and($manual->fresh())->not->toBeNull();

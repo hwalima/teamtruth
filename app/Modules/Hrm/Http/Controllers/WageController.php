@@ -230,6 +230,19 @@ class WageController extends Controller
                     'lines' => $read['lines'],
                     'accounts' => WageAccount::query()->where('company_id', $company->id)->orderBy('name')->get(['id', 'code', 'name', 'employer']),
                     'replaces' => WageEntry::query()->where('company_id', $company->id)->where('source', WageEntry::SOURCE_PAID_IMPORT)->count(),
+                    // The payments from the last import, so the preview can show what is new, changed or gone.
+                    'previous' => WageEntry::query()
+                        ->where('company_id', $company->id)
+                        ->where('source', WageEntry::SOURCE_PAID_IMPORT)
+                        ->orderBy('entry_date')
+                        ->get(['wage_account_id', 'department', 'entry_date', 'amount'])
+                        ->map(fn (WageEntry $entry) => [
+                            'account_id' => $entry->wage_account_id,
+                            'department' => (string) $entry->department,
+                            'date' => $entry->entry_date->toDateString(),
+                            'amount' => (float) $entry->amount,
+                        ])
+                        ->all(),
                 ];
             }
         } elseif ($pending) {
