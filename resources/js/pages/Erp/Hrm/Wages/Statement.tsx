@@ -75,9 +75,9 @@ export default function WagesStatement({ company, scope, title, account, stateme
                         href={route('erp.hrm.wages.index')}
                         className="text-muted-foreground inline-flex items-center gap-1 text-sm hover:underline"
                     >
-                        <ArrowLeft className="size-4" /> Wages owed
+                        <ArrowLeft className="size-4" /> Salaries owed
                     </Link>
-                    <p className="text-muted-foreground mt-2 text-xs tracking-wide uppercase">{kindLabel} statement</p>
+                    <p className="text-muted-foreground mt-2 text-xs tracking-wide uppercase">Salary statement · {kindLabel}</p>
                     <h1 className="text-2xl font-semibold">{title}</h1>
                     {account && (
                         <p className="text-muted-foreground mt-1 text-sm">

@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Currency;
 use App\Models\User;
 use App\Modules\Core\Models\Company;
 use App\Modules\Core\Models\CompanyErpRole;
@@ -69,12 +70,14 @@ test('the HR manager has all of HR and nothing outside it', function () {
     }
 });
 
-test('the HR officer keeps records but cannot see pay, terminate or approve leave', function () {
+test('the HR officer keeps records and runs payroll but cannot post it, terminate or approve leave', function () {
     $user = withJobRole($this->company, 'hr-officer');
 
     expect(erpAllows($this->company, $user, 'erp.hrm.employee.manage'))->toBeTrue()
-        ->and(erpAllows($this->company, $user, 'erp.hrm.self_service.manage'))->toBeTrue();
-    foreach (['erp.hrm.employee.terminate', 'erp.hrm.employee.view_salary', 'erp.hrm.leave.approve', 'erp.hrm.leave.manage', 'erp.hrm.disciplinary.view', 'erp.hrm.contract.manage', 'erp.hrm.department.manage'] as $permission) {
+        ->and(erpAllows($this->company, $user, 'erp.hrm.self_service.manage'))->toBeTrue()
+        ->and(erpAllows($this->company, $user, 'erp.hrm.payroll.view'))->toBeTrue()
+        ->and(erpAllows($this->company, $user, 'erp.hrm.payroll.manage'))->toBeTrue();
+    foreach (['erp.hrm.payroll.finance', 'erp.hrm.employee.terminate', 'erp.hrm.employee.view_salary', 'erp.hrm.leave.approve', 'erp.hrm.leave.manage', 'erp.hrm.disciplinary.view', 'erp.hrm.contract.manage', 'erp.hrm.department.manage'] as $permission) {
         expect(erpAllows($this->company, $user, $permission))->toBeFalse($permission);
     }
 
@@ -148,7 +151,7 @@ test('bill and payment buttons only show to people who can record them', functio
 });
 
 test('an approval step can target a company role before anyone holds it', function () {
-    \App\Models\Currency::create(['name' => 'US Dollar', 'code' => 'USD', 'symbol' => '$']);
+    Currency::create(['name' => 'US Dollar', 'code' => 'USD', 'symbol' => '$']);
     $owner = withJobRole($this->company, 'owner');
     $this->actingAs($owner)->withSession(['active_erp_company_id' => $this->company->id]);
 

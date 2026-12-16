@@ -329,7 +329,7 @@ Requisition types: **Purchase**, **Stock/Store issue**, **Petty cash / Cash adva
 - Loans, salary advances, garnishees, overtime, back-pay, final-pay/termination calculations.
 - Statutory reports: PAYE return, NSSA schedule, ZIMDEF, payroll summary, cost by department, year-end tax certificates (ITF16 equivalent) per current ZIMRA format.
 - Payroll data: strictest permissions, encrypted amounts at rest where practical, approval before release.
-- **Wages owed (built, Dec 2026).** While pay goes out as money comes in rather than on fixed dates, HR keeps a running account per person: amounts owed per month (imported from the salary workbook, chosen by employer) less payments made (imported from the payments workbook, one sheet per department, one column per payment date, or recorded by hand). Shows what is still owed per person, department and employer, with a dated statement and running balance for each, in PDF and Excel. Payment names are matched to people exactly, across word order, or by close spelling for HR to confirm; the spelling used is remembered. Re-importing either workbook replaces the earlier import; hand-recorded lines stay. When an updated payments workbook comes in, the preview lists what is new since the last import and which earlier payments changed, moved or dropped off. These accounts stand apart from employee files and pay runs.
+- **Salaries owed (built, Dec 2026; first called wages owed).** While pay goes out as money comes in rather than on fixed dates, HR keeps a running account per person: amounts owed per month (imported from the salary workbook, chosen by employer) less payments made (imported from the payments workbook, one sheet per department, one column per payment date, or recorded by hand). Shows what is still owed per person, department and employer, with a dated statement and running balance for each, in PDF and Excel. Payment names are matched to people exactly, across word order, or by close spelling for HR to confirm; the spelling used is remembered. Re-importing either workbook replaces the earlier import; hand-recorded lines stay. When an updated payments workbook comes in, the preview lists what is new since the last import and which earlier payments changed, moved or dropped off. These accounts stand apart from employee files and pay runs.
 
 ### 7.11 HRM: Performance Management
 
@@ -518,7 +518,7 @@ For each subsidiary, collect before go-live:
 
 ## 14. Progress Tracker
 
-_Last reviewed: 16 December 2026. 499 automated tests pass._
+_Last reviewed: 16 December 2026. 500 automated tests pass._
 
 Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not started
 
@@ -602,6 +602,7 @@ Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not 
   - [x] Accounting split into overview, journal entries, chart of accounts, journals and fiscal years pages (14 Dec 2026)
   - [x] Customer and invoice lists: status tabs, icon actions, PDF and Excel export; Excel on vendors (14 Dec 2026)
   - [x] Wages owed: amounts owed less payments as funds come in, per person, department and employer, with statements (16 Dec 2026)
+  - [x] Salaries owed redesign, signed salary statements, payroll access for HR officers (16 Dec 2026)
   - [x] Sales: leads, opportunities, quotations with approval, sales orders, delivery from stock, invoice from what was delivered
     - [x] Quotations: list with search and status tabs, multi-line quotation form with live totals, quotation page, branded PDF, email to the customer
     - [x] Quotation actions: edit a draft, duplicate, cancel (withdraws a pending approval), delete (only quotations with no approval or order history), with buttons on the list and the quotation page
@@ -708,6 +709,8 @@ Found while reviewing the code on 22 November 2026, most valuable first.
 ---
 
 ## 18. Change log
+
+- **16 Dec 2026 — Salaries owed: redesign, signed statements, HR officers run payroll.** "Wages owed" now reads "Salaries owed" throughout, at /erp/hrm/salaries (the old /wages address redirects). The page opens with what is still owed and a paid-versus-owed bar, then tiles (owed, paid, people still owed, paid in full), a chart of the latest payment rounds (hover for the amount and people), employer cards that filter the list, and departments as paid-versus-owed bars linking to their statements. People sort by most owed, most paid, paid most recently or name, each with a paid-so-far bar; departments and employers show as cards. The PDF is now a "Salary statement" and ends with three sign-off boxes: compiled by the person printing it (with their saved signature, if any, and the date), acknowledged by the employee (name printed, space to sign and date; blank name on department and employer statements), and authorised by the company owner with their saved signature. The HR Officer role gains payroll view and manage in every company (a data migration updates existing companies); posting payroll to the books stays with Finance. One new test.
 
 - **16 Dec 2026 — Wages owed: what is new since the last import.** When HR sends an updated payments workbook, the import preview now compares it with the last import, person by person and sheet by sheet, by date and amount. It shows how many payments are new and their total and dates, which earlier payments are no longer on the sheet as they were (a corrected date or amount shows as one dropped and one new), and people whose line has gone. A "New or changed" tab lists just those names.
 

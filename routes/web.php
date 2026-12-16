@@ -1002,9 +1002,11 @@ Route::middleware(['auth', 'verified'])->prefix('erp')->name('erp.')->group(func
             });
         });
 
-        // Wages owed: what each person is due, less payments made as money comes in.
+        // Salaries owed: what each person is due, less payments made as money comes in.
         // Permission checks (payroll view / manage / finance) are in the controller.
-        Route::prefix('wages')->name('wages.')->group(function () {
+        // Route names keep "wages"; the address was /wages before it became /salaries.
+        Route::redirect('wages', '/erp/hrm/salaries')->name('wages.old-address');
+        Route::prefix('salaries')->name('wages.')->group(function () {
             Route::get('/', [WageController::class, 'index'])->name('index');
             Route::get('export/{format}', [WageController::class, 'export'])->whereIn('format', ['pdf', 'xlsx'])->name('export');
             Route::get('statement', [WageController::class, 'statement'])->name('statement');

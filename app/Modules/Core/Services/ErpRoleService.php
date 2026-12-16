@@ -179,8 +179,9 @@ class ErpRoleService
             'owner', 'admin' => $all,
             // Everything in HR, including salaries and terminations.
             'hr-manager' => [...self::BASELINE_PERMISSIONS, 'erp.hrm.manage'],
-            // Day-to-day HR administration: employee records and self-service requests.
-            // No salaries, terminations, disciplinary cases, leave approval or HR setup.
+            // Day-to-day HR administration: employee records, self-service requests and payroll
+            // (pay runs, staff pay, salaries owed). Posting payroll to the books stays with Finance.
+            // No terminations, disciplinary cases, leave approval or HR setup.
             'hr-officer' => [
                 ...self::BASELINE_PERMISSIONS,
                 'erp.hrm.employee.view',
@@ -194,6 +195,8 @@ class ErpRoleService
                 'erp.hrm.cost_center.view',
                 'erp.hrm.self_service.view',
                 'erp.hrm.self_service.manage',
+                'erp.hrm.payroll.view',
+                'erp.hrm.payroll.manage',
             ],
             // Runs procurement and the stores: buying, stock setup and movements, and requisitions.
             'stores-manager' => [

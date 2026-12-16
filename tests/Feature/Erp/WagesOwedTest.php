@@ -2,6 +2,9 @@
 
 use App\Models\User;
 use App\Modules\Core\Models\Company;
+use App\Modules\Core\Models\CompanySignatory;
+use App\Modules\Core\Services\ErpRoleService;
+use App\Modules\Core\Services\ListExporter;
 use App\Modules\Hrm\Models\WageAccount;
 use App\Modules\Hrm\Models\WageEntry;
 use Illuminate\Http\UploadedFile;
@@ -176,8 +179,25 @@ test('payments come off what is owed, with balances per person, department and e
             ->where('people.data.0.name', 'Sample Alpha')
             ->where('people.data.0.balance', 190)
             ->where('people.data.0.last_paid_on', '2026-08-24')
-            ->where('people.data.1.balance', 80)
-            ->where('employers', ['Sample Mine', 'Sample Minerals']));
+            // Most owed first: Alpha 190, Gamma 110, Beta 80.
+            ->where('people.data.1.name', 'Sample Gamma')
+            ->where('people.data.2.balance', 80)
+            ->where('employers', ['Sample Mine', 'Sample Minerals'])
+            // Payment rounds, oldest first, and departments with the most still owed first.
+            ->where('rounds', [
+                ['date' => '2026-08-08', 'people' => 3, 'amount' => 110],
+                ['date' => '2026-08-24', 'people' => 2, 'amount' => 90],
+                ['date' => '2026-09-05', 'people' => 1, 'amount' => 25],
+                ['date' => '2026-09-14', 'people' => 1, 'amount' => 5],
+            ])
+            ->where('departmentBars.0.name', 'Crew')
+            ->where('departmentBars.1.name', 'Office')
+            ->where('employerCards.0.name', 'Sample Mine'));
+    $order = fn (string $sort) => $this->get(route('erp.hrm.wages.index', ['status' => 'all', 'sort' => $sort]))->viewData('page')['props']['people']['data'];
+    expect(array_column($order('name'), 'name'))->toBe(['Sample Alpha', 'Sample Beta', 'Sample Gamma'])
+        ->and(array_column($order('paid'), 'name'))->toBe(['Sample Alpha', 'Sample Beta', 'Sample Gamma'])
+        ->and(array_column($order('recent'), 'name'))->toBe(['Sample Beta', 'Sample Alpha', 'Sample Gamma']);
+    $this->get('/erp/hrm/wages')->assertRedirect('/erp/hrm/salaries');
 
     // The spelling on the payments sheet is remembered, and the department is set from the sheet.
     expect($beta->fresh()->aliases)->toBe(['Smple Beta'])
@@ -290,4 +310,45 @@ test('wages owed need payroll access, and another company cannot see them', func
     $this->post(route('erp.hrm.wages.entries.store'), ['wage_account_id' => $alpha->id, 'kind' => 'paid', 'entry_date' => '2026-12-01', 'amount' => 5])
         ->assertSessionHasErrors('wage_account_id');
     $this->get(route('erp.hrm.wages.index'))->assertInertia(fn (Assert $page) => $page->where('totals.people', 0));
+});
+
+test('a salary statement is compiled by HR, acknowledged by the employee and authorised by the owner', function () {
+    Storage::fake('public');
+    importOwed($this);
+    $alpha = WageAccount::query()->where('code', 'S-001')->firstOrFail();
+
+    // The owner has a saved signature; the HR officer printing the statement does not.
+    $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=');
+    Storage::disk('public')->put('signatures/owner.png', $png);
+    CompanySignatory::create(['company_id' => $this->company->id, 'user_id' => $this->user->id, 'name' => 'Sample Owner', 'title' => 'Director',
+        'signature_image_path' => 'signatures/owner.png', 'is_active' => true]);
+    $hr = User::factory()->create(['name' => 'Sample HR Officer']);
+    app(ErpRoleService::class)->createDefaultRoles($this->company);
+    $this->company->users()->attach($hr->id, ['role' => 'hr-officer', 'erp_role_id' => $this->company->erpRoles()->where('slug', 'hr-officer')->value('id'), 'is_active' => true]);
+
+    $captured = [];
+    $this->mock(ListExporter::class)->shouldReceive('download')->andReturnUsing(function (...$args) use (&$captured) {
+        $captured = $args;
+
+        return response('pdf');
+    });
+
+    $this->get(route('erp.hrm.wages.statement.export', ['format' => 'pdf', 'account' => $alpha->id]))->assertOk();
+    [$company, $format, $title] = $captured;
+    $signOff = $captured['signOff'] ?? $captured[10] ?? null;
+    expect($title)->toBe('Salary statement')
+        ->and($signOff)->toHaveCount(3)
+        ->and($signOff[0])->toMatchArray(['role' => 'Compiled by', 'name' => 'Sample Owner'])
+        ->and($signOff[1])->toMatchArray(['role' => 'Acknowledged by', 'name' => 'Sample Alpha', 'title' => 'Employee', 'signature' => null])
+        ->and($signOff[2])->toMatchArray(['role' => 'Authorised by', 'name' => 'Sample Owner', 'title' => 'Director'])
+        ->and($signOff[2]['signature'])->toStartWith('data:image/png;base64,');
+
+    // Printed by someone else, it is compiled in their name; a department statement leaves the
+    // acknowledging name blank.
+    $this->actingAs($hr)->withSession(['active_erp_company_id' => $this->company->id]);
+    $this->get(route('erp.hrm.wages.statement.export', ['format' => 'pdf', 'employer' => 'Sample Mine']))->assertOk();
+    $signOff = $captured['signOff'] ?? $captured[10] ?? null;
+    expect($signOff[0])->toMatchArray(['role' => 'Compiled by', 'name' => 'Sample HR Officer', 'title' => 'Human Resources', 'signature' => null])
+        ->and($signOff[1])->toMatchArray(['name' => null, 'title' => 'For Sample Mine'])
+        ->and($signOff[2]['name'])->toBe('Sample Owner');
 });

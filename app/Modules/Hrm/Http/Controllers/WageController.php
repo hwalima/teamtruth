@@ -7,6 +7,7 @@ use App\Modules\Core\Models\Company;
 use App\Modules\Core\Services\AuditLogService;
 use App\Modules\Core\Services\CompanyContext;
 use App\Modules\Core\Services\ListExporter;
+use App\Modules\Core\Services\SavedSignatures;
 use App\Modules\Hrm\Models\WageAccount;
 use App\Modules\Hrm\Models\WageEntry;
 use App\Modules\Hrm\Services\WageImportService;
@@ -21,7 +22,7 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * Wages owed: what each person was due, less what has been paid as money came in,
+ * Salaries owed: what each person was due, less what has been paid as money came in,
  * with balances and statements per person, department and employer.
  */
 class WageController extends Controller
@@ -49,6 +50,7 @@ class WageController extends Controller
         }
 
         $all = $this->ledger->groups($company, 'employer', $filters);
+        $byDepartment = $filters['view'] === 'departments' ? $groups : $this->ledger->groups($company, 'department', $filters);
 
         return Inertia::render('Erp/Hrm/Wages/Index', [
             'company' => $company->only(['id', 'code', 'name', 'default_currency']),
@@ -64,6 +66,9 @@ class WageController extends Controller
             ],
             'employers' => $this->ledger->employers($company),
             'departments' => $this->ledger->departments($company),
+            'employerCards' => $all,
+            'departmentBars' => $byDepartment->sortByDesc('balance')->values(),
+            'rounds' => $this->ledger->paymentRounds($company, $filters),
             'canManage' => $this->canManage(),
         ]);
     }
@@ -90,7 +95,7 @@ class WageController extends Controller
         return $exporter->download(
             $company,
             $format,
-            'Wages owed',
+            'Salaries owed',
             $columns,
             $data->all(),
             subtitle: $this->filterText($filters),
@@ -101,7 +106,7 @@ class WageController extends Controller
                 'Still owed' => $money($rows->sum('balance')),
             ],
             landscape: true,
-            emptyMessage: 'No wages match these filters.',
+            emptyMessage: 'No salaries match these filters.',
         );
     }
 
@@ -122,7 +127,7 @@ class WageController extends Controller
         ]);
     }
 
-    public function statementExport(Request $request, string $format, ListExporter $exporter)
+    public function statementExport(Request $request, string $format, ListExporter $exporter, SavedSignatures $signatures)
     {
         $this->authorizeView();
         $company = $this->company();
@@ -139,7 +144,7 @@ class WageController extends Controller
         return $exporter->download(
             $company,
             $format,
-            'Wages statement',
+            'Salary statement',
             $columns,
             $rows,
             subtitle: $title.' · as at '.ListExporter::date(now()),
@@ -150,7 +155,42 @@ class WageController extends Controller
                 'Still owed' => number_format($statement['balance'], 2),
             ],
             emptyMessage: 'Nothing has been owed or paid yet.',
+            signOff: $this->signOff($request, $company, $scope, $accounts, $signatures),
         );
+    }
+
+    /**
+     * Compiled by the person printing the statement, acknowledged by the employee (or,
+     * for a department or employer, whoever receives it), authorised by the owner.
+     */
+    private function signOff(Request $request, Company $company, array $scope, Collection $accounts, SavedSignatures $signatures): array
+    {
+        $user = $request->user();
+        $owner = $signatures->owner($company);
+
+        return [
+            [
+                'role' => 'Compiled by',
+                'name' => $signatures->signatory($user, $company)?->name ?: $user->name,
+                'title' => $signatures->signatory($user, $company)?->title ?: 'Human Resources',
+                'signature' => $signatures->dataUri($user, $company),
+                'date' => ListExporter::date(now()),
+            ],
+            [
+                'role' => 'Acknowledged by',
+                'name' => $scope['type'] === 'person' ? $accounts->first()->name : null,
+                'title' => $scope['type'] === 'person' ? 'Employee' : 'For '.$scope['value'],
+                'signature' => null,
+                'date' => null,
+            ],
+            [
+                'role' => 'Authorised by',
+                'name' => $owner['name'] ?? null,
+                'title' => $owner['title'] ?? 'Owner',
+                'signature' => $owner['signature'] ?? null,
+                'date' => null,
+            ],
+        ];
     }
 
     /** A payment made, or an extra amount owed, recorded by hand. */
@@ -338,7 +378,12 @@ class WageController extends Controller
             $query->whereRaw("$balance <= 0.004");
         }
 
-        return $query->orderBy('name');
+        return match ($filters['sort']) {
+            'name' => $query->orderBy('name'),
+            'paid' => $query->orderByRaw("(select coalesce(sum(e.amount), 0) from hrm_wage_entries e where e.wage_account_id = hrm_wage_accounts.id and e.kind = 'paid') desc")->orderBy('name'),
+            'recent' => $query->orderByRaw("(select max(e.entry_date) from hrm_wage_entries e where e.wage_account_id = hrm_wage_accounts.id and e.kind = 'paid') desc")->orderBy('name'),
+            default => $query->orderByRaw("$balance desc")->orderBy('name'),
+        };
     }
 
     /** @return array{0: array{type: string, value: string|int}, 1: string, 2: Collection} */
@@ -374,6 +419,7 @@ class WageController extends Controller
             'employer' => ['nullable', 'string', 'max:160'],
             'department' => ['nullable', 'string', 'max:160'],
             'search' => ['nullable', 'string', 'max:120'],
+            'sort' => ['nullable', Rule::in(['balance', 'name', 'paid', 'recent'])],
         ]);
 
         return [
@@ -382,6 +428,7 @@ class WageController extends Controller
             'employer' => $data['employer'] ?? '',
             'department' => $data['department'] ?? '',
             'search' => trim((string) ($data['search'] ?? '')),
+            'sort' => $data['sort'] ?? 'balance',
         ];
     }
 

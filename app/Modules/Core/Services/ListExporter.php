@@ -25,6 +25,7 @@ class ListExporter
      * @param  list<list<string|int|float|null>>  $rows
      * @param  list<int>  $numericColumns  Column positions shown right-aligned in the PDF
      * @param  array<string, string|int>  $stats  Summary tiles at the top of the PDF
+     * @param  list<array{role: string, name: ?string, title?: ?string, signature?: ?string, date?: ?string}>  $signOff  Signature boxes under the PDF table
      */
     public function download(
         Company $company,
@@ -37,6 +38,7 @@ class ListExporter
         array $stats = [],
         bool $landscape = false,
         string $emptyMessage = 'Nothing matches these filters.',
+        array $signOff = [],
     ): Response|StreamedResponse {
         $rows = array_map(fn (array $row) => array_map(fn ($cell) => (string) ($cell ?? ''), array_values($row)), $rows);
         $filename = Str::slug($title.'-'.$company->code.'-'.now()->format('Y-m-d'));
@@ -55,6 +57,7 @@ class ListExporter
             'stats' => $stats,
             'landscape' => $landscape,
             'emptyMessage' => $emptyMessage,
+            'signOff' => $signOff,
         ]);
 
         return response($pdf, 200, [

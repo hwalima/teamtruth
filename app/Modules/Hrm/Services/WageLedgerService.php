@@ -8,7 +8,7 @@ use App\Modules\Hrm\Models\WageEntry;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
-/** Balances and statements for wages owed: per person, per department and per employer. */
+/** Balances and statements for salaries owed: per person, per department and per employer. */
 class WageLedgerService
 {
     public const NO_DEPARTMENT = 'No department';
@@ -131,6 +131,35 @@ class WageLedgerService
         return ['lines' => $rows, 'owed' => $owed, 'paid' => $paid, 'balance' => round($owed - $paid, 2)];
     }
 
+    /**
+     * The latest payment rounds: each payment date with how many people were paid and how much,
+     * among the people these filters select.
+     *
+     * @return list<array{date: string, people: int, amount: float}>
+     */
+    public function paymentRounds(Company $company, array $filters = [], int $limit = 8): array
+    {
+        $ids = $this->accounts($company, $filters)->pluck('id');
+
+        return WageEntry::query()
+            ->where('company_id', $company->id)
+            ->where('kind', WageEntry::PAID)
+            ->whereIn('wage_account_id', $ids)
+            ->selectRaw('entry_date, count(distinct wage_account_id) as people, sum(amount) as amount')
+            ->groupBy('entry_date')
+            ->orderByDesc('entry_date')
+            ->limit($limit)
+            ->get()
+            ->map(fn (WageEntry $round) => [
+                'date' => substr((string) $round->getRawOriginal('entry_date'), 0, 10),
+                'people' => (int) $round->people,
+                'amount' => round((float) $round->amount, 2),
+            ])
+            ->reverse()
+            ->values()
+            ->all();
+    }
+
     /** @return list<string> */
     public function employers(Company $company): array
     {
@@ -146,10 +175,10 @@ class WageLedgerService
     private function describe(WageEntry $entry): string
     {
         if ($entry->kind === WageEntry::OWED) {
-            return 'Owed for '.$entry->period_label.($entry->reference ? ' · '.$entry->reference : '');
+            return (filled($entry->period_label) ? 'Owed for '.$entry->period_label : 'Owed').($entry->reference ? ' · '.$entry->reference : '');
         }
         $parts = ['Paid'];
-        if ($entry->period_label !== $entry->entry_date->format('j M Y')) {
+        if (filled($entry->period_label) && $entry->period_label !== $entry->entry_date->format('j M Y')) {
             $parts[] = '('.$entry->period_label.')';
         }
         if ($entry->department) {

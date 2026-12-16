@@ -515,7 +515,7 @@ export function useNavigation() {
                     group: people,
                     children: [
                         { title: t('Pay Runs'), href: route('erp.hrm.payroll.runs.index') },
-                        { title: t('Wages Owed'), href: route('erp.hrm.wages.index') },
+                        { title: t('Salaries Owed'), href: route('erp.hrm.wages.index') },
                         ...(canUseErp('erp.hrm.payroll.manage') ? [{ title: t('Staff Pay'), href: route('erp.hrm.payroll.staff') }] : []),
                         ...(canUseErp('erp.hrm.payroll.manage') || canUseErp('erp.hrm.payroll.finance')
                             ? [{ title: t('Payroll Setup'), href: route('erp.hrm.payroll.setup') }]

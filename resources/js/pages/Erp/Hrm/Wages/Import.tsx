@@ -101,9 +101,9 @@ export default function WagesImport({ company, preview, accountCount, year }: Pr
         <main className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
             <header>
                 <Link href={route('erp.hrm.wages.index')} className="text-muted-foreground inline-flex items-center gap-1 text-sm hover:underline">
-                    <ArrowLeft className="size-4" /> Wages owed
+                    <ArrowLeft className="size-4" /> Salaries owed
                 </Link>
-                <h1 className="mt-2 text-2xl font-semibold">Import wages spreadsheets</h1>
+                <h1 className="mt-2 text-2xl font-semibold">Import salary spreadsheets</h1>
                 <p className="text-muted-foreground mt-1 text-sm">
                     {company.name}. First the amounts owed, then the payments. Nothing is saved until you check it and confirm.
                 </p>

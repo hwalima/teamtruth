@@ -14,13 +14,14 @@ import {
 import { ActionButton } from '@/components/erp/record-actions';
 import { useLiveSearch } from '@/hooks/use-live-search';
 import { Link } from '@inertiajs/react';
-import { FileText, Upload } from 'lucide-react';
-import { useState } from 'react';
+import { Building2, CalendarCheck, CheckCircle2, FileText, HandCoins, Upload, Users, Wallet, X } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 import { route } from 'ziggy-js';
 
 type View = 'people' | 'departments' | 'employers';
 type Status = 'owing' | 'settled' | 'all';
-type Filters = { view: View; status: Status; employer: string; department: string; search: string };
+type Sort = 'balance' | 'name' | 'paid' | 'recent';
+type Filters = { view: View; status: Status; employer: string; department: string; search: string; sort: Sort };
 type Person = {
     id: number;
     code: string | null;
@@ -33,6 +34,7 @@ type Person = {
     last_paid_on: string | null;
 };
 type Group = { name: string; people: number; owing: number; owed: number; paid: number; balance: number; last_paid_on: string | null };
+type Round = { date: string; people: number; amount: number };
 type Props = {
     company: { id: number; code: string; name: string; default_currency: string };
     filters: Filters;
@@ -41,25 +43,128 @@ type Props = {
     totals: { people: number; owing: number; owed: number; paid: number; balance: number };
     employers: string[];
     departments: string[];
+    employerCards: Group[];
+    departmentBars: Group[];
+    rounds: Round[];
     canManage: boolean;
 };
 
 const money = (amount: number) => amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const compact = (amount: number) => amount.toLocaleString(undefined, { notation: 'compact', maximumFractionDigits: 1 });
+const share = (part: number, whole: number) => (whole > 0 ? Math.min(100, Math.max(0, (part / whole) * 100)) : 0);
+const shortDate = (value: string) => new Date(`${value}T00:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+const initials = (name: string) =>
+    name
+        .split(/\s+/)
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((word) => word[0]?.toUpperCase())
+        .join('');
 const selectClass = 'border-input bg-background/70 min-h-10 rounded-xl border px-3 text-sm';
-const outlineButton =
-    'border-border/70 bg-background/40 hover:bg-primary/10 inline-flex min-h-10 items-center gap-2 rounded-xl border px-4 text-sm font-medium transition-colors';
+const card = 'bg-card/70 rounded-2xl border p-5';
 
-export default function WagesIndex({ company, filters, people, groups, totals, employers, departments, canManage }: Props) {
+/** A paid-versus-owed meter: the filled part is what has been paid. */
+function PaidMeter({ paid, owed, className = 'h-2' }: { paid: number; owed: number; className?: string }) {
+    const percent = share(paid, owed);
+    return (
+        <div
+            className={`bg-primary/15 overflow-hidden rounded-full ${className}`}
+            role="meter"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(percent)}
+            aria-label={`${Math.round(percent)}% paid`}
+            title={`${money(paid)} paid of ${money(owed)} (${Math.round(percent)}%)`}
+        >
+            <div className="bg-primary h-full rounded-full transition-[width] duration-500" style={{ width: `${percent}%` }} />
+        </div>
+    );
+}
+
+function Tile({ icon, label, value, hint }: { icon: ReactNode; label: string; value: ReactNode; hint?: ReactNode }) {
+    return (
+        <div className={`${card} flex items-start gap-3`}>
+            <div className="bg-primary/10 text-primary rounded-xl p-2.5">{icon}</div>
+            <div className="min-w-0">
+                <p className="text-muted-foreground text-xs tracking-wide uppercase">{label}</p>
+                <p className="mt-0.5 truncate text-xl font-semibold tabular-nums">{value}</p>
+                {hint && <p className="text-muted-foreground truncate text-xs">{hint}</p>}
+            </div>
+        </div>
+    );
+}
+
+/** Paid per payment date, as columns; hovering a column shows its amount and people. */
+function RoundsChart({ rounds, currency }: { rounds: Round[]; currency: string }) {
+    const [hover, setHover] = useState<number | null>(null);
+    const max = Math.max(...rounds.map((round) => round.amount), 1);
+    const active = hover ?? rounds.length - 1;
+    return (
+        <div className={`${card} h-full`}>
+            <div className="flex items-baseline justify-between gap-3">
+                <h2 className="font-semibold">Payment rounds</h2>
+                <p className="text-muted-foreground text-xs">Latest {rounds.length}</p>
+            </div>
+            {rounds.length === 0 ? (
+                <p className="text-muted-foreground py-10 text-center text-sm">No payments yet.</p>
+            ) : (
+                <>
+                    <p className="mt-3 text-sm" aria-live="polite">
+                        <span className="font-semibold tabular-nums">
+                            {currency} {money(rounds[active].amount)}
+                        </span>{' '}
+                        <span className="text-muted-foreground">
+                            to {rounds[active].people} {rounds[active].people === 1 ? 'person' : 'people'} on {readableDate(rounds[active].date)}
+                        </span>
+                    </p>
+                    <div className="mt-4 flex h-40 items-end gap-2" onMouseLeave={() => setHover(null)}>
+                        {rounds.map((round, index) => (
+                            <button
+                                key={round.date}
+                                type="button"
+                                onMouseEnter={() => setHover(index)}
+                                onFocus={() => setHover(index)}
+                                className="group flex h-full flex-1 flex-col items-center justify-end gap-1.5 focus:outline-none"
+                                aria-label={`${readableDate(round.date)}: ${money(round.amount)} to ${round.people} people`}
+                            >
+                                <div
+                                    className={`w-full max-w-10 rounded-t-[4px] transition-colors ${index === active ? 'bg-primary' : 'bg-primary/35 group-hover:bg-primary/60'}`}
+                                    style={{ height: `${Math.max(3, (round.amount / max) * 100)}%` }}
+                                />
+                                <span className="text-muted-foreground text-[10px] whitespace-nowrap">{shortDate(round.date)}</span>
+                            </button>
+                        ))}
+                    </div>
+                </>
+            )}
+        </div>
+    );
+}
+
+export default function SalariesIndex({
+    company,
+    filters,
+    people,
+    groups,
+    totals,
+    employers,
+    departments,
+    employerCards,
+    departmentBars,
+    rounds,
+    canManage,
+}: Props) {
     const [search, setSearch] = useState(filters.search);
-    const go = (changes: Partial<Filters> & { page?: number }) =>
+    const go = (changes: Partial<Filters> & { page?: number }) => {
+        const next = { ...filters, search, ...changes };
         visitList(route('erp.hrm.wages.index'), {
-            ...filters,
-            search,
-            page: undefined,
-            ...changes,
-            view: (changes.view ?? filters.view) === 'people' ? '' : (changes.view ?? filters.view),
-            status: (changes.status ?? filters.status) === 'owing' ? '' : (changes.status ?? filters.status),
+            ...next,
+            page: changes.page,
+            view: next.view === 'people' ? '' : next.view,
+            status: next.status === 'owing' ? '' : next.status,
+            sort: next.sort === 'balance' ? '' : next.sort,
         });
+    };
     useLiveSearch(search, () => go({ search }));
 
     const query = cleanQuery({
@@ -68,51 +173,81 @@ export default function WagesIndex({ company, filters, people, groups, totals, e
         employer: filters.employer,
         department: filters.department,
         search: filters.search,
+        sort: filters.sort === 'balance' ? '' : filters.sort,
     });
     const groupKey = filters.view === 'departments' ? 'department' : 'employer';
+    const paidPercent = share(totals.paid, totals.owed);
+    const lastRound = rounds.length > 0 ? rounds[rounds.length - 1] : null;
+    const filtered = filters.employer !== '' || filters.department !== '' || filters.search !== '';
+    const maxDepartment = Math.max(...departmentBars.map((group) => group.owed), 1);
+    const nothingYet = totals.people === 0 && !filtered;
 
     return (
         <main className="mx-auto max-w-7xl space-y-6 p-4 sm:p-6">
-            <header className="flex flex-wrap items-end justify-between gap-4">
-                <div>
-                    <p className="text-muted-foreground text-sm">Human Resources · {company.name}</p>
-                    <h1 className="text-2xl font-semibold">Wages owed</h1>
-                    <p className="text-muted-foreground mt-1 text-sm">What each person was due, less what has been paid to them as money came in.</p>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                    <ExportButtons href={(format) => route('erp.hrm.wages.export', { format, ...query })} />
-                    {canManage && (
-                        <Link href={route('erp.hrm.wages.import')} className={outlineButton}>
-                            <Upload className="size-4" /> Import spreadsheets
-                        </Link>
-                    )}
-                </div>
-            </header>
-
-            <section className="grid gap-3 sm:grid-cols-4">
-                {[
-                    { label: 'Owed in all', value: money(totals.owed), hint: `${totals.people} people` },
-                    {
-                        label: 'Paid so far',
-                        value: money(totals.paid),
-                        hint: totals.owed > 0 ? `${Math.round((totals.paid / totals.owed) * 100)}% of what was owed` : '',
-                    },
-                    { label: 'Still owed', value: money(totals.balance), hint: `to ${totals.owing} people`, strong: true },
-                    { label: 'Paid in full', value: String(totals.people - totals.owing), hint: 'people' },
-                ].map((card) => (
-                    <div key={card.label} className={`bg-card/70 rounded-xl border p-4 ${card.strong ? 'border-primary/40' : ''}`}>
-                        <p className="text-muted-foreground text-xs tracking-wide uppercase">{card.label}</p>
-                        <p className="mt-1 text-2xl font-semibold tabular-nums">
-                            {card.label === 'Paid in full' ? '' : `${company.default_currency} `}
-                            {card.value}
+            {/* Headline: what is still owed, and how far along the paying is. */}
+            <section className="from-primary/15 via-card to-card relative overflow-hidden rounded-3xl border bg-gradient-to-br p-6 sm:p-8">
+                <div className="bg-primary/10 pointer-events-none absolute -top-24 -right-24 size-72 rounded-full blur-3xl" />
+                <div className="relative flex flex-wrap items-start justify-between gap-6">
+                    <div className="min-w-0 flex-1">
+                        <p className="text-muted-foreground text-sm">Human Resources · {company.name}</p>
+                        <h1 className="mt-1 text-3xl font-bold tracking-tight">Salaries owed</h1>
+                        <p className="text-muted-foreground mt-1 max-w-xl text-sm">
+                            What each person was due, less what has been paid to them as money came in.
                         </p>
-                        <p className="text-muted-foreground text-xs">{card.hint}</p>
                     </div>
-                ))}
+                    <div className="flex flex-wrap gap-2">
+                        <ExportButtons href={(format) => route('erp.hrm.wages.export', { format, ...query })} />
+                        {canManage && (
+                            <Link
+                                href={route('erp.hrm.wages.import')}
+                                className="bg-primary text-primary-foreground inline-flex min-h-10 items-center gap-2 rounded-xl px-4 text-sm font-semibold shadow-sm"
+                            >
+                                <Upload className="size-4" /> Import spreadsheets
+                            </Link>
+                        )}
+                    </div>
+                </div>
+
+                {!nothingYet && (
+                    <div className="relative mt-8 grid gap-6 lg:grid-cols-[1fr_auto] lg:items-end">
+                        <div>
+                            <p className="text-muted-foreground text-xs font-medium tracking-widest uppercase">
+                                Still owed{filtered ? ' · filtered' : ''}
+                            </p>
+                            <p className="mt-1 text-4xl font-bold tracking-tight tabular-nums sm:text-5xl">
+                                <span className="text-muted-foreground mr-2 text-2xl font-semibold">{company.default_currency}</span>
+                                {money(totals.balance)}
+                            </p>
+                            <div className="mt-4 max-w-2xl">
+                                <PaidMeter paid={totals.paid} owed={totals.owed} className="h-3" />
+                                <div className="text-muted-foreground mt-2 flex flex-wrap justify-between gap-2 text-xs">
+                                    <span>
+                                        <span className="bg-primary mr-1.5 inline-block size-2 rounded-full" />
+                                        Paid {money(totals.paid)} · {Math.round(paidPercent)}%
+                                    </span>
+                                    <span>
+                                        <span className="bg-primary/20 mr-1.5 inline-block size-2 rounded-full" />
+                                        Owed in all {money(totals.owed)}
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+                        {lastRound && (
+                            <div className="bg-background/60 rounded-2xl border px-5 py-4 backdrop-blur">
+                                <p className="text-muted-foreground text-xs tracking-wide uppercase">Last payment round</p>
+                                <p className="mt-1 text-lg font-semibold">{readableDate(lastRound.date)}</p>
+                                <p className="text-muted-foreground text-sm tabular-nums">
+                                    {money(lastRound.amount)} to {lastRound.people} {lastRound.people === 1 ? 'person' : 'people'}
+                                </p>
+                            </div>
+                        )}
+                    </div>
+                )}
             </section>
 
-            {totals.people === 0 ? (
-                <section className="text-muted-foreground rounded-xl border border-dashed px-4 py-12 text-center text-sm">
+            {nothingYet ? (
+                <section className="text-muted-foreground rounded-2xl border border-dashed px-4 py-16 text-center text-sm">
+                    <Wallet className="text-primary mx-auto mb-3 size-10" />
                     Nothing here yet.{' '}
                     {canManage ? (
                         <Link href={route('erp.hrm.wages.import')} className="text-primary underline">
@@ -124,174 +259,313 @@ export default function WagesIndex({ company, filters, people, groups, totals, e
                 </section>
             ) : (
                 <>
-                    <section className="flex flex-wrap items-center justify-between gap-3">
-                        <StatusTabs<View>
-                            tabs={[
-                                { key: 'people', label: 'People' },
-                                { key: 'departments', label: 'Departments' },
-                                { key: 'employers', label: 'Employers' },
-                            ]}
-                            active={filters.view}
-                            onChange={(view) => go({ view })}
+                    <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                        <Tile
+                            icon={<HandCoins className="size-5" />}
+                            label="Owed in all"
+                            value={money(totals.owed)}
+                            hint={`${totals.people} people`}
                         />
-                        <div className="flex flex-wrap items-center gap-2">
-                            <select
-                                aria-label="Employer"
-                                value={filters.employer}
-                                onChange={(e) => go({ employer: e.target.value })}
-                                className={selectClass}
-                            >
-                                <option value="">All employers</option>
-                                {employers.map((name) => (
-                                    <option key={name}>{name}</option>
-                                ))}
-                            </select>
-                            <select
-                                aria-label="Department"
-                                value={filters.department}
-                                onChange={(e) => go({ department: e.target.value })}
-                                className={selectClass}
-                            >
-                                <option value="">All departments</option>
-                                {departments.map((name) => (
-                                    <option key={name}>{name}</option>
-                                ))}
-                            </select>
-                            <SearchBox
-                                value={search}
-                                onChange={setSearch}
-                                onSubmit={() => go({ search })}
-                                placeholder="Name or ID"
-                                label="Search people"
-                            />
+                        <Tile
+                            icon={<Wallet className="size-5" />}
+                            label="Paid so far"
+                            value={money(totals.paid)}
+                            hint={`${Math.round(paidPercent)}% of what was owed`}
+                        />
+                        <Tile
+                            icon={<Users className="size-5" />}
+                            label="People still owed"
+                            value={totals.owing}
+                            hint={`on average ${money(totals.owing > 0 ? totals.balance / totals.owing : 0)} each`}
+                        />
+                        <Tile
+                            icon={<CheckCircle2 className="size-5" />}
+                            label="Paid in full"
+                            value={totals.people - totals.owing}
+                            hint={`${Math.round(share(totals.people - totals.owing, totals.people))}% of people`}
+                        />
+                    </section>
+
+                    <section className="grid gap-4 lg:grid-cols-5">
+                        <div className="lg:col-span-3">
+                            <RoundsChart rounds={rounds} currency={company.default_currency} />
+                        </div>
+                        <div className={`${card} lg:col-span-2`}>
+                            <h2 className="font-semibold">By employer</h2>
+                            <p className="text-muted-foreground text-xs">Click one to show only its people.</p>
+                            <div className="mt-3 space-y-3">
+                                {employerCards.map((employer) => {
+                                    const selected = filters.employer === employer.name;
+                                    return (
+                                        <button
+                                            key={employer.name}
+                                            type="button"
+                                            aria-pressed={selected}
+                                            onClick={() => go({ employer: selected ? '' : employer.name })}
+                                            className={`w-full rounded-xl border p-3 text-left transition-colors ${selected ? 'border-primary bg-primary/5' : 'hover:bg-muted/40'}`}
+                                        >
+                                            <div className="flex items-center justify-between gap-3">
+                                                <span className="flex min-w-0 items-center gap-2 font-medium">
+                                                    <Building2 className="text-muted-foreground size-4 shrink-0" />
+                                                    <span className="truncate">{employer.name}</span>
+                                                </span>
+                                                <span className="font-semibold tabular-nums">{money(employer.balance)}</span>
+                                            </div>
+                                            <PaidMeter paid={employer.paid} owed={employer.owed} className="mt-2 h-1.5" />
+                                            <p className="text-muted-foreground mt-1.5 text-xs">
+                                                {employer.owing} of {employer.people} people still owed ·{' '}
+                                                {Math.round(share(employer.paid, employer.owed))}% paid
+                                            </p>
+                                        </button>
+                                    );
+                                })}
+                            </div>
                         </div>
                     </section>
 
-                    {people && (
-                        <>
-                            <StatusTabs<Status>
-                                tabs={[
-                                    { key: 'owing', label: 'Still owed' },
-                                    { key: 'settled', label: 'Paid in full' },
-                                    { key: 'all', label: 'Everyone' },
-                                ]}
-                                active={filters.status}
-                                onChange={(status) => go({ status })}
-                            />
-                            <ListTable empty={people.data.length === 0} emptyMessage="Nobody matches these filters.">
-                                <table className="w-full min-w-[860px] text-sm">
-                                    <thead className={theadClass}>
-                                        <tr>
-                                            <th className={thClass}>Person</th>
-                                            <th className={thClass}>Department</th>
-                                            <th className={`${thClass} text-right`}>Owed</th>
-                                            <th className={`${thClass} text-right`}>Paid</th>
-                                            <th className={`${thClass} text-right`}>Still owed</th>
-                                            <th className={thClass}>Last paid</th>
-                                            <th className={`${thClass} text-right`}>Statement</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody className="divide-y">
-                                        {people.data.map((person) => (
-                                            <tr key={person.id}>
-                                                <td className="px-4 py-3">
-                                                    <Link
-                                                        href={route('erp.hrm.wages.statement', { account: person.id })}
-                                                        className="font-medium hover:underline"
-                                                    >
-                                                        {person.name}
-                                                    </Link>
-                                                    <div className="text-muted-foreground text-xs">
-                                                        {[person.code, person.employer].filter(Boolean).join(' · ')}
-                                                    </div>
-                                                </td>
-                                                <td className="text-muted-foreground px-4 py-3">{person.department ?? '—'}</td>
-                                                <td className="px-4 py-3 text-right tabular-nums">{money(person.owed)}</td>
-                                                <td className="px-4 py-3 text-right tabular-nums">{money(person.paid)}</td>
-                                                <td
-                                                    className={`px-4 py-3 text-right font-semibold tabular-nums ${person.balance < 0 ? 'text-amber-600' : ''}`}
-                                                    title={person.balance < 0 ? 'Paid more than was owed' : undefined}
-                                                >
-                                                    {money(person.balance)}
-                                                </td>
-                                                <td className="text-muted-foreground px-4 py-3 whitespace-nowrap">
-                                                    {readableDate(person.last_paid_on)}
-                                                </td>
-                                                <td className="px-4 py-3">
-                                                    <div className="flex justify-end gap-1.5">
-                                                        <ActionButton
-                                                            icon={FileText}
-                                                            label="Statement"
-                                                            tone="view"
-                                                            href={route('erp.hrm.wages.statement', { account: person.id })}
-                                                        />
-                                                    </div>
-                                                </td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            </ListTable>
-                            <ListPager page={people} onPage={(page) => go({ page })} />
-                        </>
+                    {departmentBars.length > 0 && (
+                        <section className={card}>
+                            <div className="flex flex-wrap items-baseline justify-between gap-3">
+                                <div>
+                                    <h2 className="font-semibold">By department</h2>
+                                    <p className="text-muted-foreground text-xs">
+                                        Bar length is what was owed; click a department for its statement.
+                                    </p>
+                                </div>
+                                <div className="text-muted-foreground flex gap-4 text-xs">
+                                    <span>
+                                        <span className="bg-primary mr-1.5 inline-block size-2 rounded-full" />
+                                        Paid
+                                    </span>
+                                    <span>
+                                        <span className="bg-primary/20 mr-1.5 inline-block size-2 rounded-full" />
+                                        Still owed
+                                    </span>
+                                </div>
+                            </div>
+                            <div className="mt-4 space-y-2.5">
+                                {departmentBars.map((department) => (
+                                    <Link
+                                        key={department.name}
+                                        href={route('erp.hrm.wages.statement', { department: department.name })}
+                                        className="group grid grid-cols-[minmax(6rem,11rem)_1fr_7rem] items-center gap-3 text-sm"
+                                        title={`${department.name}: ${money(department.paid)} paid, ${money(department.balance)} still owed`}
+                                    >
+                                        <span className="truncate group-hover:underline">{department.name}</span>
+                                        <span className="block h-5" style={{ width: `${Math.max(2, (department.owed / maxDepartment) * 100)}%` }}>
+                                            <span className="bg-primary/20 group-hover:bg-primary/30 flex h-full overflow-hidden rounded-[4px] transition-colors">
+                                                <span
+                                                    className="bg-primary border-card h-full border-r-2"
+                                                    style={{ width: `${share(department.paid, department.owed)}%` }}
+                                                />
+                                            </span>
+                                        </span>
+                                        <span className="text-right font-medium tabular-nums">{money(department.balance)}</span>
+                                    </Link>
+                                ))}
+                            </div>
+                        </section>
                     )}
 
-                    {groups && (
-                        <ListTable empty={groups.length === 0} emptyMessage="Nothing matches these filters.">
-                            <table className="w-full min-w-[760px] text-sm">
-                                <thead className={theadClass}>
-                                    <tr>
-                                        <th className={thClass}>{filters.view === 'departments' ? 'Department' : 'Employer'}</th>
-                                        <th className={`${thClass} text-right`}>People</th>
-                                        <th className={`${thClass} text-right`}>Owed</th>
-                                        <th className={`${thClass} text-right`}>Paid</th>
-                                        <th className={`${thClass} text-right`}>Still owed</th>
-                                        <th className={thClass}>Last paid</th>
-                                        <th className={`${thClass} text-right`}>Statement</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y">
-                                    {groups.map((group) => {
-                                        const href = route('erp.hrm.wages.statement', { [groupKey]: group.name });
-                                        return (
-                                            <tr key={group.name}>
-                                                <td className="px-4 py-3">
-                                                    <Link href={href} className="font-medium hover:underline">
-                                                        {group.name}
-                                                    </Link>
-                                                </td>
-                                                <td className="px-4 py-3 text-right tabular-nums">
-                                                    {group.people}
-                                                    <div className="text-muted-foreground text-xs">{group.owing} still owed</div>
-                                                </td>
-                                                <td className="px-4 py-3 text-right tabular-nums">{money(group.owed)}</td>
-                                                <td className="px-4 py-3 text-right tabular-nums">{money(group.paid)}</td>
-                                                <td className="px-4 py-3 text-right font-semibold tabular-nums">{money(group.balance)}</td>
-                                                <td className="text-muted-foreground px-4 py-3 whitespace-nowrap">
-                                                    {readableDate(group.last_paid_on)}
-                                                </td>
-                                                <td className="px-4 py-3">
-                                                    <div className="flex justify-end">
-                                                        <ActionButton icon={FileText} label="Statement" tone="view" href={href} />
-                                                    </div>
-                                                </td>
+                    <section className="space-y-4">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                            <StatusTabs<View>
+                                tabs={[
+                                    { key: 'people', label: 'People' },
+                                    { key: 'departments', label: 'Departments' },
+                                    { key: 'employers', label: 'Employers' },
+                                ]}
+                                active={filters.view}
+                                onChange={(view) => go({ view })}
+                            />
+                            <div className="flex flex-wrap items-center gap-2">
+                                <select
+                                    aria-label="Employer"
+                                    value={filters.employer}
+                                    onChange={(e) => go({ employer: e.target.value })}
+                                    className={selectClass}
+                                >
+                                    <option value="">All employers</option>
+                                    {employers.map((name) => (
+                                        <option key={name}>{name}</option>
+                                    ))}
+                                </select>
+                                <select
+                                    aria-label="Department"
+                                    value={filters.department}
+                                    onChange={(e) => go({ department: e.target.value })}
+                                    className={selectClass}
+                                >
+                                    <option value="">All departments</option>
+                                    {departments.map((name) => (
+                                        <option key={name}>{name}</option>
+                                    ))}
+                                </select>
+                                {filters.view === 'people' && (
+                                    <select
+                                        aria-label="Sort"
+                                        value={filters.sort}
+                                        onChange={(e) => go({ sort: e.target.value as Sort })}
+                                        className={selectClass}
+                                    >
+                                        <option value="balance">Most owed first</option>
+                                        <option value="paid">Most paid first</option>
+                                        <option value="recent">Paid most recently</option>
+                                        <option value="name">Name A–Z</option>
+                                    </select>
+                                )}
+                                <SearchBox
+                                    value={search}
+                                    onChange={setSearch}
+                                    onSubmit={() => go({ search })}
+                                    placeholder="Name or ID"
+                                    label="Search people"
+                                />
+                                {filtered && (
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setSearch('');
+                                            go({ employer: '', department: '', search: '' });
+                                        }}
+                                        className="text-muted-foreground hover:text-foreground inline-flex min-h-10 items-center gap-1 px-2 text-sm"
+                                    >
+                                        <X className="size-4" /> Clear filters
+                                    </button>
+                                )}
+                            </div>
+                        </div>
+
+                        {people && (
+                            <>
+                                <StatusTabs<Status>
+                                    tabs={[
+                                        { key: 'owing', label: 'Still owed' },
+                                        { key: 'settled', label: 'Paid in full' },
+                                        { key: 'all', label: 'Everyone' },
+                                    ]}
+                                    active={filters.status}
+                                    onChange={(status) => go({ status })}
+                                />
+                                <ListTable empty={people.data.length === 0} emptyMessage="Nobody matches these filters.">
+                                    <table className="w-full min-w-[920px] text-sm">
+                                        <thead className={theadClass}>
+                                            <tr>
+                                                <th className={thClass}>Person</th>
+                                                <th className={thClass}>Department</th>
+                                                <th className={`${thClass} w-48`}>Paid so far</th>
+                                                <th className={`${thClass} text-right`}>Owed</th>
+                                                <th className={`${thClass} text-right`}>Still owed</th>
+                                                <th className={thClass}>Last paid</th>
+                                                <th className={`${thClass} text-right`}>Statement</th>
                                             </tr>
-                                        );
-                                    })}
-                                </tbody>
-                                <tfoot className="border-t font-semibold">
-                                    <tr>
-                                        <td className="px-4 py-3">Total</td>
-                                        <td className="px-4 py-3 text-right tabular-nums">{groups.reduce((sum, g) => sum + g.people, 0)}</td>
-                                        <td className="px-4 py-3 text-right tabular-nums">{money(groups.reduce((sum, g) => sum + g.owed, 0))}</td>
-                                        <td className="px-4 py-3 text-right tabular-nums">{money(groups.reduce((sum, g) => sum + g.paid, 0))}</td>
-                                        <td className="px-4 py-3 text-right tabular-nums">{money(groups.reduce((sum, g) => sum + g.balance, 0))}</td>
-                                        <td colSpan={2} />
-                                    </tr>
-                                </tfoot>
-                            </table>
-                        </ListTable>
-                    )}
+                                        </thead>
+                                        <tbody className="divide-y">
+                                            {people.data.map((person) => {
+                                                const href = route('erp.hrm.wages.statement', { account: person.id });
+                                                return (
+                                                    <tr key={person.id} className="hover:bg-muted/30 transition-colors">
+                                                        <td className="px-4 py-3">
+                                                            <Link href={href} className="flex items-center gap-3">
+                                                                <span className="bg-primary/10 text-primary grid size-9 shrink-0 place-items-center rounded-full text-xs font-semibold">
+                                                                    {initials(person.name)}
+                                                                </span>
+                                                                <span className="min-w-0">
+                                                                    <span className="block truncate font-medium hover:underline">{person.name}</span>
+                                                                    <span className="text-muted-foreground block truncate text-xs">
+                                                                        {[person.code, person.employer].filter(Boolean).join(' · ')}
+                                                                    </span>
+                                                                </span>
+                                                            </Link>
+                                                        </td>
+                                                        <td className="text-muted-foreground px-4 py-3">{person.department ?? '—'}</td>
+                                                        <td className="px-4 py-3">
+                                                            <PaidMeter paid={person.paid} owed={person.owed} />
+                                                            <span className="text-muted-foreground mt-1 block text-xs tabular-nums">
+                                                                {money(person.paid)} · {Math.round(share(person.paid, person.owed))}%
+                                                            </span>
+                                                        </td>
+                                                        <td className="px-4 py-3 text-right tabular-nums">{money(person.owed)}</td>
+                                                        <td className="px-4 py-3 text-right">
+                                                            {person.balance > 0.004 ? (
+                                                                <span className="font-semibold tabular-nums">{money(person.balance)}</span>
+                                                            ) : person.balance < -0.004 ? (
+                                                                <span
+                                                                    className="font-semibold text-amber-600 tabular-nums"
+                                                                    title="Paid more than was owed"
+                                                                >
+                                                                    {money(person.balance)}
+                                                                </span>
+                                                            ) : (
+                                                                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                                                                    <CheckCircle2 className="size-3.5" /> Paid in full
+                                                                </span>
+                                                            )}
+                                                        </td>
+                                                        <td className="text-muted-foreground px-4 py-3 whitespace-nowrap">
+                                                            {person.last_paid_on ? (
+                                                                <span className="inline-flex items-center gap-1.5">
+                                                                    <CalendarCheck className="size-3.5" />
+                                                                    {readableDate(person.last_paid_on)}
+                                                                </span>
+                                                            ) : (
+                                                                'Not yet'
+                                                            )}
+                                                        </td>
+                                                        <td className="px-4 py-3">
+                                                            <div className="flex justify-end">
+                                                                <ActionButton icon={FileText} label="Statement" tone="view" href={href} />
+                                                            </div>
+                                                        </td>
+                                                    </tr>
+                                                );
+                                            })}
+                                        </tbody>
+                                    </table>
+                                </ListTable>
+                                <ListPager page={people} onPage={(page) => go({ page })} />
+                            </>
+                        )}
+
+                        {groups && (
+                            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                                {groups.length === 0 && (
+                                    <p className="text-muted-foreground col-span-full rounded-2xl border border-dashed py-10 text-center text-sm">
+                                        Nothing matches these filters.
+                                    </p>
+                                )}
+                                {groups.map((group) => (
+                                    <Link
+                                        key={group.name}
+                                        href={route('erp.hrm.wages.statement', { [groupKey]: group.name })}
+                                        className={`${card} group hover:border-primary/50 transition-colors`}
+                                    >
+                                        <div className="flex items-start justify-between gap-3">
+                                            <div className="min-w-0">
+                                                <p className="truncate font-semibold group-hover:underline">{group.name}</p>
+                                                <p className="text-muted-foreground text-xs">
+                                                    {group.people} people · {group.owing} still owed
+                                                </p>
+                                            </div>
+                                            <FileText className="text-muted-foreground size-4 shrink-0" />
+                                        </div>
+                                        <p className="mt-4 text-2xl font-bold tabular-nums">
+                                            <span className="text-muted-foreground mr-1 text-sm font-medium">{company.default_currency}</span>
+                                            {money(group.balance)}
+                                        </p>
+                                        <p className="text-muted-foreground text-xs">still owed</p>
+                                        <PaidMeter paid={group.paid} owed={group.owed} className="mt-3 h-2" />
+                                        <div className="text-muted-foreground mt-2 flex justify-between gap-2 text-xs tabular-nums">
+                                            <span>
+                                                Paid {compact(group.paid)} of {compact(group.owed)}
+                                            </span>
+                                            <span>Last paid {readableDate(group.last_paid_on)}</span>
+                                        </div>
+                                    </Link>
+                                ))}
+                            </div>
+                        )}
+                    </section>
                 </>
             )}
         </main>
