@@ -3,6 +3,8 @@
 namespace App\Modules\Hrm\Models;
 
 use App\Models\User;
+use App\Modules\Accounting\Models\AccountingAccount;
+use App\Modules\Accounting\Models\JournalEntry;
 use App\Modules\Core\Models\Concerns\BelongsToCompany;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -26,12 +28,36 @@ class WageEntry extends Model
 
     public const SOURCE_MANUAL = 'manual';
 
+    /** Net pay from an approved pay run, one line per payslip. */
+    public const SOURCE_PAYROLL = 'payroll';
+
     protected $table = 'hrm_wage_entries';
 
     protected $fillable = [
         'company_id', 'wage_account_id', 'kind', 'entry_date', 'period_label', 'amount',
         'department', 'source', 'reference', 'notes', 'created_by',
+        'payslip_id', 'paid_from_account_id', 'journal_entry_id',
     ];
+
+    public function fromSpreadsheet(): bool
+    {
+        return in_array($this->source, [self::SOURCE_OWED_IMPORT, self::SOURCE_PAID_IMPORT], true);
+    }
+
+    public function paidFrom(): BelongsTo
+    {
+        return $this->belongsTo(AccountingAccount::class, 'paid_from_account_id');
+    }
+
+    public function journalEntry(): BelongsTo
+    {
+        return $this->belongsTo(JournalEntry::class, 'journal_entry_id');
+    }
+
+    public function payslip(): BelongsTo
+    {
+        return $this->belongsTo(Payslip::class);
+    }
 
     protected function casts(): array
     {

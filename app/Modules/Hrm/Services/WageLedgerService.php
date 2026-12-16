@@ -114,6 +114,7 @@ class WageLedgerService
     public function statement(Company $company, Collection $accountIds, bool $perPerson): array
     {
         $entries = WageEntry::query()
+            ->when($perPerson, fn ($q) => $q->with(['paidFrom:id,code,name', 'journalEntry:id,document_number']))
             ->where('company_id', $company->id)
             ->whereIn('wage_account_id', $accountIds)
             ->orderBy('entry_date')
@@ -138,6 +139,9 @@ class WageLedgerService
                     'reference' => $entry->reference,
                     'notes' => $entry->notes,
                     'source' => $entry->source,
+                    'paid_from_account_id' => $entry->paid_from_account_id,
+                    'paid_from' => $entry->paidFrom ? trim($entry->paidFrom->code.' '.$entry->paidFrom->name) : null,
+                    'journal' => $entry->journalEntry?->document_number,
                 ],
             ])
             : $entries->groupBy(fn (WageEntry $entry) => implode('|', [$entry->entry_date->toDateString(), $entry->kind, $entry->period_label, $entry->department]))

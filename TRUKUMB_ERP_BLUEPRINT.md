@@ -518,7 +518,7 @@ For each subsidiary, collect before go-live:
 
 ## 14. Progress Tracker
 
-_Last reviewed: 16 December 2026. 505 automated tests pass._
+_Last reviewed: 16 December 2026. 507 automated tests pass._
 
 Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not started
 
@@ -607,6 +607,7 @@ Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not 
   - [x] Terminated list on Salaries owed: terminated staff still owed are paid from their own list (16 Dec 2026)
   - [x] Salaries owed: select one, many or all people to terminate or move back; edit or remove any statement line (16 Dec 2026)
   - [x] Salaries owed: a deleted employee record is restored when the register person is re-added (16 Dec 2026)
+  - [x] Salaries owed: approved pay runs add net pay; payments post to the books from a cash or bank account (16 Dec 2026)
   - [x] Sales: leads, opportunities, quotations with approval, sales orders, delivery from stock, invoice from what was delivered
     - [x] Quotations: list with search and status tabs, multi-line quotation form with live totals, quotation page, branded PDF, email to the customer
     - [x] Quotation actions: edit a draft, duplicate, cancel (withdraws a pending approval), delete (only quotations with no approval or order history), with buttons on the list and the quotation page
@@ -713,6 +714,8 @@ Found while reviewing the code on 22 November 2026, most valuable first.
 ---
 
 ## 18. Change log
+
+- **16 Dec 2026 — Salaries owed joined to payroll and the books.** When a pay run is approved, each payslip's net pay goes onto Salaries owed as an owed line (source `payroll`, reference = run number, dated the period end, "Nov 2026" style period). It runs once per payslip (`hrm_wage_entries.payslip_id`, unique), makes a register line for employees who have none (surname first, code = employee number) and skips runs not in the company currency. Payments on a person's statement can be posted to the books: Finance picks the cash or bank account it came from and the app posts Dr Net salaries payable, Cr that account through the bank journal (`paid_from_account_id`, `journal_entry_id`). Correcting the amount, date or account of a posted payment reverses the old entry and posts the new one; removing it posts a reversing entry. Posted lines show "In the books · journal no." and payroll lines "From payroll". `WagePayrollService`; migration `2026_12_16_000004`. 2 new tests.
 
 - **16 Dec 2026 — Payroll works in the company's currency.** The tax table and rate forms on Payroll setup, and the new pay run form, offer the company's default currency first (and preselected), plus only other currencies already on active contracts or earlier pay runs, instead of every currency in the system. Test extended.
 

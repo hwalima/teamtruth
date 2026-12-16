@@ -22,7 +22,10 @@ use App\Modules\Hrm\Models\PayrollSetting;
 use App\Modules\Hrm\Models\PayRun;
 use App\Modules\Hrm\Models\Payslip;
 use App\Modules\Hrm\Models\StatutoryRate;
+use App\Modules\Hrm\Models\WageAccount;
+use App\Modules\Hrm\Models\WageEntry;
 use App\Modules\Hrm\Models\WorkSchedule;
+use App\Modules\Hrm\Services\WagePayrollService;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -288,4 +291,99 @@ test('with no contracts yet, setup works in the company currency only', function
         ->assertInertia(fn (Assert $page) => $page->where('missing', fn ($missing) => collect($missing)->keys()->all() === [$this->company->default_currency ?: 'USD'])
             // The rate and tax table forms offer only that currency, so it is the one picked.
             ->where('currencies', [$this->company->default_currency ?: 'USD']));
+});
+
+test('an approved pay run is owed on Salaries owed, and payments from a bank account post to the books', function () {
+    prRates($this);
+    prActing($this, $this->owner)->post(route('erp.hrm.payroll.runs.store'), ['period' => '2026-11', 'currency_code' => 'USD']);
+    $run = PayRun::query()->firstOrFail();
+    $workflow = ApprovalWorkflow::create(['name' => 'Pay runs', 'approvable_type' => PayRun::class, 'is_active' => true]);
+    ApprovalWorkflowStep::create(['workflow_id' => $workflow->id, 'step_order' => 1, 'name' => 'CEO', 'approver_type' => 'user',
+        'approver_id' => (string) $this->director->id, 'require_all' => false]);
+    $this->post(route('erp.hrm.payroll.runs.submit', $run))->assertSessionHasNoErrors();
+    expect(WageEntry::query()->count())->toBe(0);
+    app(ApprovalWorkflowService::class)->act($run->fresh()->approvalRequests()->firstOrFail(), $this->director, ApprovalActionType::Approve);
+
+    // Each payslip's net pay is now owed, on that person's line (made for them).
+    $run->refresh();
+    $slips = $run->payslips()->where('net', '>', 0)->get();
+    $owed = WageEntry::query()->where('source', 'payroll')->get();
+    $fay = WageAccount::query()->where('employee_id', $this->fay->id)->firstOrFail();
+    expect($owed)->toHaveCount($slips->count())
+        ->and(round((float) $owed->sum('amount'), 2))->toBe(round((float) $slips->sum('net'), 2))
+        ->and($fay->code)->toBe('P1')
+        ->and($fay->entries()->first()->only(['kind', 'period_label', 'reference']))->toBe(['kind' => 'owed', 'period_label' => 'Nov 2026', 'reference' => $run->number])
+        ->and((float) $fay->entries()->first()->amount)->toBe(789.59)
+        ->and($fay->entries()->first()->entry_date->toDateString())->toBe('2026-11-30');
+
+    // Approving again never counts it twice.
+    app(WagePayrollService::class)->addPayRun($run);
+    expect(WageEntry::query()->where('source', 'payroll')->count())->toBe($slips->count());
+
+    // The books: Net salaries payable, a bank account, an open period.
+    $payable = AccountingAccount::create(['code' => '2240', 'name' => 'Net salaries payable', 'account_type' => 'liability']);
+    $bank = AccountingAccount::create(['code' => '1010', 'name' => 'Bank', 'account_type' => 'asset']);
+    AccountingAccount::create(['code' => '1500', 'name' => 'Stock', 'account_type' => 'asset']);
+    AccountingJournal::create(['code' => 'BNK', 'name' => 'Bank', 'journal_type' => 'bank', 'is_active' => true]);
+    $year = FiscalYear::create(['name' => 'FY 2026', 'starts_on' => '2026-01-01', 'ends_on' => '2026-12-31', 'status' => 'open']);
+    FiscalPeriod::create(['fiscal_year_id' => $year->id, 'name' => 'FY 2026', 'starts_on' => '2026-01-01', 'ends_on' => '2026-12-31', 'status' => 'open']);
+    $balance = fn (AccountingAccount $account) => round((float) DB::table('accounting_journal_entry_lines')->where('account_id', $account->id)->sum(DB::raw('debit - credit')), 2);
+    $pay = fn (array $data) => prActing($this, $this->owner)->post(route('erp.hrm.wages.entries.store'), ['wage_account_id' => $fay->id, 'kind' => 'paid', 'entry_date' => '2026-12-02'] + $data);
+
+    // Until Net salaries payable is chosen in Payroll setup, payments cannot be posted.
+    $pay(['amount' => 100, 'paid_from_account_id' => $bank->id])->assertSessionHasErrors('paid_from_account_id');
+    PayrollSetting::current()->update(['net_pay_account_id' => $payable->id]);
+
+    prActing($this, $this->owner)->get(route('erp.hrm.wages.statement', ['account' => $fay->id]))
+        ->assertInertia(fn (Assert $page) => $page->where('books.canPost', true)->where('books.blocked', null)
+            ->where('books.accounts', [['id' => $bank->id, 'label' => '1010 · Bank']])
+            ->where('statement.lines.0.description', 'Owed for Nov 2026 · '.$run->number));
+
+    // Only cash or bank accounts can pay.
+    $pay(['amount' => 100, 'paid_from_account_id' => $payable->id])->assertSessionHasErrors('paid_from_account_id');
+
+    $pay(['amount' => 500, 'reference' => 'EFT 1', 'paid_from_account_id' => $bank->id])->assertSessionHasNoErrors()
+        ->assertSessionHas('success', fn ($m) => str_contains($m, 'Posted to the books'));
+    $payment = WageEntry::query()->where('kind', 'paid')->firstOrFail();
+    expect($payment->journal_entry_id)->not->toBeNull()
+        ->and($balance($payable))->toBe(500.0)
+        ->and($balance($bank))->toBe(-500.0);
+
+    // A payment not posted stays out of the books.
+    $pay(['amount' => 50])->assertSessionHasNoErrors();
+    expect(WageEntry::query()->where('kind', 'paid')->whereNull('journal_entry_id')->count())->toBe(1)
+        ->and($balance($bank))->toBe(-500.0);
+
+    // Correcting a posted payment reverses it and posts the corrected one.
+    prActing($this, $this->owner)->put(route('erp.hrm.wages.entries.update', $payment), [
+        'kind' => 'paid', 'entry_date' => '2026-12-02', 'amount' => 450, 'reference' => 'EFT 1', 'paid_from_account_id' => $bank->id,
+    ])->assertSessionHasNoErrors();
+    $corrected = WageEntry::query()->where('kind', 'paid')->whereNotNull('journal_entry_id')->sole();
+    expect((float) $corrected->amount)->toBe(450.0)
+        ->and($balance($bank))->toBe(-450.0)
+        ->and($balance($payable))->toBe(450.0)
+        ->and(JournalEntry::query()->whereNotNull('reversal_of_id')->count())->toBe(1);
+
+    // A reference-only change leaves the books alone.
+    prActing($this, $this->owner)->put(route('erp.hrm.wages.entries.update', $corrected), [
+        'kind' => 'paid', 'entry_date' => '2026-12-02', 'amount' => 450, 'reference' => 'EFT 1A', 'paid_from_account_id' => $bank->id,
+    ])->assertSessionHasNoErrors();
+    expect($corrected->fresh()->reference)->toBe('EFT 1A')
+        ->and(JournalEntry::query()->count())->toBe(3);
+
+    // Removing it reverses it in the books.
+    prActing($this, $this->owner)->delete(route('erp.hrm.wages.entries.destroy', $corrected))->assertSessionHasNoErrors()
+        ->assertSessionHas('success', fn ($m) => str_contains($m, 'reversed in the books'));
+    expect($balance($bank))->toBe(0.0)->and($balance($payable))->toBe(0.0);
+
+    // What she is still owed: November's net pay less the 50 not posted.
+    prActing($this, $this->owner)->get(route('erp.hrm.wages.statement', ['account' => $fay->id]))
+        ->assertInertia(fn (Assert $page) => $page->where('statement.balance', fn ($b) => round((float) $b, 2) === round(789.59 - 50, 2)));
+});
+
+test('pay runs in another currency do not go on Salaries owed', function () {
+    Currency::query()->firstOrCreate(['code' => 'ZAR'], ['name' => 'Rand', 'symbol' => 'R']);
+    $run = PayRun::create(['number' => 'PR-X', 'period' => '2026-11-01', 'currency_code' => 'ZAR', 'status' => 'approved', 'created_by' => $this->owner->id]);
+    expect(app(WagePayrollService::class)->addPayRun($run)['skipped'])->toContain('ZAR')
+        ->and(WageEntry::query()->count())->toBe(0);
 });

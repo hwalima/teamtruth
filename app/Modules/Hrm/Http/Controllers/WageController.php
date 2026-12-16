@@ -15,9 +15,11 @@ use App\Modules\Hrm\Services\EmployeeService;
 use App\Modules\Hrm\Services\WageEmployeeService;
 use App\Modules\Hrm\Services\WageImportService;
 use App\Modules\Hrm\Services\WageLedgerService;
+use App\Modules\Hrm\Services\WagePayrollService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -132,7 +134,7 @@ class WageController extends Controller
         );
     }
 
-    public function statement(Request $request): Response
+    public function statement(Request $request, WagePayrollService $books): Response
     {
         $this->authorizeView();
         $company = $this->company();
@@ -146,6 +148,11 @@ class WageController extends Controller
             'statement' => $this->ledger->statement($company, $accounts->pluck('id'), $scope['type'] === 'person'),
             'people' => $scope['type'] === 'person' ? [] : $accounts->map(fn (WageAccount $account) => $this->ledger->row($account))->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)->values(),
             'canManage' => $this->canManage(),
+            'books' => $scope['type'] === 'person' && $this->canManage() ? [
+                'canPost' => $this->canPostPayments(),
+                'blocked' => $books->cannotPost($company),
+                'accounts' => $books->payingAccounts($company)->map(fn ($a) => ['id' => $a->id, 'label' => trim($a->code.' · '.$a->name)])->values(),
+            ] : null,
         ]);
     }
 
@@ -215,92 +222,161 @@ class WageController extends Controller
     }
 
     /** A payment made, or an extra amount owed, recorded by hand. */
-    public function storeEntry(Request $request, AuditLogService $audit): RedirectResponse
+    public function storeEntry(Request $request, AuditLogService $audit, WagePayrollService $books): RedirectResponse
     {
         $this->authorizeManage();
         $company = $this->company();
         $data = $request->validate([
             'wage_account_id' => ['required', 'integer', Rule::exists('hrm_wage_accounts', 'id')->where('company_id', $company->id)],
-            'kind' => ['required', Rule::in([WageEntry::PAID, WageEntry::OWED])],
-            'entry_date' => ['required', 'date', 'before_or_equal:'.now()->addDays(31)->toDateString()],
-            'amount' => ['required', 'numeric', 'min:0.01', 'max:9999999'],
-            'period_label' => ['nullable', 'string', 'max:80'],
-            'reference' => ['nullable', 'string', 'max:120'],
-            'notes' => ['nullable', 'string', 'max:1000'],
+            ...$this->entryRules($company),
         ]);
         $account = WageAccount::query()->findOrFail($data['wage_account_id']);
+        $paidFrom = $this->paidFrom($data, $company, $books);
 
-        $entry = $account->entries()->create([
-            'company_id' => $company->id,
-            'kind' => $data['kind'],
-            'entry_date' => $data['entry_date'],
-            'period_label' => trim((string) ($data['period_label'] ?? '')) ?: ListExporter::date($data['entry_date']),
-            'amount' => round((float) $data['amount'], 2),
-            'department' => $data['kind'] === WageEntry::PAID ? $account->department : null,
-            'source' => WageEntry::SOURCE_MANUAL,
-            'reference' => $data['reference'] ?? null,
-            'notes' => $data['notes'] ?? null,
-            'created_by' => $request->user()->id,
-        ]);
-        $audit->record($company, 'hrm.wages.entry_recorded', $entry, changes: ['kind' => $entry->kind, 'amount' => $entry->amount, 'account' => $account->name], actor: $request->user());
+        $entry = DB::transaction(function () use ($account, $company, $data, $paidFrom, $request, $books) {
+            $entry = $account->entries()->create([
+                'company_id' => $company->id,
+                'kind' => $data['kind'],
+                'entry_date' => $data['entry_date'],
+                'period_label' => trim((string) ($data['period_label'] ?? '')) ?: ListExporter::date($data['entry_date']),
+                'amount' => round((float) $data['amount'], 2),
+                'department' => $data['kind'] === WageEntry::PAID ? $account->department : null,
+                'source' => WageEntry::SOURCE_MANUAL,
+                'reference' => $data['reference'] ?? null,
+                'notes' => $data['notes'] ?? null,
+                'paid_from_account_id' => $paidFrom,
+                'created_by' => $request->user()->id,
+            ]);
+            $books->post($entry, $request->user());
 
-        return back()->with('success', $data['kind'] === WageEntry::PAID
+            return $entry;
+        });
+        $audit->record($company, 'hrm.wages.entry_recorded', $entry, changes: ['kind' => $entry->kind, 'amount' => $entry->amount, 'account' => $account->name, 'paid_from_account_id' => $paidFrom], actor: $request->user());
+
+        return back()->with('success', ($data['kind'] === WageEntry::PAID
             ? 'Payment of '.number_format($entry->amount, 2).' recorded for '.$account->name.'.'
-            : 'Amount owed of '.number_format($entry->amount, 2).' added for '.$account->name.'.');
+            : 'Amount owed of '.number_format($entry->amount, 2).' added for '.$account->name.'.').($paidFrom ? ' Posted to the books.' : ''));
     }
 
     /**
      * Corrects an amount owed or paid. A line from a spreadsheet can be corrected too;
-     * importing that spreadsheet again replaces it with what the spreadsheet says.
+     * importing that spreadsheet again replaces it with what the spreadsheet says. A payment
+     * already in the books is reversed there and posted again as corrected.
      */
-    public function updateEntry(Request $request, WageEntry $entry, AuditLogService $audit): RedirectResponse
+    public function updateEntry(Request $request, WageEntry $entry, AuditLogService $audit, WagePayrollService $books): RedirectResponse
     {
         $this->authorizeManage();
         $company = $this->company();
         abort_unless((int) $entry->company_id === (int) $company->id, 404);
-        $data = $request->validate([
-            'kind' => ['required', Rule::in([WageEntry::PAID, WageEntry::OWED])],
-            'entry_date' => ['required', 'date', 'before_or_equal:'.now()->addDays(31)->toDateString()],
-            'amount' => ['required', 'numeric', 'min:0.01', 'max:9999999'],
-            'period_label' => ['nullable', 'string', 'max:80'],
-            'reference' => ['nullable', 'string', 'max:120'],
-            'notes' => ['nullable', 'string', 'max:1000'],
-        ]);
-        $before = $entry->only(['kind', 'entry_date', 'amount', 'period_label', 'reference', 'notes']);
+        $data = $request->validate($this->entryRules($company));
+        $paidFrom = $this->paidFrom($data, $company, $books, $entry);
+        $before = $entry->only(['kind', 'entry_date', 'amount', 'period_label', 'reference', 'notes', 'paid_from_account_id']);
         $account = $entry->account;
 
-        $entry->fill([
+        $values = [
             'kind' => $data['kind'],
             'entry_date' => $data['entry_date'],
             'amount' => round((float) $data['amount'], 2),
             'period_label' => trim((string) ($data['period_label'] ?? '')) ?: ListExporter::date($data['entry_date']),
             'reference' => $data['reference'] ?? null,
             'notes' => $data['notes'] ?? null,
-        ]);
-        if ($entry->isDirty('kind')) {
-            $entry->department = $data['kind'] === WageEntry::PAID ? $account?->department : null;
-        }
-        $entry->save();
-        $audit->record($company, 'hrm.wages.entry_updated', $entry, changes: ['before' => $before, 'after' => $entry->only(array_keys($before))], actor: $request->user());
+            'paid_from_account_id' => $paidFrom,
+        ];
+        $saved = DB::transaction(function () use ($entry, $values, $account, $request, $books) {
+            $entry->fill($values);
+            if ($entry->isDirty('kind')) {
+                $entry->department = $values['kind'] === WageEntry::PAID ? $account?->department : null;
+            }
+            $moneyChanged = $entry->isDirty(['kind', 'entry_date', 'amount', 'paid_from_account_id']);
+            if (! $entry->journal_entry_id || ! $moneyChanged) {
+                $entry->save();
+                if (! $entry->journal_entry_id) {
+                    $books->post($entry, $request->user());
+                }
 
-        return back()->with('success', 'Line updated.'.$this->importNote($entry));
+                return $entry;
+            }
+
+            // In the books already: reverse that posting and record the corrected line afresh.
+            $original = WageEntry::query()->findOrFail($entry->id);
+            $books->reverse($original, $request->user());
+            $replacement = $original->replicate(['journal_entry_id']);
+            $replacement->fill($entry->only(array_keys($values)) + ['department' => $entry->department]);
+            $original->delete();
+            $replacement->save();
+            $books->post($replacement, $request->user());
+
+            return $replacement;
+        });
+        $audit->record($this->company(), 'hrm.wages.entry_updated', $saved, changes: ['before' => $before, 'after' => $saved->only(array_keys($before))], actor: $request->user());
+
+        return back()->with('success', 'Line updated.'.($saved->journal_entry_id ? ' The books show the corrected payment.' : '').$this->importNote($saved));
     }
 
-    public function destroyEntry(Request $request, WageEntry $entry, AuditLogService $audit): RedirectResponse
+    public function destroyEntry(Request $request, WageEntry $entry, AuditLogService $audit, WagePayrollService $books): RedirectResponse
     {
         $this->authorizeManage();
         abort_unless((int) $entry->company_id === (int) $this->company()->id, 404);
-        $audit->record($this->company(), 'hrm.wages.entry_deleted', $entry, changes: ['kind' => $entry->kind, 'amount' => $entry->amount, 'source' => $entry->source], actor: $request->user());
-        $note = $this->importNote($entry);
-        $entry->delete();
+        $posted = (bool) $entry->journal_entry_id;
+        DB::transaction(function () use ($entry, $request, $books) {
+            $books->reverse($entry, $request->user());
+            $entry->delete();
+        });
+        $audit->record($this->company(), 'hrm.wages.entry_deleted', $entry, changes: ['kind' => $entry->kind, 'amount' => $entry->amount, 'source' => $entry->source, 'reversed_in_books' => $posted], actor: $request->user());
 
-        return back()->with('success', 'Line removed.'.$note);
+        return back()->with('success', 'Line removed.'.($posted ? ' The payment was reversed in the books.' : '').$this->importNote($entry));
     }
 
     private function importNote(WageEntry $entry): string
     {
-        return $entry->source === WageEntry::SOURCE_MANUAL ? ''
+        return ! $entry->fromSpreadsheet() ? ''
             : ' It came from a spreadsheet: importing that spreadsheet again brings back what the spreadsheet says, so correct the spreadsheet too.';
+    }
+
+    /** @return array<string, array<int, mixed>> */
+    private function entryRules(Company $company): array
+    {
+        return [
+            'kind' => ['required', Rule::in([WageEntry::PAID, WageEntry::OWED])],
+            'entry_date' => ['required', 'date', 'before_or_equal:'.now()->addDays(31)->toDateString()],
+            'amount' => ['required', 'numeric', 'min:0.01', 'max:9999999'],
+            'period_label' => ['nullable', 'string', 'max:80'],
+            'reference' => ['nullable', 'string', 'max:120'],
+            'notes' => ['nullable', 'string', 'max:1000'],
+            'paid_from_account_id' => ['nullable', 'integer'],
+        ];
+    }
+
+    /** The cash or bank account a payment came from, checked; null when it is not posted. */
+    private function paidFrom(array $data, Company $company, WagePayrollService $books, ?WageEntry $entry = null): ?int
+    {
+        $id = (int) ($data['paid_from_account_id'] ?? 0);
+        if ($id === 0 || $data['kind'] !== WageEntry::PAID) {
+            if ($entry?->journal_entry_id && $data['kind'] === WageEntry::PAID && ! $this->canPostPayments()) {
+                return $entry->paid_from_account_id; // someone without books access keeps the account as it was
+            }
+
+            return null;
+        }
+        if ($entry?->paid_from_account_id === $id) {
+            return $id;
+        }
+        if (! $this->canPostPayments()) {
+            throw ValidationException::withMessages(['paid_from_account_id' => 'Only Finance can post salary payments to the books.']);
+        }
+        if ($reason = $books->cannotPost($company)) {
+            throw ValidationException::withMessages(['paid_from_account_id' => $reason]);
+        }
+        if (! $books->payingAccounts($company)->contains('id', $id)) {
+            throw ValidationException::withMessages(['paid_from_account_id' => 'Choose one of the cash or bank accounts.']);
+        }
+
+        return $id;
+    }
+
+    private function canPostPayments(): bool
+    {
+        return $this->allowsErpPermission('erp.hrm.payroll.finance');
     }
 
     /**

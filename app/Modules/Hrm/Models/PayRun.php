@@ -7,6 +7,7 @@ use App\Modules\Accounting\Models\JournalEntry;
 use App\Modules\Core\Enums\ApprovalStatus;
 use App\Modules\Core\Models\Concerns\BelongsToCompany;
 use App\Modules\Core\Models\Concerns\HasApprovals;
+use App\Modules\Hrm\Services\WagePayrollService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -118,5 +119,10 @@ class PayRun extends Model
             $this->approved_at = now();
         }
         $this->save();
+
+        // Approved net pay is what each person is now owed; it is paid from Salaries owed.
+        if ($status === ApprovalStatus::Approved) {
+            app(WagePayrollService::class)->addPayRun($this, $actor);
+        }
     }
 }

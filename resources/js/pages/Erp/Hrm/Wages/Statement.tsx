@@ -22,6 +22,9 @@ type Line = {
         reference: string | null;
         notes: string | null;
         source: string;
+        paid_from_account_id: number | null;
+        paid_from: string | null;
+        journal: string | null;
     } | null;
 };
 type Person = {
@@ -45,12 +48,15 @@ type Props = {
     statement: { lines: Line[]; owed: number; paid: number; balance: number };
     people: Person[];
     canManage: boolean;
+    books: { canPost: boolean; blocked: string | null; accounts: { id: number; label: string }[] } | null;
 };
 
 const money = (amount: number) => amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const inputClass = 'border-input bg-background/70 min-h-10 w-full rounded-xl border px-3 text-sm';
 
-export default function WagesStatement({ company, scope, title, account, statement, people, canManage }: Props) {
+const fromSpreadsheet = (line: Line | null) => line?.entry?.source === 'owed_import' || line?.entry?.source === 'paid_import';
+
+export default function WagesStatement({ company, scope, title, account, statement, people, canManage, books }: Props) {
     const errors = usePage().props.errors as Record<string, string>;
     const grouped = scope.type !== 'person';
     const query = { [scope.type === 'person' ? 'account' : scope.type]: scope.value, ...(scope.list ? { list: scope.list } : {}) };
@@ -65,10 +71,12 @@ export default function WagesStatement({ company, scope, title, account, stateme
         period_label: '',
         reference: '',
         notes: '',
+        paid_from_account_id: '',
     });
     const [editing, setEditing] = useState<Line | null>(null);
     const formRef = useRef<HTMLFormElement>(null);
-    const fromSheet = editing?.entry !== null && editing?.entry?.source !== 'manual';
+    const fromSheet = fromSpreadsheet(editing);
+    const showBooks = books !== null && form.data.kind === 'paid' && (books.canPost || form.data.paid_from_account_id !== '');
     const stopEditing = () => {
         setEditing(null);
         form.clearErrors();
@@ -80,6 +88,7 @@ export default function WagesStatement({ company, scope, title, account, stateme
             period_label: '',
             reference: '',
             notes: '',
+            paid_from_account_id: '',
         });
     };
     const record = (event: FormEvent) => {
@@ -90,7 +99,7 @@ export default function WagesStatement({ company, scope, title, account, stateme
         }
         form.post(route('erp.hrm.wages.entries.store'), {
             preserveScroll: true,
-            onSuccess: () => form.reset('amount', 'period_label', 'reference', 'notes'),
+            onSuccess: () => form.reset('amount', 'period_label', 'reference', 'notes', 'paid_from_account_id'),
         });
     };
     const edit = (line: Line) => {
@@ -105,13 +114,15 @@ export default function WagesStatement({ company, scope, title, account, stateme
             period_label: line.entry.period_label ?? '',
             reference: line.entry.reference ?? '',
             notes: line.entry.notes ?? '',
+            paid_from_account_id: line.entry.paid_from_account_id ? String(line.entry.paid_from_account_id) : '',
         });
         formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     };
     const remove = (line: Line) => {
-        const sheetNote = line.manual
-            ? ''
-            : '\n\nThis line came from a spreadsheet. Importing that spreadsheet again brings it back, so correct the spreadsheet too.';
+        const sheetNote =
+            (fromSpreadsheet(line)
+                ? '\n\nThis line came from a spreadsheet. Importing that spreadsheet again brings it back, so correct the spreadsheet too.'
+                : '') + (line.entry?.journal ? `\n\nIt is in the books (${line.entry.journal}); removing it posts a reversing entry.` : '');
         if (line.entry_id && window.confirm(`Remove "${line.description}" of ${money(line.owed || line.paid)}?${sheetNote}`)) {
             router.delete(route('erp.hrm.wages.entries.destroy', line.entry_id), {
                 preserveScroll: true,
@@ -230,6 +241,31 @@ export default function WagesStatement({ company, scope, title, account, stateme
                             maxLength={120}
                         />
                     </label>
+                    {showBooks && books && (
+                        <label className="grid gap-1 text-sm sm:col-span-3">
+                            <span>Paid from (posts to the books)</span>
+                            <select
+                                value={form.data.paid_from_account_id}
+                                onChange={(e) => form.setData('paid_from_account_id', e.target.value)}
+                                disabled={!books.canPost || books.blocked !== null}
+                                className={inputClass}
+                            >
+                                <option value="">Not posted to the books</option>
+                                {books.accounts.map((a) => (
+                                    <option key={a.id} value={a.id}>
+                                        {a.label}
+                                    </option>
+                                ))}
+                            </select>
+                            {books.blocked && <span className="text-xs text-amber-700 dark:text-amber-400">{books.blocked}</span>}
+                            {!books.blocked && books.accounts.length === 0 && (
+                                <span className="text-xs text-amber-700 dark:text-amber-400">
+                                    No cash or bank accounts in the chart of accounts yet.
+                                </span>
+                            )}
+                            {form.errors.paid_from_account_id && <span className="text-destructive text-xs">{form.errors.paid_from_account_id}</span>}
+                        </label>
+                    )}
                     <div className="flex items-end gap-2">
                         <button
                             type="submit"
@@ -272,7 +308,22 @@ export default function WagesStatement({ company, scope, title, account, stateme
                             {statement.lines.map((line, index) => (
                                 <tr key={index} className={editing && editing.entry_id === line.entry_id ? 'bg-primary/5' : ''}>
                                     <td className="px-4 py-2.5 whitespace-nowrap">{readableDate(line.date)}</td>
-                                    <td className="px-4 py-2.5">{line.description}</td>
+                                    <td className="px-4 py-2.5">
+                                        {line.description}
+                                        {line.entry?.journal && (
+                                            <span
+                                                className="ml-2 inline-flex items-center rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-400"
+                                                title={line.entry.paid_from ? `Paid from ${line.entry.paid_from}` : undefined}
+                                            >
+                                                In the books · {line.entry.journal}
+                                            </span>
+                                        )}
+                                        {line.entry?.source === 'payroll' && (
+                                            <span className="bg-primary/10 text-primary ml-2 inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium">
+                                                From payroll
+                                            </span>
+                                        )}
+                                    </td>
                                     {grouped && <td className="text-muted-foreground px-4 py-2.5 text-right tabular-nums">{line.people}</td>}
                                     <td className="px-4 py-2.5 text-right tabular-nums">{line.owed ? money(line.owed) : ''}</td>
                                     <td className="px-4 py-2.5 text-right tabular-nums">{line.paid ? money(line.paid) : ''}</td>
