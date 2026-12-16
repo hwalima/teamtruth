@@ -404,6 +404,18 @@ test('everyone on the register goes on the staff list, in their department', fun
     expect($delta->middle_name)->toBe('K')
         ->and($delta->department_id)->toBe($departments['Office']);
 
+    // An employee record deleted on the staff list counts as missing again, and adding
+    // them brings back that same record (same number) instead of a second one.
+    $alpha = Employee::query()->where('employee_number', 'S-001')->firstOrFail();
+    $alpha->delete();
+    $this->get(route('erp.hrm.wages.index'))->assertInertia(fn (Assert $page) => $page->where('notOnStaffList', 1));
+    $this->post(route('erp.hrm.wages.employees.store'))
+        ->assertSessionHas('success', fn ($message) => str_contains($message, '1 deleted employee record brought back'));
+    expect(Employee::query()->whereKey($alpha->id)->exists())->toBeTrue()
+        ->and(Employee::withTrashed()->where('first_name', 'Alpha')->count())->toBe(1)
+        ->and(WageAccount::query()->where('code', 'S-001')->value('employee_id'))->toBe($alpha->id);
+    $this->get(route('erp.hrm.wages.index'))->assertInertia(fn (Assert $page) => $page->where('notOnStaffList', 0));
+
     // Payroll staff without employee access cannot add people to the staff list.
     $clerk = User::factory()->create();
     app(ErpRoleService::class)->createDefaultRoles($this->company);

@@ -31,9 +31,12 @@ class WageEmployeeService
     ) {}
 
     /** People on the register not yet linked to an employee. */
+    /** People on the register with no employee record, or whose employee record was deleted. */
     public function unlinked(Company $company, ?array $onlyIds = null): Collection
     {
-        return WageAccount::query()->where('company_id', $company->id)->whereNull('employee_id')
+        return WageAccount::query()->where('company_id', $company->id)
+            ->where(fn ($q) => $q->whereNull('employee_id')->orWhereNotExists(fn ($sub) => $sub->selectRaw('1')->from('hrm_employees')
+                ->whereColumn('hrm_employees.id', 'hrm_wage_accounts.employee_id')->whereNull('hrm_employees.deleted_at')))
             ->when($onlyIds !== null, fn ($q) => $q->whereIn('id', $onlyIds))
             ->orderBy('name')->get();
     }
@@ -43,7 +46,7 @@ class WageEmployeeService
      * department the one the payments sheets list them under (the amounts-owed sheet has
      * no departments, so people brought in from it get theirs with the payments).
      *
-     * @return array{linked: int, created: int, departments: int, placed: int}
+     * @return array{linked: int, created: int, restored: int, departments: int, placed: int}
      */
     public function addMissing(Company $company, User $user, ?array $onlyIds = null): array
     {
@@ -52,11 +55,12 @@ class WageEmployeeService
             ->whereNotNull('department')->where('department', '!=', '')
             ->whereHas('employee', fn ($q) => $q->withoutGlobalScopes()->whereNull('department_id'))->get();
         if ($accounts->isEmpty() && $unplaced->isEmpty()) {
-            return ['linked' => 0, 'created' => 0, 'departments' => 0, 'placed' => 0];
+            return ['linked' => 0, 'created' => 0, 'restored' => 0, 'departments' => 0, 'placed' => 0];
         }
 
         return DB::transaction(function () use ($company, $user, $accounts, $unplaced) {
-            $staff = Employee::withoutGlobalScopes()->where('company_id', $company->id)->get();
+            // withoutGlobalScopes() also drops the soft-delete scope: deleted employees are left out by hand.
+            $staff = Employee::withoutGlobalScopes()->where('company_id', $company->id)->whereNull('deleted_at')->get();
             $byNumber = $staff->keyBy(fn (Employee $employee) => strtolower(trim((string) $employee->employee_number)));
             $byName = [];
             foreach ($staff as $employee) {
@@ -67,7 +71,7 @@ class WageEmployeeService
             $firstOwed = WageEntry::query()->where('company_id', $company->id)->where('kind', WageEntry::OWED)
                 ->groupBy('wage_account_id')->selectRaw('wage_account_id, min(entry_date) as first_date')->pluck('first_date', 'wage_account_id');
 
-            $counts = ['linked' => 0, 'created' => 0, 'departments' => 0, 'placed' => 0];
+            $counts = ['linked' => 0, 'created' => 0, 'restored' => 0, 'departments' => 0, 'placed' => 0];
             $departmentFor = function (?string $name) use ($company, $user, $departments, &$counts): ?Department {
                 if (blank($name)) {
                     return null;
@@ -93,6 +97,22 @@ class WageEmployeeService
                 $counts['placed']++;
             }
             foreach ($accounts as $account) {
+                // Their employee record was deleted: bring that record back rather than add them twice.
+                if ($account->employee_id) {
+                    $deleted = Employee::withoutGlobalScopes()->where('company_id', $company->id)->whereKey($account->employee_id)->whereNotNull('deleted_at')->first();
+                    if ($deleted) {
+                        $deleted->restore();
+                        $deleted->forceFill(['updated_by' => $user->id])->save();
+                        if (! $deleted->department_id && ($department = $departmentFor($account->department))) {
+                            $deleted->forceFill(['department_id' => $department->id])->save();
+                        }
+                        $byNumber->put(strtolower((string) $deleted->employee_number), $deleted);
+                        $linkedIds[$deleted->id] = true;
+                        $counts['restored']++;
+
+                        continue;
+                    }
+                }
                 $code = strtolower(trim((string) $account->code));
                 $candidates = $byName[$this->nameKey($account->name)] ?? [];
                 $match = ($code !== '' ? $byNumber->get($code) : null)

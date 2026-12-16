@@ -618,6 +618,9 @@ class WageController extends Controller
         if ($result['created']) {
             $parts[] = $result['created'].' added to the staff list';
         }
+        if ($result['restored'] ?? 0) {
+            $parts[] = $result['restored'].' deleted employee '.($result['restored'] === 1 ? 'record' : 'records').' brought back';
+        }
         if ($result['linked']) {
             $parts[] = $result['linked'].' matched to existing employees';
         }

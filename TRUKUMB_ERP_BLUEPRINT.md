@@ -606,6 +606,7 @@ Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not 
   - [x] Salary statements signed by the HR manager and the owner from saved signatures; the register feeds the staff list (16 Dec 2026)
   - [x] Terminated list on Salaries owed: terminated staff still owed are paid from their own list (16 Dec 2026)
   - [x] Salaries owed: select one, many or all people to terminate or move back; edit or remove any statement line (16 Dec 2026)
+  - [x] Salaries owed: a deleted employee record is restored when the register person is re-added (16 Dec 2026)
   - [x] Sales: leads, opportunities, quotations with approval, sales orders, delivery from stock, invoice from what was delivered
     - [x] Quotations: list with search and status tabs, multi-line quotation form with live totals, quotation page, branded PDF, email to the customer
     - [x] Quotation actions: edit a draft, duplicate, cancel (withdraws a pending approval), delete (only quotations with no approval or order history), with buttons on the list and the quotation page
@@ -712,6 +713,8 @@ Found while reviewing the code on 22 November 2026, most valuable first.
 ---
 
 ## 18. Change log
+
+- **16 Dec 2026 — Salaries owed: people whose employee record was deleted.** A person on the salaries register whose linked employee record was deleted from the staff list now counts as not on the staff list again, so the "Add them to employees" banner offers them and every import re-adds them. Re-adding restores that same employee record (same employee number) instead of creating a second one. Matching register people to employees also no longer considers deleted employee records. Test extended.
 
 - **16 Dec 2026 — Salaries owed: select, terminate, and correct any line.** People on the Salaries owed list can be ticked one at a time, a whole page at once, or everyone matching the filters across all pages. On the Current staff list the selection can be terminated (date and optional reason), which terminates their employee records the same way the HR employee page does and moves them to the Terminated list; anyone not yet on the staff list is added first. On the Terminated list the selection can be moved back to current staff, which undoes the termination and keeps the hire date. Both need payroll management plus the employee terminate permission. Every line on a person's statement can now be edited (type, date, amount, period, reference, notes) or removed, including lines brought in from a spreadsheet; those carry a reminder that importing the spreadsheet again restores what it says. Edits and removals are written to the audit log with the before and after values. Two new tests.
 
