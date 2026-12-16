@@ -3,6 +3,7 @@
 namespace App\Modules\Hrm\Services;
 
 use App\Modules\Core\Models\Company;
+use App\Modules\Hrm\Enums\EmployeeStatus;
 use App\Modules\Hrm\Models\WageAccount;
 use App\Modules\Hrm\Models\WageEntry;
 use Illuminate\Database\Eloquent\Builder;
@@ -15,13 +16,27 @@ class WageLedgerService
 
     public const NO_EMPLOYER = 'No employer';
 
-    /** People with what each was owed, has been paid, and still is owed. */
+    public const CURRENT = 'current';
+
+    public const TERMINATED = 'terminated';
+
+    /**
+     * People with what each was owed, has been paid, and still is owed.
+     *
+     * The register is two lists: current staff, and people whose employee record is
+     * terminated. Someone terminated while still owed moves to the terminated list and is
+     * paid from there. Leave the list out to cover both.
+     */
     public function accounts(Company $company, array $filters = []): Builder
     {
         $sum = fn (string $kind) => fn ($query) => $query->where('kind', $kind);
+        $terminated = fn ($q) => $q->where('status', EmployeeStatus::Terminated->value);
 
         return WageAccount::query()
             ->where('company_id', $company->id)
+            ->with(['employee' => fn ($q) => $q->select(['id', 'status', 'termination_date'])])
+            ->when(($filters['list'] ?? null) === self::TERMINATED, fn (Builder $q) => $q->whereHas('employee', $terminated))
+            ->when(($filters['list'] ?? null) === self::CURRENT, fn (Builder $q) => $q->whereDoesntHave('employee', $terminated))
             ->when($filters['employer'] ?? null, fn (Builder $q, $employer) => $this->whereGroup($q, 'employer', $employer, self::NO_EMPLOYER))
             ->when($filters['department'] ?? null, fn (Builder $q, $department) => $this->whereGroup($q, 'department', $department, self::NO_DEPARTMENT))
             ->when(trim((string) ($filters['search'] ?? '')) !== '', function (Builder $q) use ($filters) {
@@ -33,7 +48,7 @@ class WageLedgerService
             ->withMax(['entries as last_paid_on' => $sum(WageEntry::PAID)], 'entry_date');
     }
 
-    /** @return array{id: int, code: ?string, name: string, employer: ?string, department: ?string, owed: float, paid: float, balance: float, last_paid_on: ?string} */
+    /** @return array{id: int, code: ?string, name: string, employer: ?string, department: ?string, owed: float, paid: float, balance: float, last_paid_on: ?string, terminated_on: ?string, terminated: bool} */
     public function row(WageAccount $account): array
     {
         $owed = round((float) $account->owed_total, 2);
@@ -49,7 +64,19 @@ class WageLedgerService
             'paid' => $paid,
             'balance' => round($owed - $paid, 2),
             'last_paid_on' => $account->last_paid_on ? substr((string) $account->last_paid_on, 0, 10) : null,
+            'terminated_on' => $this->terminatedOn($account),
+            'terminated' => $this->isTerminated($account),
         ];
+    }
+
+    public function isTerminated(WageAccount $account): bool
+    {
+        return $account->employee?->status === EmployeeStatus::Terminated;
+    }
+
+    private function terminatedOn(WageAccount $account): ?string
+    {
+        return $this->isTerminated($account) ? $account->employee->termination_date?->toDateString() : null;
     }
 
     /**

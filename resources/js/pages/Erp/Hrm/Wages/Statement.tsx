@@ -25,10 +25,12 @@ type Person = {
     paid: number;
     balance: number;
     last_paid_on: string | null;
+    terminated?: boolean;
+    terminated_on?: string | null;
 };
 type Props = {
     company: { id: number; code: string; name: string; default_currency: string };
-    scope: { type: 'person' | 'department' | 'employer'; value: string | number };
+    scope: { type: 'person' | 'department' | 'employer'; value: string | number; list?: 'current' | 'terminated' | null };
     title: string;
     account: (Person & { aliases: string[] }) | null;
     statement: { lines: Line[]; owed: number; paid: number; balance: number };
@@ -42,7 +44,8 @@ const inputClass = 'border-input bg-background/70 min-h-10 w-full rounded-xl bor
 export default function WagesStatement({ company, scope, title, account, statement, people, canManage }: Props) {
     const errors = usePage().props.errors as Record<string, string>;
     const grouped = scope.type !== 'person';
-    const query = { [scope.type === 'person' ? 'account' : scope.type]: scope.value };
+    const query = { [scope.type === 'person' ? 'account' : scope.type]: scope.value, ...(scope.list ? { list: scope.list } : {}) };
+    const toTerminated = scope.list === 'terminated' || account?.terminated === true;
     const kindLabel = { person: 'Person', department: 'Department', employer: 'Employer' }[scope.type];
 
     const form = useForm({
@@ -72,13 +75,18 @@ export default function WagesStatement({ company, scope, title, account, stateme
             <header className="flex flex-wrap items-end justify-between gap-4">
                 <div>
                     <Link
-                        href={route('erp.hrm.wages.index')}
+                        href={toTerminated ? route('erp.hrm.wages.index', { list: 'terminated' }) : route('erp.hrm.wages.index')}
                         className="text-muted-foreground inline-flex items-center gap-1 text-sm hover:underline"
                     >
-                        <ArrowLeft className="size-4" /> Salaries owed
+                        <ArrowLeft className="size-4" /> {toTerminated ? 'Salaries owed · terminated staff' : 'Salaries owed'}
                     </Link>
                     <p className="text-muted-foreground mt-2 text-xs tracking-wide uppercase">Salary statement · {kindLabel}</p>
                     <h1 className="text-2xl font-semibold">{title}</h1>
+                    {account?.terminated && (
+                        <p className="mt-1 inline-flex items-center gap-1 rounded-full bg-rose-500/10 px-2.5 py-0.5 text-xs font-medium text-rose-700 dark:text-rose-400">
+                            Terminated{account.terminated_on ? ` ${readableDate(account.terminated_on)}` : ''} · still paid from here
+                        </p>
+                    )}
                     {account && (
                         <p className="text-muted-foreground mt-1 text-sm">
                             {[account.employer, account.department].filter(Boolean).join(' · ') || 'No employer or department yet'}

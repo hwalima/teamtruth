@@ -14,14 +14,15 @@ import {
 import { ActionButton } from '@/components/erp/record-actions';
 import { useLiveSearch } from '@/hooks/use-live-search';
 import { Link, router } from '@inertiajs/react';
-import { Building2, CalendarCheck, CheckCircle2, FileText, HandCoins, Upload, UserPlus, Users, Wallet, X } from 'lucide-react';
+import { Building2, CalendarCheck, CheckCircle2, FileText, HandCoins, Upload, UserPlus, UserX, Users, Wallet, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { route } from 'ziggy-js';
 
 type View = 'people' | 'departments' | 'employers';
 type Status = 'owing' | 'settled' | 'all';
 type Sort = 'balance' | 'name' | 'paid' | 'recent';
-type Filters = { view: View; status: Status; employer: string; department: string; search: string; sort: Sort };
+type List = 'current' | 'terminated';
+type Filters = { list: List; view: View; status: Status; employer: string; department: string; search: string; sort: Sort };
 type Person = {
     id: number;
     code: string | null;
@@ -32,6 +33,8 @@ type Person = {
     paid: number;
     balance: number;
     last_paid_on: string | null;
+    terminated: boolean;
+    terminated_on: string | null;
 };
 type Group = { name: string; people: number; owing: number; owed: number; paid: number; balance: number; last_paid_on: string | null };
 type Round = { date: string; people: number; amount: number };
@@ -47,6 +50,7 @@ type Props = {
     departmentBars: Group[];
     rounds: Round[];
     canManage: boolean;
+    lists: Record<List, { people: number; balance: number }>;
     notOnStaffList: number;
     canAddEmployees: boolean;
 };
@@ -155,6 +159,7 @@ export default function SalariesIndex({
     departmentBars,
     rounds,
     canManage,
+    lists,
     notOnStaffList,
     canAddEmployees,
 }: Props) {
@@ -171,6 +176,7 @@ export default function SalariesIndex({
         visitList(route('erp.hrm.wages.index'), {
             ...next,
             page: changes.page,
+            list: next.list === 'current' ? '' : next.list,
             view: next.view === 'people' ? '' : next.view,
             status: next.status === 'owing' ? '' : next.status,
             sort: next.sort === 'balance' ? '' : next.sort,
@@ -179,6 +185,7 @@ export default function SalariesIndex({
     useLiveSearch(search, () => go({ search }));
 
     const query = cleanQuery({
+        list: filters.list === 'current' ? '' : filters.list,
         view: filters.view === 'people' ? '' : filters.view,
         status: filters.status === 'owing' ? '' : filters.status,
         employer: filters.employer,
@@ -191,6 +198,8 @@ export default function SalariesIndex({
     const lastRound = rounds.length > 0 ? rounds[rounds.length - 1] : null;
     const filtered = filters.employer !== '' || filters.department !== '' || filters.search !== '';
     const maxDepartment = Math.max(...departmentBars.map((group) => group.owed), 1);
+    const terminatedList = filters.list === 'terminated';
+    const listQuery = terminatedList ? { list: 'terminated' } : {};
     const nothingYet = totals.people === 0 && !filtered;
 
     return (
@@ -218,6 +227,49 @@ export default function SalariesIndex({
                         )}
                     </div>
                 </div>
+
+                <div
+                    className="bg-background/60 relative mt-6 inline-flex flex-wrap gap-1 rounded-2xl border p-1 backdrop-blur"
+                    role="tablist"
+                    aria-label="Which list"
+                >
+                    {(
+                        [
+                            ['current', 'Current staff', Users],
+                            ['terminated', 'Terminated', UserX],
+                        ] as const
+                    ).map(([key, label, Icon]) => {
+                        const selected = filters.list === key;
+                        return (
+                            <button
+                                key={key}
+                                type="button"
+                                role="tab"
+                                aria-selected={selected}
+                                onClick={() => go({ list: key, employer: '', department: '', search: '', status: 'owing', page: undefined })}
+                                className={`inline-flex min-h-10 items-center gap-2 rounded-xl px-4 text-sm font-medium transition ${selected ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:bg-muted'}`}
+                            >
+                                <Icon className="size-4" aria-hidden />
+                                {label}
+                                <span
+                                    className={`rounded-full px-2 py-0.5 text-xs tabular-nums ${selected ? 'bg-primary-foreground/20' : 'bg-muted'}`}
+                                >
+                                    {lists[key].people}
+                                </span>
+                                {lists[key].balance > 0.004 && (
+                                    <span className={`hidden text-xs tabular-nums sm:inline ${selected ? 'text-primary-foreground/80' : ''}`}>
+                                        {compact(lists[key].balance)} owed
+                                    </span>
+                                )}
+                            </button>
+                        );
+                    })}
+                </div>
+                {terminatedList && (
+                    <p className="text-muted-foreground relative mt-3 max-w-2xl text-sm">
+                        People whose employee record is terminated. What they are still owed is paid from here, the same way as for current staff.
+                    </p>
+                )}
 
                 {!nothingYet && (
                     <div className="relative mt-8 grid gap-6 lg:grid-cols-[1fr_auto] lg:items-end">
@@ -282,7 +334,13 @@ export default function SalariesIndex({
                 </section>
             )}
 
-            {nothingYet ? (
+            {nothingYet && terminatedList ? (
+                <section className="text-muted-foreground rounded-2xl border border-dashed px-4 py-16 text-center text-sm">
+                    <UserX className="text-primary mx-auto mb-3 size-10" />
+                    No one on the register has been terminated. When an employee is terminated, they move here from the current staff list, with what
+                    they are still owed.
+                </section>
+            ) : nothingYet ? (
                 <section className="text-muted-foreground rounded-2xl border border-dashed px-4 py-16 text-center text-sm">
                     <Wallet className="text-primary mx-auto mb-3 size-10" />
                     Nothing here yet.{' '}
@@ -384,7 +442,7 @@ export default function SalariesIndex({
                                 {departmentBars.map((department) => (
                                     <Link
                                         key={department.name}
-                                        href={route('erp.hrm.wages.statement', { department: department.name })}
+                                        href={route('erp.hrm.wages.statement', { department: department.name, ...listQuery })}
                                         className="group grid grid-cols-[minmax(6rem,11rem)_1fr_7rem] items-center gap-3 text-sm"
                                         title={`${department.name}: ${money(department.paid)} paid, ${money(department.balance)} still owed`}
                                     >
@@ -512,6 +570,13 @@ export default function SalariesIndex({
                                                                     <span className="text-muted-foreground block truncate text-xs">
                                                                         {[person.code, person.employer].filter(Boolean).join(' · ')}
                                                                     </span>
+                                                                    {person.terminated && (
+                                                                        <span className="mt-0.5 inline-flex items-center gap-1 rounded-full bg-rose-500/10 px-2 py-0.5 text-[11px] font-medium text-rose-700 dark:text-rose-400">
+                                                                            <UserX className="size-3" aria-hidden />
+                                                                            Terminated
+                                                                            {person.terminated_on ? ` ${readableDate(person.terminated_on)}` : ''}
+                                                                        </span>
+                                                                    )}
                                                                 </span>
                                                             </Link>
                                                         </td>
@@ -574,7 +639,7 @@ export default function SalariesIndex({
                                 {groups.map((group) => (
                                     <Link
                                         key={group.name}
-                                        href={route('erp.hrm.wages.statement', { [groupKey]: group.name })}
+                                        href={route('erp.hrm.wages.statement', { [groupKey]: group.name, ...listQuery })}
                                         className={`${card} group hover:border-primary/50 transition-colors`}
                                     >
                                         <div className="flex items-start justify-between gap-3">

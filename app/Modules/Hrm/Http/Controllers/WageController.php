@@ -72,6 +72,11 @@ class WageController extends Controller
             'departmentBars' => $byDepartment->sortByDesc('balance')->values(),
             'rounds' => $this->ledger->paymentRounds($company, $filters),
             'canManage' => $this->canManage(),
+            'lists' => collect([WageLedgerService::CURRENT, WageLedgerService::TERMINATED])->mapWithKeys(function (string $list) use ($company) {
+                $rows = $this->ledger->accounts($company, ['list' => $list])->get()->map(fn (WageAccount $account) => $this->ledger->row($account));
+
+                return [$list => ['people' => $rows->count(), 'balance' => round($rows->sum('balance'), 2)]];
+            }),
             'notOnStaffList' => $this->staff->unlinked($company)->count(),
             'canAddEmployees' => $this->canAddEmployees(),
         ]);
@@ -108,7 +113,7 @@ class WageController extends Controller
         return $exporter->download(
             $company,
             $format,
-            'Salaries owed',
+            $filters['list'] === WageLedgerService::TERMINATED ? 'Salaries owed to terminated staff' : 'Salaries owed',
             $columns,
             $data->all(),
             subtitle: $this->filterText($filters),
@@ -409,7 +414,9 @@ class WageController extends Controller
             'account' => ['nullable', 'integer'],
             'department' => ['nullable', 'string', 'max:160'],
             'employer' => ['nullable', 'string', 'max:160'],
+            'list' => ['nullable', Rule::in([WageLedgerService::CURRENT, WageLedgerService::TERMINATED])],
         ]);
+        $list = $data['list'] ?? null;
 
         if (! empty($data['account'])) {
             $account = $this->ledger->accounts($company)->findOrFail($data['account']);
@@ -418,10 +425,10 @@ class WageController extends Controller
         }
         foreach (['department', 'employer'] as $type) {
             if (! empty($data[$type])) {
-                $accounts = $this->ledger->accounts($company, [$type => $data[$type]])->get();
+                $accounts = $this->ledger->accounts($company, [$type => $data[$type], 'list' => $list])->get();
                 abort_if($accounts->isEmpty(), 404);
 
-                return [['type' => $type, 'value' => $data[$type]], $data[$type], $accounts];
+                return [['type' => $type, 'value' => $data[$type], 'list' => $list], $data[$type].($list === WageLedgerService::TERMINATED ? ' · terminated staff' : ''), $accounts];
             }
         }
         abort(404);
@@ -436,9 +443,11 @@ class WageController extends Controller
             'department' => ['nullable', 'string', 'max:160'],
             'search' => ['nullable', 'string', 'max:120'],
             'sort' => ['nullable', Rule::in(['balance', 'name', 'paid', 'recent'])],
+            'list' => ['nullable', Rule::in([WageLedgerService::CURRENT, WageLedgerService::TERMINATED])],
         ]);
 
         return [
+            'list' => $data['list'] ?? WageLedgerService::CURRENT,
             'view' => $data['view'] ?? 'people',
             'status' => $data['status'] ?? 'owing',
             'employer' => $data['employer'] ?? '',
@@ -451,6 +460,7 @@ class WageController extends Controller
     private function filterText(array $filters): string
     {
         return implode(' · ', array_filter([
+            $filters['list'] === WageLedgerService::TERMINATED ? 'Terminated staff' : 'Current staff',
             $filters['view'] === 'people' ? ['owing' => 'People still owed', 'settled' => 'People paid in full', 'all' => 'Everyone'][$filters['status']] : 'By '.rtrim($filters['view'], 's'),
             $filters['employer'] ?: null,
             $filters['department'] ?: null,

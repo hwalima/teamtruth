@@ -232,7 +232,7 @@ test('payments come off what is owed, with balances per person, department and e
     // A department statement adds up each day's payments, with the number of people.
     $this->get(route('erp.hrm.wages.statement', ['department' => 'Crew']))
         ->assertInertia(fn (Assert $page) => $page
-            ->where('scope', ['type' => 'department', 'value' => 'Crew'])
+            ->where('scope', ['type' => 'department', 'value' => 'Crew', 'list' => null])
             ->where('statement.balance', 300)
             ->where('statement.lines.0.description', 'Owed for Jun 2026')
             ->where('statement.lines.0.owed', 180)
@@ -412,4 +412,64 @@ test('everyone on the register goes on the staff list, in their department', fun
     $this->company->users()->attach($clerk->id, ['role' => 'finance', 'erp_role_id' => $this->company->erpRoles()->where('slug', 'finance')->value('id'), 'is_active' => true]);
     $this->actingAs($clerk)->withSession(['active_erp_company_id' => $this->company->id]);
     $this->post(route('erp.hrm.wages.employees.store'))->assertForbidden();
+});
+
+test('a terminated employee moves to the terminated list and is still paid from there', function () {
+    importOwed($this);
+    $preview = previewPayments($this);
+    $choices = collect($preview['lines'])->mapWithKeys(fn ($line) => [$line['key'] => $line['account_id']])->all();
+    $this->post(route('erp.hrm.wages.import.commit'), ['choices' => $choices]);
+    $alpha = WageAccount::query()->where('code', 'S-001')->firstOrFail();
+    Employee::query()->whereKey($alpha->employee_id)->firstOrFail()
+        ->forceFill(['status' => 'terminated', 'termination_date' => '2026-11-30'])->save();
+
+    // Current staff no longer shows them; the counts and totals cover each list on its own.
+    $this->get(route('erp.hrm.wages.index', ['status' => 'all']))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('filters.list', 'current')
+            ->where('totals.people', 2)
+            ->has('people.data', 2)
+            ->where('lists.current.people', 2)
+            ->where('lists.terminated.people', 1)
+            ->where('lists.terminated.balance', fn ($balance) => (float) $balance === 180.0));
+
+    // The terminated list has the same filters, views and totals.
+    $this->get(route('erp.hrm.wages.index', ['list' => 'terminated', 'status' => 'all', 'department' => 'Crew']))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('filters.list', 'terminated')
+            ->where('totals', ['people' => 1, 'owing' => 1, 'owed' => 300, 'paid' => 120, 'balance' => 180])
+            ->where('people.data.0.name', 'Sample Alpha')
+            ->where('people.data.0.terminated', true)
+            ->where('people.data.0.terminated_on', '2026-11-30')
+            ->where('rounds.0.date', '2026-08-08')
+            ->where('departmentBars.0.name', 'Crew'));
+    $this->get(route('erp.hrm.wages.index', ['list' => 'terminated', 'view' => 'departments']))
+        ->assertInertia(fn (Assert $page) => $page->where('groups.0', fn ($group) => $group['name'] === 'Crew' && $group['people'] === 1));
+    $this->get(route('erp.hrm.wages.index', ['list' => 'terminated', 'search' => 'Beta']))
+        ->assertInertia(fn (Assert $page) => $page->where('totals.people', 0));
+
+    // A payment can still be recorded, and it comes off what they are owed.
+    $this->post(route('erp.hrm.wages.entries.store'), ['wage_account_id' => $alpha->id, 'kind' => 'paid', 'entry_date' => '2026-12-10', 'amount' => 90])
+        ->assertSessionHasNoErrors();
+    $this->get(route('erp.hrm.wages.index', ['list' => 'terminated']))
+        ->assertInertia(fn (Assert $page) => $page->where('totals.balance', 90)->where('lists.terminated.balance', 90));
+    $this->get(route('erp.hrm.wages.statement', ['account' => $alpha->id]))
+        ->assertInertia(fn (Assert $page) => $page->where('account.terminated', true)->where('statement.balance', 90));
+
+    // A department statement opened from the terminated list covers only terminated staff.
+    $this->get(route('erp.hrm.wages.statement', ['department' => 'Crew', 'list' => 'terminated']))
+        ->assertInertia(fn (Assert $page) => $page->where('scope.list', 'terminated')->has('people', 1)->where('title', 'Crew · terminated staff'));
+    $this->get(route('erp.hrm.wages.statement', ['department' => 'Crew', 'list' => 'current']))
+        ->assertInertia(fn (Assert $page) => $page->where('people', fn ($people) => collect($people)->pluck('name')->doesntContain('Sample Alpha')));
+
+    // Exports follow the list.
+    $captured = [];
+    $this->mock(ListExporter::class)->shouldReceive('download')->andReturnUsing(function (...$args) use (&$captured) {
+        $captured = $args;
+
+        return response('file');
+    });
+    $this->get(route('erp.hrm.wages.export', ['format' => 'pdf', 'list' => 'terminated']))->assertOk();
+    expect($captured[2])->toBe('Salaries owed to terminated staff')
+        ->and($captured[4])->toHaveCount(1);
 });
