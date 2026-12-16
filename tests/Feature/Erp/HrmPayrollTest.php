@@ -25,6 +25,7 @@ use App\Modules\Hrm\Models\StatutoryRate;
 use App\Modules\Hrm\Models\WorkSchedule;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
 
 // All figures below are made up for the test; the app ships with no rates.
@@ -274,4 +275,15 @@ test('staff see only their own payslips; finance enters rates but HR prepares pa
         ->assertInertia(fn (Assert $page) => $page->component('Erp/Hrm/Payroll/Staff')
             ->where('staff', fn ($staff) => collect($staff)->firstWhere('first_name', 'Ari')['pay_basis'] === 'attendance'
                 && collect($staff)->firstWhere('first_name', 'Fay')['pay_basis'] === 'fixed'));
+});
+
+test('with no contracts yet, setup lists missing rates for the company currency only', function () {
+    DB::table('hrm_contracts')->delete();
+    foreach (['ZAR', 'EUR', 'GBP'] as $code) {
+        Currency::query()->firstOrCreate(['code' => $code], ['name' => $code, 'symbol' => $code]);
+    }
+    expect(Currency::query()->count())->toBeGreaterThan(1);
+    $finance = prMember($this->company, 'finance', 'Finn Finance');
+    prActing($this, $finance)->get(route('erp.hrm.payroll.setup'))
+        ->assertInertia(fn (Assert $page) => $page->where('missing', fn ($missing) => collect($missing)->keys()->all() === [$this->company->default_currency ?: 'USD']));
 });

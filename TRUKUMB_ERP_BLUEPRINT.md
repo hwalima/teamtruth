@@ -518,7 +518,7 @@ For each subsidiary, collect before go-live:
 
 ## 14. Progress Tracker
 
-_Last reviewed: 16 December 2026. 504 automated tests pass._
+_Last reviewed: 16 December 2026. 505 automated tests pass._
 
 Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not started
 
@@ -713,6 +713,8 @@ Found while reviewing the code on 22 November 2026, most valuable first.
 ---
 
 ## 18. Change log
+
+- **16 Dec 2026 — Payroll setup: missing rates only for the currencies in use.** The "Pay runs cannot be approved until Finance enters" notice listed the tax table and statutory rates for every currency in the system when a company had no active contracts. It now covers the currencies on active contracts and earlier pay runs, else the company's own currency. One new test.
 
 - **16 Dec 2026 — Salaries owed: people whose employee record was deleted.** A person on the salaries register whose linked employee record was deleted from the staff list now counts as not on the staff list again, so the "Add them to employees" banner offers them and every import re-adds them. Re-adding restores that same employee record (same employee number) instead of creating a second one. Matching register people to employees also no longer considers deleted employee records. Test extended.
 

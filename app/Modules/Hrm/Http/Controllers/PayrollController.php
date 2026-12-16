@@ -48,13 +48,20 @@ class PayrollController extends HrmController
         return Currency::query()->orderBy('code')->pluck('code')->all();
     }
 
-    /** Currencies staff are paid in (from active contracts), else every currency. */
+    /**
+     * Currencies staff are paid in: those on active contracts and earlier pay runs, else the
+     * company's own currency. Never every currency in the system: the setup page lists the
+     * rates still missing for each of these.
+     */
     private function payCurrencies(): array
     {
-        $used = DB::table('hrm_contracts')->where('company_id', $this->company()->id)
-            ->where('status', ContractStatus::Active->value)->distinct()->orderBy('currency_code')->pluck('currency_code')->all();
+        $company = $this->company();
+        $used = DB::table('hrm_contracts')->where('company_id', $company->id)
+            ->where('status', ContractStatus::Active->value)->whereNotNull('currency_code')->distinct()->pluck('currency_code')
+            ->merge(PayRun::query()->distinct()->pluck('currency_code'))
+            ->filter()->unique()->sort()->values()->all();
 
-        return $used ?: $this->currencies();
+        return $used ?: [$company->default_currency ?: 'USD'];
     }
 
     // ---- Setup -------------------------------------------------------
