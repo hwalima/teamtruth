@@ -1015,6 +1015,7 @@ Route::middleware(['auth', 'verified'])->prefix('erp')->name('erp.')->group(func
             Route::post('employees', [WageController::class, 'addEmployees'])->name('employees.store');
             Route::put('entries/{entry}', [WageController::class, 'updateEntry'])->name('entries.update');
             Route::delete('entries/{entry}', [WageController::class, 'destroyEntry'])->name('entries.destroy');
+            Route::post('pay', [WageController::class, 'pay'])->name('pay');
             Route::post('terminate', [WageController::class, 'terminate'])->name('terminate');
             Route::post('reinstate', [WageController::class, 'reinstate'])->name('reinstate');
             Route::get('import', [WageController::class, 'import'])->name('import');

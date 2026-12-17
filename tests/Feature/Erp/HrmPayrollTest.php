@@ -7,6 +7,7 @@ use App\Modules\Accounting\Models\AccountingJournal;
 use App\Modules\Accounting\Models\FiscalPeriod;
 use App\Modules\Accounting\Models\FiscalYear;
 use App\Modules\Accounting\Models\JournalEntry;
+use App\Modules\Accounting\Services\AccountingPostingService;
 use App\Modules\Core\Enums\ApprovalActionType;
 use App\Modules\Core\Models\ApprovalWorkflow;
 use App\Modules\Core\Models\ApprovalWorkflowStep;
@@ -386,4 +387,67 @@ test('pay runs in another currency do not go on Salaries owed', function () {
     $run = PayRun::create(['number' => 'PR-X', 'period' => '2026-11-01', 'currency_code' => 'ZAR', 'status' => 'approved', 'created_by' => $this->owner->id]);
     expect(app(WagePayrollService::class)->addPayRun($run)['skipped'])->toContain('ZAR')
         ->and(WageEntry::query()->count())->toBe(0);
+});
+
+test('people chosen on Salaries owed are paid together, and the register is checked against the books', function () {
+    $payable = AccountingAccount::create(['code' => '2240', 'name' => 'Net salaries payable', 'account_type' => 'liability']);
+    $bank = AccountingAccount::create(['code' => '1010', 'name' => 'Bank', 'account_type' => 'asset']);
+    AccountingJournal::create(['code' => 'BNK', 'name' => 'Bank', 'journal_type' => 'bank', 'is_active' => true]);
+    $year = FiscalYear::create(['name' => 'FY 2026', 'starts_on' => '2026-01-01', 'ends_on' => '2026-12-31', 'status' => 'open']);
+    FiscalPeriod::create(['fiscal_year_id' => $year->id, 'name' => 'FY 2026', 'starts_on' => '2026-01-01', 'ends_on' => '2026-12-31', 'status' => 'open']);
+    PayrollSetting::current()->update(['net_pay_account_id' => $payable->id]);
+
+    $people = collect([['A1', 'Sample Ann', 300], ['A2', 'Sample Ben', 120], ['A3', 'Sample Cal', 0]])->map(function ($p) {
+        $account = WageAccount::create(['code' => $p[0], 'name' => $p[1]]);
+        if ($p[2] > 0) {
+            $account->entries()->create(['kind' => 'owed', 'entry_date' => '2026-11-30', 'period_label' => 'Nov 2026', 'amount' => $p[2], 'source' => 'manual']);
+        }
+
+        return $account;
+    });
+    [$ann, $ben, $cal] = $people->all();
+
+    // Before anything is posted: the register holds 420 typed in, the books nothing.
+    prActing($this, $this->owner)->get(route('erp.hrm.wages.index'))
+        ->assertInertia(fn (Assert $page) => $page->where('booksCheck.register', fn ($v) => (float) $v === 420.0)->where('booksCheck.books', fn ($v) => (float) $v === 0.0)
+            ->where('booksCheck.unexplained', fn ($v) => (float) $v === 0.0)->where('books.accounts.0.label', '1010 · Bank'));
+
+    // 100 each, never more than owed; Cal is owed nothing and is left out.
+    prActing($this, $this->owner)->post(route('erp.hrm.wages.pay'), [
+        'ids' => $people->pluck('id')->all(), 'mode' => 'amount', 'amount' => 100, 'entry_date' => '2026-12-05',
+        'reference' => 'Batch 1', 'paid_from_account_id' => $bank->id,
+    ])->assertSessionHasNoErrors()->assertSessionHas('success', fn ($m) => str_contains($m, 'to 2 people') && str_contains($m, 'Posted'));
+    expect(WageEntry::query()->where('kind', 'paid')->whereNotNull('journal_entry_id')->count())->toBe(2)
+        ->and($cal->entries()->count())->toBe(0);
+
+    // Then whatever is left, not posted.
+    prActing($this, $this->owner)->post(route('erp.hrm.wages.pay'), [
+        'ids' => [$ann->id, $ben->id], 'mode' => 'balance', 'entry_date' => '2026-12-06',
+    ])->assertSessionHasNoErrors();
+    expect(round((float) $ann->entries()->where('kind', 'paid')->sum('amount'), 2))->toBe(300.0)
+        ->and(round((float) $ben->entries()->where('kind', 'paid')->sum('amount'), 2))->toBe(120.0);
+
+    // Nobody left owing: nothing to pay.
+    prActing($this, $this->owner)->post(route('erp.hrm.wages.pay'), ['ids' => [$ann->id], 'mode' => 'balance', 'entry_date' => '2026-12-06'])
+        ->assertSessionHasErrors('ids');
+
+    // Register 0; books -200 (paid out of payable, never credited by payroll). Explained in full.
+    prActing($this, $this->owner)->get(route('erp.hrm.wages.index', ['status' => 'all']))
+        ->assertInertia(fn (Assert $page) => $page->where('booksCheck.register', fn ($v) => (float) $v === 0.0)->where('booksCheck.books', fn ($v) => (float) $v === -200.0)
+            ->where('booksCheck.difference', fn ($v) => (float) $v === 200.0)->where('booksCheck.unexplained', fn ($v) => (float) $v === 0.0)
+            ->where('booksCheck.explained', fn ($lines) => collect($lines)->map(fn ($l) => [$l['label'], (float) $l['amount']])->all() === [
+                ['Owed from spreadsheets or typed in, not through payroll', 420.0],
+                ['Payments recorded without a cash or bank account', -220.0],
+            ]));
+
+    // A hand-made journal to Net salaries payable shows as unexplained.
+    app(AccountingPostingService::class)->postManualEntry($this->owner, [
+        'journal_id' => AccountingJournal::query()->firstOrFail()->id, 'entry_date' => '2026-12-07', 'currency_code' => 'USD',
+        'description' => 'Adjustment',
+    ], [
+        ['account_id' => $bank->id, 'debit' => '50', 'credit' => '0'],
+        ['account_id' => $payable->id, 'debit' => '0', 'credit' => '50'],
+    ]);
+    prActing($this, $this->owner)->get(route('erp.hrm.wages.index'))
+        ->assertInertia(fn (Assert $page) => $page->where('booksCheck.unexplained', fn ($v) => (float) $v === -50.0));
 });

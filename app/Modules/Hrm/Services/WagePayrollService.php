@@ -149,6 +149,50 @@ class WagePayrollService
         $entry->forceFill(['journal_entry_id' => $journal->id])->save();
     }
 
+    /**
+     * Sets the register beside Net salaries payable in the books and explains the gap:
+     * amounts owed that never went through payroll, approved pay not posted yet, and
+     * payments recorded without an account. What is left over is unexplained.
+     *
+     * @return array{register: float, books: float, difference: float, explained: list<array{label: string, amount: float}>, unexplained: float}|null
+     */
+    public function booksCheck(Company $company): ?array
+    {
+        $payable = PayrollSetting::current()->net_pay_account_id;
+        if (! $payable) {
+            return null;
+        }
+        $sum = fn ($query) => round((float) $query->sum('amount'), 2);
+        $entries = fn () => WageEntry::query()->where('company_id', $company->id);
+
+        $register = round($sum($entries()->where('kind', WageEntry::OWED)) - $sum($entries()->where('kind', WageEntry::PAID)), 2);
+        $books = round((float) DB::table('accounting_journal_entry_lines as lines')
+            ->join('accounting_journal_entries as entries', 'entries.id', '=', 'lines.journal_entry_id')
+            ->where('lines.company_id', $company->id)
+            ->where('entries.status', 'posted')
+            ->where('lines.account_id', $payable)
+            ->sum(DB::raw('lines.credit - lines.debit')), 2);
+
+        $notThroughPayroll = $sum($entries()->where('kind', WageEntry::OWED)->where('source', '!=', WageEntry::SOURCE_PAYROLL));
+        $payrollNotPosted = $sum($entries()->where('kind', WageEntry::OWED)->where('source', WageEntry::SOURCE_PAYROLL)
+            ->whereHas('payslip.payRun', fn ($q) => $q->where('status', '!=', 'posted')));
+        $paidNotPosted = $sum($entries()->where('kind', WageEntry::PAID)->whereNull('journal_entry_id'));
+        $explained = [
+            ['label' => 'Owed from spreadsheets or typed in, not through payroll', 'amount' => $notThroughPayroll],
+            ['label' => 'Approved pay runs not posted to the books yet', 'amount' => $payrollNotPosted],
+            ['label' => 'Payments recorded without a cash or bank account', 'amount' => -$paidNotPosted],
+        ];
+        $difference = round($register - $books, 2);
+
+        return [
+            'register' => $register,
+            'books' => $books,
+            'difference' => $difference,
+            'explained' => array_values(array_filter($explained, fn ($line) => abs($line['amount']) >= 0.005)),
+            'unexplained' => round($difference - array_sum(array_column($explained, 'amount')), 2),
+        ];
+    }
+
     /** Undoes a posted payment with a reversing entry dated today. */
     public function reverse(WageEntry $entry, User $actor): void
     {

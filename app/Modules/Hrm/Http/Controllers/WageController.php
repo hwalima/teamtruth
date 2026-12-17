@@ -39,6 +39,7 @@ class WageController extends Controller
         private WageLedgerService $ledger,
         private WageImportService $importer,
         private WageEmployeeService $staff,
+        private WagePayrollService $payroll,
     ) {}
 
     public function index(Request $request): Response
@@ -85,7 +86,76 @@ class WageController extends Controller
             'notOnStaffList' => $this->staff->unlinked($company)->count(),
             'canAddEmployees' => $this->canAddEmployees(),
             'canTerminate' => $this->canTerminate(),
+            'books' => $this->canManage() ? $this->booksProps($company) : null,
+            'booksCheck' => $this->canManage() ? $this->payroll->booksCheck($company) : null,
         ]);
+    }
+
+    /** @return array{canPost: bool, blocked: ?string, accounts: Collection} */
+    private function booksProps(Company $company): array
+    {
+        return [
+            'canPost' => $this->canPostPayments(),
+            'blocked' => $this->payroll->cannotPost($company),
+            'accounts' => $this->payroll->payingAccounts($company)->map(fn ($a) => ['id' => $a->id, 'label' => trim($a->code.' · '.$a->name)])->values(),
+        ];
+    }
+
+    /**
+     * Pays the people chosen on the list in one go: each one's balance in full, or the same
+     * amount each (never more than they are owed). Anyone owed nothing is left out.
+     */
+    public function pay(Request $request, AuditLogService $audit): RedirectResponse
+    {
+        $this->authorizeManage();
+        $company = $this->company();
+        $data = $request->validate([
+            'list' => ['nullable', Rule::in([WageLedgerService::CURRENT, WageLedgerService::TERMINATED])],
+            'mode' => ['required', Rule::in(['balance', 'amount'])],
+            'amount' => ['required_if:mode,amount', 'nullable', 'numeric', 'min:0.01', 'max:9999999'],
+            'entry_date' => ['required', 'date', 'before_or_equal:'.now()->addDays(31)->toDateString()],
+            'period_label' => ['nullable', 'string', 'max:80'],
+            'reference' => ['nullable', 'string', 'max:120'],
+            'paid_from_account_id' => ['nullable', 'integer'],
+        ]);
+        $ids = $this->selectedIds($request, $company, $data['list'] ?? WageLedgerService::CURRENT);
+        $paidFrom = $this->paidFrom(['kind' => WageEntry::PAID] + $data, $company, $this->payroll);
+
+        [$people, $total] = DB::transaction(function () use ($ids, $company, $data, $paidFrom, $request) {
+            $people = 0;
+            $total = 0.0;
+            $this->ledger->accounts($company)->whereIn('hrm_wage_accounts.id', $ids)->get()->each(function (WageAccount $account) use ($company, $data, $paidFrom, $request, &$people, &$total) {
+                $balance = $this->ledger->row($account)['balance'];
+                $amount = round($data['mode'] === 'balance' ? $balance : min($balance, (float) $data['amount']), 2);
+                if ($amount <= 0) {
+                    return;
+                }
+                $entry = $account->entries()->create([
+                    'company_id' => $company->id,
+                    'kind' => WageEntry::PAID,
+                    'entry_date' => $data['entry_date'],
+                    'period_label' => trim((string) ($data['period_label'] ?? '')) ?: ListExporter::date($data['entry_date']),
+                    'amount' => $amount,
+                    'department' => $account->department,
+                    'source' => WageEntry::SOURCE_MANUAL,
+                    'reference' => $data['reference'] ?? null,
+                    'paid_from_account_id' => $paidFrom,
+                    'created_by' => $request->user()->id,
+                ]);
+                $this->payroll->post($entry, $request->user());
+                $people++;
+                $total += $amount;
+            });
+
+            return [$people, round($total, 2)];
+        });
+        if ($people === 0) {
+            throw ValidationException::withMessages(['ids' => 'Nobody chosen is owed anything.']);
+        }
+        $audit->record($company, 'hrm.wages.paid_together', $company, metadata: ['people' => $people, 'total' => $total, 'paid_from_account_id' => $paidFrom, 'date' => $data['entry_date']], actor: $request->user());
+
+        return back()->with('success', 'Paid '.$company->default_currency.' '.number_format($total, 2).' to '.$people.' '.($people === 1 ? 'person' : 'people').'.'
+            .($paidFrom ? ' Posted to the books.' : ''));
     }
 
     /** Everyone on the register who is not on the staff list yet is added as an employee. */
@@ -134,7 +204,7 @@ class WageController extends Controller
         );
     }
 
-    public function statement(Request $request, WagePayrollService $books): Response
+    public function statement(Request $request): Response
     {
         $this->authorizeView();
         $company = $this->company();
@@ -148,11 +218,7 @@ class WageController extends Controller
             'statement' => $this->ledger->statement($company, $accounts->pluck('id'), $scope['type'] === 'person'),
             'people' => $scope['type'] === 'person' ? [] : $accounts->map(fn (WageAccount $account) => $this->ledger->row($account))->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)->values(),
             'canManage' => $this->canManage(),
-            'books' => $scope['type'] === 'person' && $this->canManage() ? [
-                'canPost' => $this->canPostPayments(),
-                'blocked' => $books->cannotPost($company),
-                'accounts' => $books->payingAccounts($company)->map(fn ($a) => ['id' => $a->id, 'label' => trim($a->code.' · '.$a->name)])->values(),
-            ] : null,
+            'books' => $scope['type'] === 'person' && $this->canManage() ? $this->booksProps($company) : null,
         ]);
     }
 

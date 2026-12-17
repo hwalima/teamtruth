@@ -15,7 +15,7 @@ import { ActionButton } from '@/components/erp/record-actions';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useLiveSearch } from '@/hooks/use-live-search';
 import { Link, router } from '@inertiajs/react';
-import { Building2, CalendarCheck, CheckCircle2, FileText, HandCoins, Undo2, Upload, UserPlus, UserX, Users, Wallet, X } from 'lucide-react';
+import { Building2, CalendarCheck, CheckCircle2, FileText, HandCoins, Scale, Undo2, Upload, UserPlus, UserX, Users, Wallet, X } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { route } from 'ziggy-js';
 
@@ -55,6 +55,14 @@ type Props = {
     notOnStaffList: number;
     canAddEmployees: boolean;
     canTerminate: boolean;
+    books: { canPost: boolean; blocked: string | null; accounts: { id: number; label: string }[] } | null;
+    booksCheck: {
+        register: number;
+        books: number;
+        difference: number;
+        explained: { label: string; amount: number }[];
+        unexplained: number;
+    } | null;
 };
 
 const money = (amount: number) => amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -195,7 +203,19 @@ export default function SalariesIndex({
     notOnStaffList,
     canAddEmployees,
     canTerminate,
+    books,
+    booksCheck,
 }: Props) {
+    const canSelect = canTerminate || canManage;
+    const [paying, setPaying] = useState(false);
+    const [payment, setPayment] = useState({
+        mode: 'balance' as 'balance' | 'amount',
+        amount: '',
+        entry_date: today(),
+        period_label: '',
+        reference: '',
+        paid_from_account_id: '',
+    });
     const [search, setSearch] = useState(filters.search);
     const [selected, setSelected] = useState<Set<number>>(new Set());
     const [allMatching, setAllMatching] = useState(false);
@@ -250,6 +270,25 @@ export default function SalariesIndex({
                     setTerminating(false);
                     setErrors({});
                     setEnding({ termination_date: today(), termination_reason: '' });
+                },
+            },
+        );
+    };
+    const submitPay = (event: FormEvent) => {
+        event.preventDefault();
+        router.post(
+            route('erp.hrm.wages.pay'),
+            { ...chosen(), ...payment, list: filters.list },
+            {
+                preserveScroll: true,
+                onStart: () => setBusy(true),
+                onFinish: () => setBusy(false),
+                onError: (errs) => setErrors(errs),
+                onSuccess: () => {
+                    setPaying(false);
+                    setErrors({});
+                    clearSelection();
+                    setPayment({ ...payment, amount: '', reference: '', period_label: '' });
                 },
             },
         );
@@ -405,6 +444,8 @@ export default function SalariesIndex({
                     </div>
                 )}
             </section>
+
+            {booksCheck && <BooksCheck check={booksCheck} currency={company.default_currency} />}
 
             {canAddEmployees && notOnStaffList > 0 && (
                 <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300/60 bg-amber-50 px-5 py-4 dark:border-amber-500/30 dark:bg-amber-500/10">
@@ -640,7 +681,7 @@ export default function SalariesIndex({
                                     active={filters.status}
                                     onChange={(status) => go({ status })}
                                 />
-                                {canTerminate && chosenCount > 0 && (
+                                {canSelect && chosenCount > 0 && (
                                     <div
                                         className="border-primary/30 bg-primary/5 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border px-4 py-3 text-sm"
                                         role="region"
@@ -660,7 +701,20 @@ export default function SalariesIndex({
                                         )}
                                         {allMatching && <span className="text-muted-foreground">Everyone matching these filters, on every page</span>}
                                         <span className="ml-auto flex flex-wrap items-center gap-2">
-                                            {terminatedList ? (
+                                            {canManage && (
+                                                <button
+                                                    type="button"
+                                                    disabled={busy}
+                                                    onClick={() => {
+                                                        setErrors({});
+                                                        setPaying(true);
+                                                    }}
+                                                    className="bg-primary text-primary-foreground inline-flex min-h-10 items-center gap-2 rounded-xl px-4 font-semibold disabled:opacity-60"
+                                                >
+                                                    <HandCoins className="size-4" /> Pay
+                                                </button>
+                                            )}
+                                            {!canTerminate ? null : terminatedList ? (
                                                 <button
                                                     type="button"
                                                     disabled={busy}
@@ -693,7 +747,7 @@ export default function SalariesIndex({
                                     <table className="w-full min-w-[920px] text-sm">
                                         <thead className={theadClass}>
                                             <tr>
-                                                {canTerminate && (
+                                                {canSelect && (
                                                     <th className={`${thClass} w-10`}>
                                                         <TickBox
                                                             checked={pageTicked || allMatching}
@@ -720,7 +774,7 @@ export default function SalariesIndex({
                                                         key={person.id}
                                                         className={`transition-colors ${allMatching || selected.has(person.id) ? 'bg-primary/5' : 'hover:bg-muted/30'}`}
                                                     >
-                                                        {canTerminate && (
+                                                        {canSelect && (
                                                             <td className="w-10 px-4 py-3">
                                                                 <TickBox
                                                                     checked={allMatching || selected.has(person.id)}
@@ -797,6 +851,115 @@ export default function SalariesIndex({
                                 <ListPager page={people} onPage={(page) => go({ page })} />
                             </>
                         )}
+
+                        <Dialog open={paying} onOpenChange={(open) => !open && setPaying(false)}>
+                            <DialogContent className="sm:max-w-lg">
+                                <DialogHeader>
+                                    <DialogTitle>
+                                        Pay {chosenCount} {chosenCount === 1 ? 'person' : 'people'}
+                                    </DialogTitle>
+                                    <DialogDescription>
+                                        A payment is recorded for each person who is still owed something. Nobody is paid more than they are owed, and
+                                        anyone owed nothing is left out.
+                                    </DialogDescription>
+                                </DialogHeader>
+                                <form onSubmit={submitPay} className="grid gap-4">
+                                    <fieldset className="grid gap-2 text-sm">
+                                        <legend className="mb-1">How much</legend>
+                                        <label className="flex items-center gap-2">
+                                            <input
+                                                type="radio"
+                                                name="mode"
+                                                checked={payment.mode === 'balance'}
+                                                onChange={() => setPayment({ ...payment, mode: 'balance' })}
+                                            />
+                                            Everything each one is still owed
+                                        </label>
+                                        <label className="flex items-center gap-2">
+                                            <input
+                                                type="radio"
+                                                name="mode"
+                                                checked={payment.mode === 'amount'}
+                                                onChange={() => setPayment({ ...payment, mode: 'amount' })}
+                                            />
+                                            The same amount each
+                                        </label>
+                                        {payment.mode === 'amount' && (
+                                            <input
+                                                type="number"
+                                                min="0.01"
+                                                step="0.01"
+                                                required
+                                                value={payment.amount}
+                                                onChange={(e) => setPayment({ ...payment, amount: e.target.value })}
+                                                placeholder={`Amount in ${company.default_currency}`}
+                                                className={inputClass}
+                                                aria-label="Amount each"
+                                            />
+                                        )}
+                                        {errors.amount && <span className="text-destructive text-xs">{errors.amount}</span>}
+                                    </fieldset>
+                                    <div className="grid gap-4 sm:grid-cols-2">
+                                        <label className="grid gap-1 text-sm">
+                                            <span>Date paid</span>
+                                            <input
+                                                type="date"
+                                                required
+                                                value={payment.entry_date}
+                                                onChange={(e) => setPayment({ ...payment, entry_date: e.target.value })}
+                                                className={inputClass}
+                                            />
+                                            {errors.entry_date && <span className="text-destructive text-xs">{errors.entry_date}</span>}
+                                        </label>
+                                        <label className="grid gap-1 text-sm">
+                                            <span>Reference (optional)</span>
+                                            <input
+                                                value={payment.reference}
+                                                onChange={(e) => setPayment({ ...payment, reference: e.target.value })}
+                                                placeholder="Bank transfer, batch no."
+                                                maxLength={120}
+                                                className={inputClass}
+                                            />
+                                        </label>
+                                    </div>
+                                    {books && books.canPost && (
+                                        <label className="grid gap-1 text-sm">
+                                            <span>Paid from (posts to the books)</span>
+                                            <select
+                                                value={payment.paid_from_account_id}
+                                                onChange={(e) => setPayment({ ...payment, paid_from_account_id: e.target.value })}
+                                                disabled={books.blocked !== null}
+                                                className={inputClass}
+                                            >
+                                                <option value="">Not posted to the books</option>
+                                                {books.accounts.map((a) => (
+                                                    <option key={a.id} value={a.id}>
+                                                        {a.label}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                            {books.blocked && <span className="text-xs text-amber-700 dark:text-amber-400">{books.blocked}</span>}
+                                            {errors.paid_from_account_id && (
+                                                <span className="text-destructive text-xs">{errors.paid_from_account_id}</span>
+                                            )}
+                                        </label>
+                                    )}
+                                    {errors.ids && <p className="text-destructive text-sm">{errors.ids}</p>}
+                                    <div className="flex justify-end gap-2">
+                                        <button type="button" onClick={() => setPaying(false)} className="min-h-10 rounded-xl border px-4 text-sm">
+                                            Cancel
+                                        </button>
+                                        <button
+                                            type="submit"
+                                            disabled={busy}
+                                            className="bg-primary text-primary-foreground min-h-10 rounded-xl px-4 text-sm font-semibold disabled:opacity-60"
+                                        >
+                                            Record payments
+                                        </button>
+                                    </div>
+                                </form>
+                            </DialogContent>
+                        </Dialog>
 
                         <Dialog open={terminating} onOpenChange={(open) => !open && setTerminating(false)}>
                             <DialogContent className="sm:max-w-lg">
@@ -894,5 +1057,68 @@ export default function SalariesIndex({
                 </>
             )}
         </main>
+    );
+}
+
+/** The register's total beside Net salaries payable in the books, with the gap explained. */
+function BooksCheck({ check, currency }: { check: NonNullable<Props['booksCheck']>; currency: string }) {
+    const [open, setOpen] = useState(false);
+    const agrees = Math.abs(check.unexplained) < 0.005;
+    return (
+        <section
+            className={`rounded-2xl border px-5 py-4 ${agrees ? 'bg-card/70' : 'border-amber-300/60 bg-amber-50 dark:border-amber-500/30 dark:bg-amber-500/10'}`}
+        >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-start gap-3">
+                    {agrees ? (
+                        <CheckCircle2 className="mt-0.5 size-5 text-emerald-600 dark:text-emerald-400" aria-hidden />
+                    ) : (
+                        <Scale className="mt-0.5 size-5 text-amber-700 dark:text-amber-300" aria-hidden />
+                    )}
+                    <div>
+                        <p className="font-semibold">{agrees ? 'The register agrees with the books' : 'The register and the books do not agree'}</p>
+                        <p className="text-muted-foreground text-sm tabular-nums">
+                            Still owed here {currency} {money(check.register)} · Net salaries payable in the books {currency} {money(check.books)}
+                            {!agrees && (
+                                <>
+                                    {' '}
+                                    · <span className="font-medium text-amber-800 dark:text-amber-200">unexplained {money(check.unexplained)}</span>
+                                </>
+                            )}
+                        </p>
+                    </div>
+                </div>
+                {(check.explained.length > 0 || !agrees) && (
+                    <button
+                        type="button"
+                        onClick={() => setOpen(!open)}
+                        className="text-primary text-sm font-medium hover:underline"
+                        aria-expanded={open}
+                    >
+                        {open ? 'Hide why' : 'Why they differ'}
+                    </button>
+                )}
+            </div>
+            {open && (
+                <dl className="mt-3 grid gap-1.5 border-t pt-3 text-sm">
+                    {check.explained.map((line) => (
+                        <div key={line.label} className="flex justify-between gap-4">
+                            <dt className="text-muted-foreground">{line.label}</dt>
+                            <dd className="tabular-nums">{money(line.amount)}</dd>
+                        </div>
+                    ))}
+                    <div className="flex justify-between gap-4 font-medium">
+                        <dt>Not explained by the above</dt>
+                        <dd className="tabular-nums">{money(check.unexplained)}</dd>
+                    </div>
+                    {!agrees && (
+                        <p className="text-muted-foreground mt-1 text-xs">
+                            Look for journal entries posted by hand to Net salaries payable, pay runs approved before Salaries owed took in payroll,
+                            or pay runs in another currency.
+                        </p>
+                    )}
+                </dl>
+            )}
+        </section>
     );
 }
