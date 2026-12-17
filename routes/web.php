@@ -112,6 +112,7 @@ use App\Http\Middleware\VerifyCsrfToken;
 use App\Modules\Accounting\Http\Controllers\AccountController;
 use App\Modules\Accounting\Http\Controllers\AccountingController;
 use App\Modules\Accounting\Http\Controllers\AccountingReportExportController;
+use App\Modules\Accounting\Http\Controllers\CreditorController;
 use App\Modules\Accounting\Http\Controllers\FinancialReportController;
 use App\Modules\Accounting\Http\Controllers\FixedAssetController;
 use App\Modules\Accounting\Http\Controllers\JournalEntryController;
@@ -530,6 +531,26 @@ Route::middleware(['auth', 'verified'])->prefix('erp')->name('erp.')->group(func
         Route::post('purchase/payments/{payment}/post', [PurchaseController::class, 'postPayment'])
             ->middleware('erp.permission:erp.purchase.bills')
             ->name('purchase.payments.post');
+
+        // Creditors: everyone the company owes, with payments and instalment plans.
+        // Viewing needs accounting view; changes need accounting manage (checked in the controller).
+        Route::prefix('accounting/creditors')->name('accounting.creditors.')->middleware('erp.permission:erp.accounting.view')->group(function () {
+            Route::get('/', [CreditorController::class, 'index'])->name('index');
+            Route::get('export/{format}', [CreditorController::class, 'export'])->whereIn('format', ['pdf', 'xlsx'])->name('export');
+            Route::post('/', [CreditorController::class, 'store'])->name('store');
+            Route::get('import', [CreditorController::class, 'import'])->name('import');
+            Route::post('import', [CreditorController::class, 'upload'])->name('import.upload');
+            Route::post('import/confirm', [CreditorController::class, 'confirm'])->name('import.confirm');
+            Route::delete('import', [CreditorController::class, 'cancel'])->name('import.cancel');
+            Route::put('entries/{entry}', [CreditorController::class, 'updateEntry'])->name('entries.update');
+            Route::delete('entries/{entry}', [CreditorController::class, 'destroyEntry'])->name('entries.destroy');
+            Route::get('{creditor}', [CreditorController::class, 'show'])->whereNumber('creditor')->name('show');
+            Route::put('{creditor}', [CreditorController::class, 'update'])->whereNumber('creditor')->name('update');
+            Route::delete('{creditor}', [CreditorController::class, 'destroy'])->whereNumber('creditor')->name('destroy');
+            Route::get('{creditor}/statement/{format}', [CreditorController::class, 'statementExport'])->whereNumber('creditor')->whereIn('format', ['pdf', 'xlsx'])->name('statement');
+            Route::post('{creditor}/entries', [CreditorController::class, 'storeEntry'])->whereNumber('creditor')->name('entries.store');
+            Route::put('{creditor}/plan', [CreditorController::class, 'savePlan'])->whereNumber('creditor')->name('plan');
+        });
 
         Route::get('accounting', [AccountingController::class, 'index'])
             ->middleware('erp.permission:erp.accounting.view')

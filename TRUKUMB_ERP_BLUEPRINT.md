@@ -518,7 +518,7 @@ For each subsidiary, collect before go-live:
 
 ## 14. Progress Tracker
 
-_Last reviewed: 17 December 2026. 508 automated tests pass._
+_Last reviewed: 17 December 2026. 511 automated tests pass._
 
 Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not started
 
@@ -609,6 +609,7 @@ Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not 
   - [x] Salaries owed: a deleted employee record is restored when the register person is re-added (16 Dec 2026)
   - [x] Salaries owed: approved pay runs add net pay; payments post to the books from a cash or bank account (16 Dec 2026)
   - [x] Salaries owed: pay selected people at once; register checked against Net salaries payable (17 Dec 2026)
+  - [x] Creditors register: groups, payments, instalment plans and arrears, spreadsheet import (17 Dec 2026)
   - [x] Sales: leads, opportunities, quotations with approval, sales orders, delivery from stock, invoice from what was delivered
     - [x] Quotations: list with search and status tabs, multi-line quotation form with live totals, quotation page, branded PDF, email to the customer
     - [x] Quotation actions: edit a draft, duplicate, cancel (withdraws a pending approval), delete (only quotations with no approval or order history), with buttons on the list and the quotation page
@@ -715,6 +716,8 @@ Found while reviewing the code on 22 November 2026, most valuable first.
 ---
 
 ## 18. Change log
+
+- **17 Dec 2026 — Creditors register (Accounting → Creditors).** One list of everyone the company owes, grouped as Service providers, Statutes / compliance, Projects and Loans (any other group name allowed), with Total owed, Total paid, Balance owing, Next due, status and notes, group subtotals and a grand total per currency; headline tiles (balance, owed, paid, overdue) and what falls due in the next 30 days. Unpaid supplier bills from Purchases can be shown beside them as a read-only group (a debt entered in both places would be counted twice). Each creditor has a statement of amounts owed and payments (add, correct, remove), an optional plan of equal monthly instalments (day kept, short months clamped, last one takes the rounding) with each instalment marked paid, part-paid, overdue, due soon or upcoming and the arrears worked out (payments go to the oldest instalment first), terms, a project, and a link to a Purchases supplier. Import from a spreadsheet: header row with Creditor Name and Total Owed, groups from a Group column or heading rows, Total rows skipped, Instalments + First instalment due columns or an Instalments sheet, and a Payments sheet for dated payments; preview with warnings, then confirm; re-importing replaces what the last import recorded and keeps lines typed by hand. PDF and Excel exports of the list and of each statement. Viewing needs Accounting view, changes need Accounting manage. Not posted to the books yet. Tables `accounting_creditors`, `accounting_creditor_entries`, `accounting_creditor_instalments`. Audit `accounting.creditors.*`. 3 new tests.
 
 - **17 Dec 2026 — Pay many people at once; register checked against the books.** On Salaries owed, people managing salaries can tick people (or all matching) and press **Pay**: everything each is still owed, or the same amount each (never more than owed), with date, reference and, for Finance, the cash or bank account (each payment posted Dr Net salaries payable, Cr that account). People owed nothing are skipped. Audit `hrm.wages.paid_together`. A card above the list compares Still owed with the Net salaries payable balance in the books and explains the gap (owed not through payroll, approved runs not posted, payments without an account); anything left is shown as unexplained. `WagePayrollService::booksCheck`, route `erp.hrm.wages.pay`. 1 new test.
 

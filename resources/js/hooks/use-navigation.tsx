@@ -444,6 +444,7 @@ export function useNavigation() {
                     group: t('Finance'),
                     children: [
                         { title: t('Overview & Reports'), href: accounting },
+                        { title: t('Creditors'), href: route('erp.accounting.creditors.index') },
                         { title: t('Journal Entries'), href: route('erp.accounting.entries.index') },
                         { title: t('Chart of Accounts'), href: route('erp.accounting.accounts.index') },
                         { title: t('General Ledger'), href: `${accounting}#general-ledger` },
