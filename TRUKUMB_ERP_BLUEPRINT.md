@@ -518,7 +518,7 @@ For each subsidiary, collect before go-live:
 
 ## 14. Progress Tracker
 
-_Last reviewed: 17 December 2026. 511 automated tests pass._
+_Last reviewed: 17 December 2026. 512 automated tests pass._
 
 Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not started
 
@@ -610,6 +610,7 @@ Legend: `[x]` done and in use · `[~]` partly built (see the note) · `[ ]` not 
   - [x] Salaries owed: approved pay runs add net pay; payments post to the books from a cash or bank account (16 Dec 2026)
   - [x] Salaries owed: pay selected people at once; register checked against Net salaries payable (17 Dec 2026)
   - [x] Creditors register: groups, payments, instalment plans and arrears, spreadsheet import (17 Dec 2026)
+  - [x] Grades and flat monthly pay rates from a spreadsheet, with name matching and new contracts where missing (17 Dec 2026)
   - [x] Sales: leads, opportunities, quotations with approval, sales orders, delivery from stock, invoice from what was delivered
     - [x] Quotations: list with search and status tabs, multi-line quotation form with live totals, quotation page, branded PDF, email to the customer
     - [x] Quotation actions: edit a draft, duplicate, cancel (withdraws a pending approval), delete (only quotations with no approval or order history), with buttons on the list and the quotation page
@@ -716,6 +717,8 @@ Found while reviewing the code on 22 November 2026, most valuable first.
 ---
 
 ## 18. Change log
+
+- **17 Dec 2026 — Grades and pay rates from a spreadsheet (Payroll → Staff pay → Grades and rates from a spreadsheet).** Reads a sheet laid out as a block per grade (a row with "Grade" and its number, a row with "Rate" and the monthly amount, then the names), plus one-word headings (for example Management, Students) whose people carry their own amount and, if given, their own grade name (for example Official). Header and Total rows are skipped. People are matched to active employees by name (either word order, then close spellings); names found more than once, or two rows landing on the same person, must be picked by hand, and any row can be re-pointed or left out in the preview. On confirm, grades are created or updated (numbered grades as G1, G2…; named groups above them; min and max set from the rates), each person is put on their grade and a fixed monthly salary in the company currency, and their active contract takes the new amount; people without an active contract get a permanent one from a chosen start date. Importing the same sheet again changes nothing. Audit `hrm.payroll.rates_imported` with before and after for each person. Needs payroll manage. 1 new test.
 
 - **17 Dec 2026 — Creditors register (Accounting → Creditors).** One list of everyone the company owes, grouped as Service providers, Statutes / compliance, Projects and Loans (any other group name allowed), with Total owed, Total paid, Balance owing, Next due, status and notes, group subtotals and a grand total per currency; headline tiles (balance, owed, paid, overdue) and what falls due in the next 30 days. Unpaid supplier bills from Purchases can be shown beside them as a read-only group (a debt entered in both places would be counted twice). Each creditor has a statement of amounts owed and payments (add, correct, remove), an optional plan of equal monthly instalments (day kept, short months clamped, last one takes the rounding) with each instalment marked paid, part-paid, overdue, due soon or upcoming and the arrears worked out (payments go to the oldest instalment first), terms, a project, and a link to a Purchases supplier. Import from a spreadsheet: header row with Creditor Name and Total Owed, groups from a Group column or heading rows, Total rows skipped, Instalments + First instalment due columns or an Instalments sheet, and a Payments sheet for dated payments; preview with warnings, then confirm; re-importing replaces what the last import recorded and keeps lines typed by hand. PDF and Excel exports of the list and of each statement. Viewing needs Accounting view, changes need Accounting manage. Not posted to the books yet. Tables `accounting_creditors`, `accounting_creditor_entries`, `accounting_creditor_instalments`. Audit `accounting.creditors.*`. 3 new tests.
 

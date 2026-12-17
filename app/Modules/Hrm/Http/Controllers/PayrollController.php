@@ -14,6 +14,7 @@ use App\Modules\Hrm\Models\PayRun;
 use App\Modules\Hrm\Models\Payslip;
 use App\Modules\Hrm\Models\StatutoryRate;
 use App\Modules\Hrm\Models\TaxBand;
+use App\Modules\Hrm\Services\GradeRateImportService;
 use App\Modules\Hrm\Services\PayrollService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\CarbonImmutable;
@@ -21,6 +22,8 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
@@ -292,6 +295,85 @@ class PayrollController extends HrmController
         });
 
         return back()->with('success', __('Pay details saved for :name.', ['name' => $employee->full_name]));
+    }
+
+    // ---- Grades and pay rates from a spreadsheet ---------------------
+
+    private const RATES_SESSION = 'hrm.payroll.rates_import';
+
+    public function rates(Request $request, GradeRateImportService $importer): InertiaResponse
+    {
+        $company = $this->company();
+        $pending = $request->session()->get(self::RATES_SESSION);
+        $preview = null;
+        if ($pending && Storage::disk('local')->exists($pending['path'])) {
+            $read = $importer->read(Storage::disk('local')->path($pending['path']));
+            $preview = ['file' => $pending['name'], 'warnings' => $read['warnings'], 'rows' => $importer->match($company, $read['rows'])];
+        } elseif ($pending) {
+            $request->session()->forget(self::RATES_SESSION);
+        }
+
+        return Inertia::render('Erp/Hrm/Payroll/Rates', [
+            'preview' => $preview,
+            'employees' => $preview ? $importer->employees($company)->map(fn (Employee $e) => [
+                'id' => $e->id,
+                'name' => $e->full_name,
+                'number' => $e->employee_number,
+                'current' => $importer->current($e),
+            ])->values() : [],
+            'currency' => $company->default_currency ?: 'USD',
+            'today' => now()->toDateString(),
+        ]);
+    }
+
+    public function uploadRates(Request $request): RedirectResponse
+    {
+        $data = $request->validate(['file' => ['required', 'file', 'max:10240', 'mimes:xlsx,xls,csv']]);
+        $this->forgetRates($request);
+        $file = $data['file'];
+        $path = $file->storeAs('rate-imports', Str::uuid().'.'.strtolower($file->getClientOriginalExtension() ?: 'xlsx'), 'local');
+        $request->session()->put(self::RATES_SESSION, ['path' => $path, 'name' => $file->getClientOriginalName()]);
+
+        return redirect()->route('erp.hrm.payroll.pay-rates');
+    }
+
+    public function confirmRates(Request $request, GradeRateImportService $importer): RedirectResponse
+    {
+        $company = $this->company();
+        $pending = $request->session()->get(self::RATES_SESSION);
+        if (! $pending || ! Storage::disk('local')->exists($pending['path'])) {
+            return redirect()->route('erp.hrm.payroll.pay-rates')->withErrors(['file' => __('Upload the spreadsheet again; the earlier upload has expired.')]);
+        }
+        $data = $request->validate([
+            'starts_on' => ['required', 'date'],
+            'choices' => ['array'],
+            'choices.*' => ['nullable', 'integer'],
+        ]);
+        $choices = collect($data['choices'] ?? [])->filter()->map(fn ($id) => (int) $id);
+        if ($choices->count() !== $choices->unique()->count()) {
+            return back()->withErrors(['choices' => __('The same person is picked for more than one row. Each person can be on one row only.')]);
+        }
+
+        $read = $importer->read(Storage::disk('local')->path($pending['path']));
+        $result = $importer->apply($company, $request->user(), $read['rows'], $choices->all(), CarbonImmutable::parse($data['starts_on']), $pending['name']);
+        $this->forgetRates($request);
+
+        return redirect()->route('erp.hrm.payroll.staff')->with('success', __(':people people put on their grade and rate (:changed changed, :contracts new contracts); :grades grades saved.', $result));
+    }
+
+    public function cancelRates(Request $request): RedirectResponse
+    {
+        $this->forgetRates($request);
+
+        return redirect()->route('erp.hrm.payroll.pay-rates');
+    }
+
+    private function forgetRates(Request $request): void
+    {
+        $pending = $request->session()->pull(self::RATES_SESSION);
+        if ($pending) {
+            Storage::disk('local')->delete($pending['path']);
+        }
     }
 
     // ---- Pay runs ----------------------------------------------------

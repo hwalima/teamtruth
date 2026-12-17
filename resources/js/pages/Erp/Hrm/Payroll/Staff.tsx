@@ -52,6 +52,9 @@ export default function PayrollStaff({ staff, components, payBases, filters }: P
             subtitle="How each person is paid, and their allowances and deductions. Salaries come from their active contract."
             actions={
                 <>
+                    <Link href={route('erp.hrm.payroll.pay-rates')} className={secondaryButton}>
+                        Grades and rates from a spreadsheet
+                    </Link>
                     <Link href={route('erp.hrm.payroll.setup')} className={secondaryButton}>
                         Payroll setup
                     </Link>

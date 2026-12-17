@@ -1057,6 +1057,10 @@ Route::middleware(['auth', 'verified'])->prefix('erp')->name('erp.')->group(func
                 Route::delete('components/{component}', [PayrollController::class, 'destroyComponent'])->name('components.destroy');
                 Route::get('staff', [PayrollController::class, 'staff'])->name('staff');
                 Route::put('staff/{employee}', [PayrollController::class, 'updateStaff'])->name('staff.update');
+                Route::get('pay-rates', [PayrollController::class, 'rates'])->name('pay-rates');
+                Route::post('pay-rates/upload', [PayrollController::class, 'uploadRates'])->name('pay-rates.upload');
+                Route::post('pay-rates/confirm', [PayrollController::class, 'confirmRates'])->name('pay-rates.confirm');
+                Route::delete('pay-rates/upload', [PayrollController::class, 'cancelRates'])->name('pay-rates.cancel');
                 Route::post('runs', [PayrollController::class, 'store'])->name('runs.store');
                 Route::post('runs/{run}/recalculate', [PayrollController::class, 'recalculate'])->name('runs.recalculate');
                 Route::post('runs/{run}/submit', [PayrollController::class, 'submit'])->name('runs.submit');
